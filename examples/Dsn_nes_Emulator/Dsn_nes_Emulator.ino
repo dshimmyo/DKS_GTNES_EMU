@@ -1,3 +1,7 @@
+// Select ESP32S3 Dev Module in the Tools menu.
+// Enable OPI PSRAM (critical for your N16R8 board memory mapping).
+// Set USB CDC On Boot to Enabled so you get serial output for debugging.
+//use usb otg port, usb cdc on boot enabled, usb mode hardware cdc and jtag, upload mode uart0
 #include <Arduino.h>
 #include <SPI.h>
 #include <SD.h>
