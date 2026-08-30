@@ -1,6 +1,6 @@
 #include <Arduino.h>
 #include <SPI.h>
-#include <SD.h>
+#include <SD_MMC.h>
 #include <FS.h>
 #include "hw_config.h"
 #include "tft_driver.h"
@@ -169,8 +169,14 @@ int menu_volume = 100;
 bool menu_brightness = true;
  
 void scan_games() {
-  File root = SD.open("/");
+  // Use SD_MMC instead of SD to match your mounted card slot
+  File root = SD_MMC.open("/");
   game_list.count = 0;
+  
+  if (!root) {
+    Serial.println("[MENU] Failed to open root directory on SD_MMC!");
+    return;
+  }
   
   while (true) {
     File entry = root.openNextFile();
@@ -178,10 +184,17 @@ void scan_games() {
     
     if (!entry.isDirectory() && game_list.count < MAX_GAMES) {
       String name = entry.name();
+      
+      // Strip leading slash if present (e.g. "/smb.nes" -> "smb.nes")
+      if (name.startsWith("/")) {
+        name = name.substring(1);
+      }
+
       if (name.endsWith(".nes") || name.endsWith(".NES")) {
-        strncpy(game_list.names[game_list.count], entry.name(), 31);
+        strncpy(game_list.names[game_list.count], name.c_str(), 31);
         game_list.names[game_list.count][31] = '\0';
         game_list.count++;
+        Serial.printf("[MENU] Found ROM: %s\n", name.c_str());
       }
     }
     entry.close();
@@ -396,10 +409,16 @@ extern "C" int show_menu() {
 extern "C" const char *get_selected_game() {
   static char game_path[64];
   if (game_list.selected < game_list.count) {
-    snprintf(game_path, 64, "/%s", game_list.names[game_list.selected]);
+    // Cleanly format path with a single leading slash
+    const char *name = game_list.names[game_list.selected];
+    if (name[0] == '/') {
+      snprintf(game_path, 64, "%s", name);
+    } else {
+      snprintf(game_path, 64, "/%s", name);
+    }
     return game_path;
   }
-  return "/mario.nes";  // Default fallback
+  return "/smb.nes";  // Default fallback
 }
 
 extern "C" char *osd_getromdata(void) {
@@ -605,7 +624,7 @@ extern "C" bool vid_preload_rom(const char *path) {
   
   File file;
   try {
-    file = SD.open(path, FILE_READ);
+    file = SD_MMC.open(path, FILE_READ);
   } catch (...) {
     Serial.println("[ROM] EXCEPTION during SD.open()!");
     return false;
@@ -769,7 +788,7 @@ extern "C" int osd_rom_open(const char *path) {
   }
 
   Serial.printf("[ROM] Streaming open: %s\n", path ? path : "(null)");
-  rom_stream_file = SD.open(path, FILE_READ);
+  rom_stream_file = SD_MMC.open(path, FILE_READ);
   if (!rom_stream_file) {
     Serial.println("[ROM] Streaming open failed");
     return -1;

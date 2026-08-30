@@ -4,11 +4,11 @@
 // Set to 1 to enable sound, 0 to disable
 #define ENABLE_SOUND 0
 
-// SD Card Pins
-#define SD_CS 41
-#define SD_SCK 42
-#define SD_MOSI 2
-#define SD_MISO 1
+// Onboard SD Card Pins for ESP32-S3-CAM
+#define SD_CS   42//41
+#define SD_SCK  39//42
+#define SD_MOSI 38//2
+#define SD_MISO 40//1
 
 // I2S Audio Pins (MAX98357A or similar DAC)
 #define I2S_DO 4   // DIN on MAX98357A
@@ -30,6 +30,6 @@
 #define BTN_A 45
 #define BTN_B 21
 #define BTN_START 47
-#define BTN_SELECT 39
+#define BTN_SELECT 7 //or 16   // Remapped from 39 to resolve SD_SCK conflict
 
 #endif

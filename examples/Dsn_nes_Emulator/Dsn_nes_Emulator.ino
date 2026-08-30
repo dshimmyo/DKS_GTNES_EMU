@@ -4,7 +4,7 @@
 //use usb otg port, usb cdc on boot enabled, usb mode hardware cdc and jtag, upload mode uart0
 #include <Arduino.h>
 #include <SPI.h>
-#include <SD.h>
+#include "SD_MMC.h"
 #include <FS.h>
 #include <driver/spi_master.h>
 #include <esp_heap_caps.h>
@@ -31,14 +31,28 @@ void setup() {
  
   Serial.println("[2/4] Mounting SD card...");
  
-  SPIClass spiHS(SPI2_HOST);
-  spiHS.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
+  // SPIClass spiHS(SPI2_HOST);
+  // spiHS.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
 
-  if (!SD.begin(SD_CS, spiHS, 20000000)) {
-    Serial.println("     SD Mount failed - ROM won't be accessible");
-  } else {
-    Serial.println("     ✓ SD Card mounted"); 
-    File root = SD.open("/");
+  // if (!SD.begin(SD_CS, spiHS, 20000000)) {
+  //   Serial.println("     SD Mount failed - ROM won't be accessible");
+  // } else {
+  //   Serial.println("     ✓ SD Card mounted"); 
+
+  // Replace your SD setup block with this:
+Serial.println("[2/4] Mounting SD card via SDMMC (1-bit mode)...");
+
+// Configure the CAM board's hardwired SD pins:
+// SD_SCK=39 (CLK), SD_MOSI=38 (CMD), SD_MISO=40 (D0)
+SD_MMC.setPins(SD_SCK, SD_MOSI, SD_MISO);
+
+// Mount using 1-bit mode (2nd parameter 'true' forces 1-bit mode)
+if (!SD_MMC.begin("/sdcard", true)) {
+  Serial.println("     SD Mount failed - ROM won't be accessible");
+} else {
+  Serial.println("     SD Card mounted successfully!");
+
+    File root = SD_MMC.open("/");
     if (root) {
       Serial.println("     Files on SD:");
       File file = root.openNextFile();
