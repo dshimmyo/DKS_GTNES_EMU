@@ -2,7 +2,7 @@
 #define HW_CONFIG_H
 
 // Set to 1 to enable sound, 0 to disable
-#define ENABLE_SOUND 0
+#define ENABLE_SOUND 1
 
 // Onboard SD Card Pins for ESP32-S3-CAM
 #define SD_CS   42//41
