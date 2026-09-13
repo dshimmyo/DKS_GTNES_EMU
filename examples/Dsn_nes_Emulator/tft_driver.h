@@ -204,9 +204,10 @@ private:
         spi_write_cmd(TFT_DISPON);
         delay(50);
 
-        spi_write_cmd(TFT_INVON);
+        spi_write_cmd(TFT_INVOFF);
         delay(10);
-        
+
+        clearFullPhysicalScreen(0x0000);
     }
     
     void fillScreen(uint16_t color) {
@@ -240,7 +241,40 @@ private:
         
         digitalWrite(TFT_CS, HIGH);
     }
+
     
+    void clearFullPhysicalScreen(uint16_t color) {
+    // Write across all 320 physical columns regardless of panel offset definitions
+    spi_write_cmd(TFT_CASET);
+    spi_write_word(0);
+    spi_write_word(319);
+    
+    spi_write_cmd(TFT_RASET);
+    spi_write_word(0);
+    spi_write_word(239);
+    
+    spi_write_cmd(TFT_RAMWR);
+     
+    digitalWrite(TFT_CS, LOW);
+    digitalWrite(TFT_DC, HIGH);  
+    
+    uint32_t total_pixels = 320 * 240;
+    static uint8_t buffer[512];  
+     
+    uint8_t high = color >> 8;
+    uint8_t low = color & 0xFF;
+    for (int i = 0; i < 512; i += 2) {
+        buffer[i] = high;
+        buffer[i + 1] = low;
+    }
+     
+    for (uint32_t i = 0; i < total_pixels; i += 256) {
+        uint32_t chunk_size = (total_pixels - i > 256) ? 256 : (total_pixels - i);
+        SPI.writeBytes(buffer, chunk_size * 2);
+    }
+    
+    digitalWrite(TFT_CS, HIGH);
+}
     void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = false) {
  
         spi_write_cmd(TFT_CASET);
