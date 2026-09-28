@@ -129,11 +129,11 @@ static const uint8_t font_5x7[] PROGMEM = {
 
 class TFTDriver {
 private:
-    static constexpr int TFT_DC = 15;
-    static constexpr int TFT_RST = 9;
-    static constexpr int TFT_CS = 10;
-    static constexpr int TFT_SCK = 12;
-    static constexpr int TFT_MOSI = 11;
+    static constexpr int TFT_DC = HW_TFT_DC;//8;//15;
+    static constexpr int TFT_RST = HW_TFT_RST;// 9;
+    static constexpr int TFT_CS = HW_TFT_CS;//10;
+    static constexpr int TFT_SCK = HW_TFT_SCK;//12;
+    static constexpr int TFT_MOSI = HW_TFT_MOSI;//11;
     static constexpr int TFT_MISO = -1;
     
     void spi_write_cmd(uint8_t cmd) {

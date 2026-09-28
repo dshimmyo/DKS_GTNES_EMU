@@ -19,13 +19,13 @@
 #define HW_TFT_MOSI 11   // Data In
 #define HW_TFT_SCK 12    // Clock
 #define HW_TFT_CS 10     // Chip Select
-#define HW_TFT_DC 15     // Data/Command
+#define HW_TFT_DC 8//15     // Data/Command
 #define HW_TFT_RST 9     // Reset
 
 // Controller/Button Pins (Active LOW with internal pullup)
-#define BTN_UP 13
-#define BTN_DOWN 14
-#define BTN_LEFT 8
+#define BTN_UP 2//13
+#define BTN_DOWN 3//14
+#define BTN_LEFT 13//8
 #define BTN_RIGHT 17
 #define BTN_A 45
 #define BTN_B 21
