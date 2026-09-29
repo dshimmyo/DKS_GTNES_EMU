@@ -204,7 +204,8 @@ private:
         spi_write_cmd(TFT_DISPON);
         delay(50);
 
-        spi_write_cmd(TFT_INVOFF);
+        if (HW_TFT_INVERT) spi_write_cmd(TFT_INVOFF);
+        else spi_write_cmd(TFT_INVON);
         delay(10);
 
         clearFullPhysicalScreen(0x0000);

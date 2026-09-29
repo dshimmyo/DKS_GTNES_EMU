@@ -21,15 +21,17 @@
 #define HW_TFT_CS 10     // Chip Select
 #define HW_TFT_DC 8//15     // Data/Command
 #define HW_TFT_RST 9     // Reset
+#define HW_TFT_INVERT 1     // depends on the screen
 
 // Controller/Button Pins (Active LOW with internal pullup)
 #define BTN_UP 2//13
 #define BTN_DOWN 3//14
 #define BTN_LEFT 13//8
-#define BTN_RIGHT 17
+#define BTN_RIGHT 1//17
 #define BTN_A 45
-#define BTN_B 21
-#define BTN_START 47
-#define BTN_SELECT 7 //or 16   // Remapped from 39 to resolve SD_SCK conflict
+#define BTN_B 17//21
+#define BTN_START 18//47
+#define BTN_SELECT 14//7 //or 16   // Remapped from 39 to resolve SD_SCK conflict
+#define POT_X 7
 
 #endif
