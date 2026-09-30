@@ -45,31 +45,33 @@ void setup_controller() {
 extern "C" int IRAM_ATTR nes_get_gamepad_state() {
   // Latch pulse to snapshot inputs
   digitalWrite(SHIFT_REG_LATCH, HIGH);
-  // Short NOP delay for timing settling without tripping watchdog
-  asm volatile("nop; nop; nop; nop;");
+  asm volatile("nop; nop; nop; nop; nop; nop; nop; nop;");
   digitalWrite(SHIFT_REG_LATCH, LOW);
+  asm volatile("nop; nop; nop; nop; nop; nop; nop; nop;");
 
   uint8_t raw = 0;
 
-  // Inline shift in 8 bits (MSBFIRST)
+  // Read CD4021 bits: Pin 3 (Q8) holds PI-8 immediately after Latch LOW
   for (int i = 0; i < 8; i++) {
-    raw <<= 1;
-    if (digitalRead(SHIFT_REG_DATA)) {
-      raw |= 1;
-    }
+    raw >>= 1; // Shift right so first bit ends up at bit 0 (or adjust direction)
     
-    // Toggle clock high then low
+    if (digitalRead(SHIFT_REG_DATA) == HIGH) {
+      raw |= 0x80;
+    }
+
+    // Toggle Clock HIGH then LOW to advance CD4021 to next internal stage
     digitalWrite(SHIFT_REG_CLOCK, HIGH);
     asm volatile("nop; nop; nop; nop;");
     digitalWrite(SHIFT_REG_CLOCK, LOW);
     asm volatile("nop; nop; nop; nop;");
   }
 
-  // Active-low inputs: invert so pressed = 1
+  // Active-low: buttons pull LOW when pressed, so invert bits
   uint8_t buttons = ~raw;
 
   int state = 0;
 
+  // Check raw bits against NES masks
   if (buttons & (1 << 0)) state |= NES_A;
   if (buttons & (1 << 1)) state |= NES_B;
   if (buttons & (1 << 2)) state |= NES_SELECT;
