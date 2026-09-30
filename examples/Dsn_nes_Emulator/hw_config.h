@@ -34,4 +34,15 @@
 #define BTN_SELECT 14//7 //or 16   // Remapped from 39 to resolve SD_SCK conflict
 #define POT_X 7
 
+//avilable pins for shift register test
+//35,36,37
+//35 clock
+//36 latch
+//37 data
+
+// Temporary CD4021 Pin Definitions for S3-CAM DevKit
+#define SHIFT_REG_CLOCK  35  // CD4021 Pin 10 (CLK)
+#define SHIFT_REG_LATCH  36  // CD4021 Pin 9 (P/S)
+#define SHIFT_REG_DATA   37  // CD4021 Pin 3 (Q8)
+
 #endif
