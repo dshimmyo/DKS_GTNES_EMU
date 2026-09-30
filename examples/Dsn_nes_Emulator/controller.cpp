@@ -43,28 +43,32 @@ void setup_controller() {
 // }
 
 extern "C" int IRAM_ATTR nes_get_gamepad_state() {
-  // Pulse LATCH HIGH then LOW to capture button snapshot into the register
+  // Latch pulse to snapshot inputs
   digitalWrite(SHIFT_REG_LATCH, HIGH);
-  delayMicroseconds(1);
+  // Short NOP delay for timing settling without tripping watchdog
+  asm volatile("nop; nop; nop; nop;");
   digitalWrite(SHIFT_REG_LATCH, LOW);
 
-  // Read 8 bits via standard MSBFIRST shiftIn
-  uint8_t raw = shiftIn(SHIFT_REG_DATA, SHIFT_REG_CLOCK, MSBFIRST);
+  uint8_t raw = 0;
 
-  // Invert because active-low buttons pull inputs LOW when pressed (0 -> 1)
+  // Inline shift in 8 bits (MSBFIRST)
+  for (int i = 0; i < 8; i++) {
+    raw <<= 1;
+    if (digitalRead(SHIFT_REG_DATA)) {
+      raw |= 1;
+    }
+    
+    // Toggle clock high then low
+    digitalWrite(SHIFT_REG_CLOCK, HIGH);
+    asm volatile("nop; nop; nop; nop;");
+    digitalWrite(SHIFT_REG_CLOCK, LOW);
+    asm volatile("nop; nop; nop; nop;");
+  }
+
+  // Active-low inputs: invert so pressed = 1
   uint8_t buttons = ~raw;
 
   int state = 0;
-
-  // Map CD4021 parallel input bits to NES gamepad bitmask:
-  // PI-1 (Pin 7)  -> Bit 0 -> A
-  // PI-2 (Pin 6)  -> Bit 1 -> B
-  // PI-3 (Pin 5)  -> Bit 2 -> Select
-  // PI-4 (Pin 4)  -> Bit 3 -> Start
-  // PI-5 (Pin 13) -> Bit 4 -> Up
-  // PI-6 (Pin 14) -> Bit 5 -> Down
-  // PI-7 (Pin 15) -> Bit 6 -> Left
-  // PI-8 (Pin 1)  -> Bit 7 -> Right
 
   if (buttons & (1 << 0)) state |= NES_A;
   if (buttons & (1 << 1)) state |= NES_B;
@@ -77,3 +81,4 @@ extern "C" int IRAM_ATTR nes_get_gamepad_state() {
 
   return state;
 }
+

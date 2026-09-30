@@ -41,8 +41,12 @@
 //37 data
 
 // Temporary CD4021 Pin Definitions for S3-CAM DevKit
-#define SHIFT_REG_CLOCK  35  // CD4021 Pin 10 (CLK)
-#define SHIFT_REG_LATCH  36  // CD4021 Pin 9 (P/S)
-#define SHIFT_REG_DATA   37  // CD4021 Pin 3 (Q8)
+//#define SHIFT_REG_CLOCK  35  // CD4021 Pin 10 (CLK)
+//#define SHIFT_REG_LATCH  36  // CD4021 Pin 9 (P/S)
+//#define SHIFT_REG_DATA   37  // CD4021 Pin 3 (Q8)
+
+#define SHIFT_REG_DATA   1   // CD4021 Pin 3 (Q8)
+#define SHIFT_REG_LATCH  2   // CD4021 Pin 9 (P/S)
+#define SHIFT_REG_CLOCK  42  // CD4021 Pin 10 (CLK)
 
 #endif
