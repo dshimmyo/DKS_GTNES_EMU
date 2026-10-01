@@ -24,14 +24,16 @@
 #define HW_TFT_INVERT 1     // depends on the screen
 
 // Controller/Button Pins (Active LOW with internal pullup)
-#define BTN_UP 2//13
-#define BTN_DOWN 3//14
-#define BTN_LEFT 13//8
-#define BTN_RIGHT 1//17
-#define BTN_A 45
-#define BTN_B 17//21
-#define BTN_START 18//47
-#define BTN_SELECT 14//7 //or 16   // Remapped from 39 to resolve SD_SCK conflict
+// //None of these are used. They have been moved to a NES style shift register circuit
+// #define BTN_UP 2//13
+// #define BTN_DOWN 3//14
+// #define BTN_LEFT 13//8
+// #define BTN_RIGHT 1//17
+// #define BTN_A 45
+// #define BTN_B 17//21
+// #define BTN_START 18//47
+// #define BTN_SELECT 14//7 //or 16   // Remapped from 39 to resolve SD_SCK conflict
+
 #define POT_X 7
 
 //avilable pins for shift register test
