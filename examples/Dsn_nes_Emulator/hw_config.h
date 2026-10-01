@@ -5,11 +5,17 @@
 #define ENABLE_SOUND 1
 #define HW_TFT_INVERT 1     // depends on the screen
 
-// Onboard SD Card Pins for ESP32-S3-CAM
+// Onboard SD Card Pins for ESP32-S3-CAM 
 #define SD_CS   42//41
 #define SD_SCK  39//42
 #define SD_MOSI 38//2
 #define SD_MISO 40//1
+
+//reassign for esp32-s3-zero - assume also removing I2S audio pins
+// #define SD_MOSI 4
+// #define SD_MISO 5
+// #define SD_SCK  6
+// #define SD_CS   14
 
 // I2S Audio Pins (MAX98357A or similar DAC)
 #define I2S_DO 4   // DIN on MAX98357A
