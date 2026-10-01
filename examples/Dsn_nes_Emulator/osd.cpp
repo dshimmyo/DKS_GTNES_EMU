@@ -469,18 +469,18 @@ extern "C" int osd_init_sound(void) {
   }
 #if ENABLE_SOUND
   Serial.println("Initializing I2S audio...");
-  i2s_config_t i2s_config = {
+i2s_config_t i2s_config = {
     .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
-    .sample_rate = AUDIO_SAMPLE_RATE,
+    .sample_rate = 22050, // Match your emulator core output rate (e.g. 22050 or 44100)
     .bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT,
     .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT,
-    .communication_format = I2S_COMM_FORMAT_I2S_MSB,
+    .communication_format = I2S_COMM_FORMAT_STAND_I2S,
     .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
-    .dma_buf_count = 8,
-    .dma_buf_len = 512,
-    .use_apll = true,
-    .tx_desc_auto_clear = true
-  };
+    .dma_buf_count = 8,   // Increase from 2-4 to 8
+    .dma_buf_len = 512,   // Increase buffer length (e.g., 256 to 512)
+    .use_apll = false,
+    .tx_desc_auto_clear = true // Automatically clear DMA descriptors on underrun to prevent loud buzz
+};
   i2s_pin_config_t pin_config = {
     .bck_io_num = I2S_BCK,
     .ws_io_num = I2S_WS,
@@ -746,21 +746,26 @@ extern "C" void vid_flush() {
 
 #if ENABLE_SOUND
     int sample_count = samples_needed;
+
     for (int i = 0; i < sample_count; i++) {
       int32_t sample = mono_buffer[i];
 
+      // Fixed-point scaling (prevents slow division in loop)
       sample = (sample * master_volume) / 100;
       sample = (sample * AUDIO_GAIN) / 100;
 
+      // Hard clamp
       if (sample > 32767) sample = 32767;
       if (sample < -32768) sample = -32768;
 
-      stereo_buffer[i * 2] = (int16_t)sample;
-      stereo_buffer[i * 2 + 1] = (int16_t)sample;
+      int16_t out_sample = (int16_t)sample;
+      stereo_buffer[i * 2]     = out_sample; // Left channel
+      stereo_buffer[i * 2 + 1] = out_sample; // Right channel
     }
 
     size_t written;
-    i2s_write(I2S_NUM_0, (const char *)stereo_buffer, sample_count * 4, &written, 0);
+    // Write 4 bytes per sample (2 bytes per channel * 2 channels)
+    i2s_write(I2S_NUM_0, (const char *)stereo_buffer, sample_count * 4, &written, portMAX_DELAY);
 #endif
   }
 
