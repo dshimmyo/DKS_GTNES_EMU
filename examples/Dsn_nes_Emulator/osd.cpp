@@ -750,22 +750,22 @@ extern "C" void vid_flush() {
     for (int i = 0; i < sample_count; i++) {
       int32_t sample = mono_buffer[i];
 
-      // Fixed-point scaling (prevents slow division in loop)
+      // Combine volume scaling with a ~50% attenuation factor for mono headroom
       sample = (sample * master_volume) / 100;
       sample = (sample * AUDIO_GAIN) / 100;
+
+      // Attenuate by 50% (bit-shift right by 1) to prevent amp overdrive & power sag
+      sample = sample >> 1; 
 
       // Hard clamp
       if (sample > 32767) sample = 32767;
       if (sample < -32768) sample = -32768;
 
-      int16_t out_sample = (int16_t)sample;
-      stereo_buffer[i * 2]     = out_sample; // Left channel
-      stereo_buffer[i * 2 + 1] = out_sample; // Right channel
+      ((int16_t*)mono_buffer)[i] = (int16_t)sample;
     }
 
     size_t written;
-    // Write 4 bytes per sample (2 bytes per channel * 2 channels)
-    i2s_write(I2S_NUM_0, (const char *)stereo_buffer, sample_count * 4, &written, portMAX_DELAY);
+    i2s_write(I2S_NUM_0, (const char *)mono_buffer, sample_count * sizeof(int16_t), &written, portMAX_DELAY);
 #endif
   }
 
