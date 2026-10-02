@@ -162,6 +162,24 @@ private:
         SPI.write16(data);
         CS_HIGH();//digitalWrite(TFT_CS, HIGH);
     }
+
+    // High-speed combined address set routine (Keeps CS LOW throughout)
+    inline void setAddrWindow(int x, int y, int w, int h) {
+        CS_LOW();
+        
+        // CASET
+        DC_LOW();  SPI.write(TFT_CASET);
+        DC_HIGH(); SPI.write16(x + ST7789_COL_OFFSET); SPI.write16(x + w - 1 + ST7789_COL_OFFSET);
+        
+        // RASET
+        DC_LOW();  SPI.write(TFT_RASET);
+        DC_HIGH(); SPI.write16(y); SPI.write16(y + h - 1);
+        
+        // RAMWR
+        DC_LOW();  SPI.write(TFT_RAMWR);
+        DC_HIGH();
+        // CS is intentionally left LOW for immediate pixel streaming!
+    }
   public:
     TFTDriver() {}
     
@@ -281,41 +299,35 @@ private:
     
     CS_HIGH();//digitalWrite(TFT_CS, HIGH);
 }
+    
     void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = false) {
- 
-        spi_write_cmd(TFT_CASET);
-        spi_write_word(x + ST7789_COL_OFFSET);
-        spi_write_word(x + w - 1 + ST7789_COL_OFFSET);
-         
-        spi_write_cmd(TFT_RASET);
-        spi_write_word(y);
-        spi_write_word(y + h - 1);
-         
-        spi_write_cmd(TFT_RAMWR);
-         
-        CS_LOW();//digitalWrite(TFT_CS, LOW);
-        DC_HIGH();//digitalWrite(TFT_DC, HIGH);  
-         
-        uint32_t pixel_count = (uint32_t)w * h;
-         
-        static uint8_t buffer[1024];  
-         
-        for (uint32_t i = 0; i < pixel_count; i += 512) {
-            uint32_t chunk_size = (pixel_count - i > 512) ? 512 : (pixel_count - i);
-            if (preswapped) { 
-                SPI.writeBytes((const uint8_t *)&data[i], chunk_size * 2);
-            } else {
+        uint32_t total_bytes = (uint32_t)w * h * 2;
+
+        setAddrWindow(x, y, w, h);
+
+        if (preswapped) {
+            // DIRECT STREAMING: Zero CPU byte-swapping overhead
+            SPI.writeBytes((const uint8_t *)data, total_bytes);
+        } else {
+            // Fast chunked write with in-place byte swapping
+            static uint8_t buffer[1024];
+            uint32_t pixel_count = (uint32_t)w * h;
+
+            for (uint32_t i = 0; i < pixel_count; i += 512) {
+                uint32_t chunk_size = (pixel_count - i > 512) ? 512 : (pixel_count - i);
                 for (uint32_t j = 0; j < chunk_size; j++) {
                     uint16_t pixel = data[i + j];
-                    buffer[j * 2] = pixel >> 8;      
-                    buffer[j * 2 + 1] = pixel & 0xFF;  
+                    buffer[j * 2]     = pixel >> 8;
+                    buffer[j * 2 + 1] = pixel & 0xFF;
                 }
                 SPI.writeBytes(buffer, chunk_size * 2);
             }
         }
-         
-        CS_HIGH();//digitalWrite(TFT_CS, HIGH);
-    } 
+
+        CS_HIGH(); // Release Chip Select after the entire frame transfer is complete
+    }
+
+
     void drawChar(int x, int y, char c, uint16_t fg, uint16_t bg, int scale = 1) {
         if (scale < 1) {
             scale = 1;
