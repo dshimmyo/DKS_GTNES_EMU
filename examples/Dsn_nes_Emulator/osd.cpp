@@ -494,8 +494,8 @@ i2s_config_t i2s_config = {
     .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT, //I2S_CHANNEL_FMT_RIGHT_LEFT,
     .communication_format = I2S_COMM_FORMAT_STAND_I2S,
     .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
-    .dma_buf_count = 4,//12,//8,   // Increase from 2-4 to 8
-    .dma_buf_len = 256,//512,//256   // Increase buffer length (e.g., 256 to 512)
+    .dma_buf_count = DMA_BUFFER_COUNT,//12,//8,   // Increase from 2-4 to 8
+    .dma_buf_len = DMA_BUFFER_LENGTH,//256,//512,//256   // Increase buffer length (e.g., 256 to 512)
     .use_apll = false,
     .tx_desc_auto_clear = true // Automatically clear DMA descriptors on underrun to prevent loud buzz
 };
@@ -734,18 +734,28 @@ extern "C" void vid_flush() {
   static bool tried_frame_buffer_alloc = false;
   static uint16_t line_buffer[NES_SCREEN_WIDTH];
   
-  #if ENABLE_SOUND && !USE_ANALOG_AUDIO
-    //if (runtime_sound_enabled && emulator_audio_callback) {
-    int samples_needed = AUDIO_SAMPLE_RATE / 60;
-    if (samples_needed < 1) samples_needed = 1;
+  #if ENABLE_SOUND
+  int samples_needed = AUDIO_SAMPLE_RATE / 60;
+    #if !USE_ANALOG_AUDIO
+      //if (runtime_sound_enabled && emulator_audio_callback) {
+      if (samples_needed < 1) samples_needed = 1;
 
-    //memset(mono_buffer, 0, samples_needed * 2);
-    emulator_audio_callback(mono_buffer, samples_needed);
+      //memset(mono_buffer, 0, samples_needed * 2);
+      emulator_audio_callback(mono_buffer, samples_needed);
 
 
-    //}
-    osd_getsamples(mono_buffer, samples_needed);
-  #endif
+      //}
+      osd_getsamples(mono_buffer, samples_needed);
+    #else
+      int sample_count = samples_needed;
+
+      for (int i = 0; i < sample_count; i++) {
+        // Write duty cycle directly to hardware PWM register (non-blocking)
+        output_pwm_sample(mono_buffer[i]);
+      }
+    #endif
+  #endif //enable sound
+
 
   //frame_start_time = micros();
 

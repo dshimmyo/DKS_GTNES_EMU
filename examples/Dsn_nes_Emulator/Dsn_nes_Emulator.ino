@@ -160,5 +160,7 @@ xTaskCreatePinnedToCore(
 }
 
 void loop() { 
-  delay(1000);
+  //delay(1000);
+  // Leave loop empty so Core 0 handles system background tasks
+    vTaskDelay(pdMS_TO_TICKS(100));
 }

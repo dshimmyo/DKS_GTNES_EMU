@@ -25,6 +25,8 @@
 #define I2S_DO 4   // DIN on MAX98357A
 #define I2S_BCK 5  // BCLK on MAX98357A
 #define I2S_WS 6   // LRC on MAX98357A
+#define DMA_BUFFER_COUNT 8//4
+#define DMA_BUFFER_LENGTH 256//256
 
 // Analog Audio (PWM replacing I2S)
 #define AUDIO_PWM_PIN    13   // Single GPIO pin to passive RC filter & LM358
