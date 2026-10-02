@@ -493,8 +493,8 @@ i2s_config_t i2s_config = {
     .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT, //I2S_CHANNEL_FMT_RIGHT_LEFT,
     .communication_format = I2S_COMM_FORMAT_STAND_I2S,
     .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
-    .dma_buf_count = 4,//12,//8,   // Increase from 2-4 to 8
-    .dma_buf_len = 256,//512,//256   // Increase buffer length (e.g., 256 to 512)
+    .dma_buf_count = 8,//12,//8,   // Increase from 2-4 to 8
+    .dma_buf_len = 128,//512,//256   // Increase buffer length (e.g., 256 to 512)
     .use_apll = false,
     .tx_desc_auto_clear = true // Automatically clear DMA descriptors on underrun to prevent loud buzz
 };
@@ -704,30 +704,18 @@ extern "C" void IRAM_ATTR osd_blit(bitmap_t *bmp) {
 
 #if ENABLE_SOUND && !USE_ANALOG_AUDIO
 void osd_getsamples(int16_t *buffer, int count) {
-  // 1. Handle frame-skip / starvation (inject silence to keep I2S clock locked)
-  if (count <= 0 || buffer == NULL) {
-    static int16_t silence_buf[128] = {0};
-    size_t written = 0;
-    i2s_write(I2S_NUM_0, (const char *)silence_buf, sizeof(silence_buf), &written, 0);
-    return;
-  }
+  if (count <= 0 || buffer == NULL) return;
 
-  // 2. Volume scaling and clamping
+  // Process volume scaling and clamping
   for (int i = 0; i < count; i++) {
-    int32_t sample = buffer[i];
-
-    // Volume scaling via bit-shift
-    sample = (sample * master_volume) >> 7;
-
-    // Hard clamp to 16-bit signed range
+    int32_t sample = (buffer[i] * master_volume) >> 7;
     if (sample > 32767) sample = 32767;
     else if (sample < -32768) sample = -32768;
-
     buffer[i] = (int16_t)sample;
   }
 
-  // 3. Send audio block to I2S DMA
   size_t bytes_written = 0;
+  // Blocking write: This turns the I2S hardware DAC into the master clock governor
   i2s_write(I2S_NUM_0, (const char *)buffer, count * sizeof(int16_t), &bytes_written, portMAX_DELAY);
 }
 #endif

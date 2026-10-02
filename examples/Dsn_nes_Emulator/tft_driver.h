@@ -4,7 +4,7 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include "hw_config.h"
- 
+
 #define TFT_SWRESET   0x01
 #define TFT_SLPOUT    0x11
 #define TFT_COLMOD    0x3A
@@ -27,6 +27,11 @@
 #define TFT_RED     0xF800
 #define TFT_GREEN   0x07E0
 #define TFT_BLUE    0x001F
+
+#define CS_LOW()  WRITE_PERI_REG(GPIO_OUT_W1TC_REG, (1UL << TFT_CS))
+#define CS_HIGH() WRITE_PERI_REG(GPIO_OUT_W1TS_REG, (1UL << TFT_CS))
+#define DC_LOW()  WRITE_PERI_REG(GPIO_OUT_W1TC_REG, (1UL << TFT_DC))
+#define DC_HIGH() WRITE_PERI_REG(GPIO_OUT_W1TS_REG, (1UL << TFT_DC))
  
 static const uint8_t font_5x7[] PROGMEM = {
     0x00, 0x00, 0x00, 0x00, 0x00, // 0x20 ' '
@@ -137,25 +142,25 @@ private:
     static constexpr int TFT_MISO = -1;
     
     void spi_write_cmd(uint8_t cmd) {
-        digitalWrite(TFT_CS, LOW);
-        digitalWrite(TFT_DC, LOW);  
+        CS_LOW();//digitalWrite(TFT_CS, LOW);
+        DC_LOW();//digitalWrite(TFT_DC, LOW);  
         SPI.write(cmd);
-        digitalWrite(TFT_DC, HIGH);
-        digitalWrite(TFT_CS, HIGH);
+        DC_HIGH();//digitalWrite(TFT_DC, HIGH);
+        CS_HIGH();//digitalWrite(TFT_CS, HIGH);
     }
     
     void spi_write_byte(uint8_t data) {
-        digitalWrite(TFT_CS, LOW);
-        digitalWrite(TFT_DC, HIGH);  
+        CS_LOW();//digitalWrite(TFT_CS, LOW);
+        DC_HIGH();//digitalWrite(TFT_DC, HIGH);  
         SPI.write(data);
-        digitalWrite(TFT_CS, HIGH);
+        CS_HIGH();//digitalWrite(TFT_CS, HIGH);
     }
      
     void spi_write_word(uint16_t data) {
-        digitalWrite(TFT_CS, LOW);
-        digitalWrite(TFT_DC, HIGH); 
+        CS_LOW();//digitalWrite(TFT_CS, LOW);
+        DC_HIGH();//digitalWrite(TFT_DC, HIGH); 
         SPI.write16(data);
-        digitalWrite(TFT_CS, HIGH);
+        CS_HIGH();//digitalWrite(TFT_CS, HIGH);
     }
   public:
     TFTDriver() {}
@@ -165,8 +170,8 @@ private:
         pinMode(TFT_RST, OUTPUT);
         pinMode(TFT_CS, OUTPUT);
         
-        digitalWrite(TFT_CS, HIGH);
-        digitalWrite(TFT_DC, HIGH);
+        CS_HIGH();//digitalWrite(TFT_CS, HIGH);
+        DC_HIGH();//digitalWrite(TFT_DC, HIGH);
          
         SPI.begin(TFT_SCK, TFT_MISO, TFT_MOSI, TFT_CS);
         SPI.setFrequency(80000000);
@@ -222,8 +227,8 @@ private:
         
         spi_write_cmd(TFT_RAMWR);
          
-        digitalWrite(TFT_CS, LOW);
-        digitalWrite(TFT_DC, HIGH);  
+        CS_LOW();//digitalWrite(TFT_CS, LOW);
+        DC_HIGH();//digitalWrite(TFT_DC, HIGH);  
         
         uint32_t pixel_count = (uint32_t)DISPLAY_WIDTH * DISPLAY_HEIGHT;
         static uint8_t buffer[512];  
@@ -240,7 +245,7 @@ private:
             SPI.writeBytes(buffer, chunk_size * 2);
         }
         
-        digitalWrite(TFT_CS, HIGH);
+        CS_HIGH();//digitalWrite(TFT_CS, HIGH);
     }
 
     
@@ -256,8 +261,8 @@ private:
     
     spi_write_cmd(TFT_RAMWR);
      
-    digitalWrite(TFT_CS, LOW);
-    digitalWrite(TFT_DC, HIGH);  
+    CS_LOW();//digitalWrite(TFT_CS, LOW);
+    DC_HIGH();//digitalWrite(TFT_DC, HIGH);  
     
     uint32_t total_pixels = 320 * 240;
     static uint8_t buffer[512];  
@@ -274,7 +279,7 @@ private:
         SPI.writeBytes(buffer, chunk_size * 2);
     }
     
-    digitalWrite(TFT_CS, HIGH);
+    CS_HIGH();//digitalWrite(TFT_CS, HIGH);
 }
     void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = false) {
  
@@ -288,8 +293,8 @@ private:
          
         spi_write_cmd(TFT_RAMWR);
          
-        digitalWrite(TFT_CS, LOW);
-        digitalWrite(TFT_DC, HIGH);  
+        CS_LOW();//digitalWrite(TFT_CS, LOW);
+        DC_HIGH();//digitalWrite(TFT_DC, HIGH);  
          
         uint32_t pixel_count = (uint32_t)w * h;
          
@@ -309,7 +314,7 @@ private:
             }
         }
          
-        digitalWrite(TFT_CS, HIGH);
+        CS_HIGH();//digitalWrite(TFT_CS, HIGH);
     } 
     void drawChar(int x, int y, char c, uint16_t fg, uint16_t bg, int scale = 1) {
         if (scale < 1) {
@@ -359,8 +364,8 @@ private:
          
         spi_write_cmd(TFT_RAMWR);
          
-        digitalWrite(TFT_CS, LOW);
-        digitalWrite(TFT_DC, HIGH);
+        CS_LOW();//digitalWrite(TFT_CS, LOW);
+        DC_HIGH();//digitalWrite(TFT_DC, HIGH);
          
         uint32_t pixels = (uint32_t)clipped_w * clipped_h;
          
@@ -368,7 +373,7 @@ private:
              SPI.write16(color);
         }
          
-         digitalWrite(TFT_CS, HIGH);
+         CS_HIGH();//digitalWrite(TFT_CS, HIGH);
     }
       
     void drawNumber(int x, int y, int num, uint16_t fg, uint16_t bg, int scale = 1) {
