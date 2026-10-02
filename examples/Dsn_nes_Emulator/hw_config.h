@@ -3,6 +3,7 @@
 
 // Set to 1 to enable sound, 0 to disable
 #define ENABLE_SOUND 1
+#define USE_ANALOG_AUDIO 1
 #define HW_TFT_INVERT 1     // depends on the screen
 
 // Onboard SD Card Pins for ESP32-S3-CAM 

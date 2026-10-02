@@ -41,6 +41,24 @@ static bool runtime_sound_enabled = false;
 extern TFTDriver tft;
 extern "C" int nes_get_gamepad_state();
 
+// Helper function sitting at file scope
+static void output_pwm_sample(int16_t raw_sample) {
+  int32_t sample = raw_sample;
+
+  // Apply volume / attenuation math
+  sample = (sample * master_volume) / 100;
+
+  // Clamp 16-bit signed limits
+  if (sample > 32767) sample = 32767;
+  if (sample < -32768) sample = -32768;
+
+  // Convert 16-bit signed (-32768..32767) to 8-bit unsigned (0..255)
+  uint8_t pwm_duty = (uint8_t)(((sample + 32768) >> 8) & 0xFF);
+
+  // Write duty cycle to hardware timer on GPIO 13
+  ledcWrite(AUDIO_PWM_PIN, pwm_duty);
+}
+
 static uint16_t scale_color_565(uint16_t color, uint8_t alpha) {
   uint8_t r = (color >> 11) & 0x1F;
   uint8_t g = (color >> 5) & 0x3F;
@@ -499,6 +517,8 @@ i2s_config_t i2s_config = {
   }
   i2s_set_clk(I2S_NUM_0, AUDIO_SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_STEREO);
   Serial.println("I2S audio initialized successfully");
+  if (USE_ANALOG_AUDIO) ledcAttach(AUDIO_PWM_PIN, 100000, 8);
+
   return 0;
 #else
   Serial.println("Sound disabled in configuration");
@@ -682,6 +702,8 @@ extern "C" void IRAM_ATTR osd_blit(bitmap_t *bmp) {
   }
 }
 
+
+
 extern "C" void vid_flush() {
   static unsigned long last_display_update = 0;
   static bool tried_frame_buffer_alloc = false;
@@ -745,6 +767,8 @@ extern "C" void vid_flush() {
     emulator_audio_callback(mono_buffer, samples_needed);
 
 #if ENABLE_SOUND
+
+  if (!USE_ANALOG_AUDIO){
     int sample_count = samples_needed;
 
     for (int i = 0; i < sample_count; i++) {
@@ -766,7 +790,17 @@ extern "C" void vid_flush() {
 
     size_t written;
     i2s_write(I2S_NUM_0, (const char *)mono_buffer, sample_count * sizeof(int16_t), &written, portMAX_DELAY);
+  } else {
+    int sample_count = samples_needed;
+
+    for (int i = 0; i < sample_count; i++) {
+      // Write duty cycle directly to hardware PWM register (non-blocking)
+      output_pwm_sample(mono_buffer[i]);
+    }
+}
+
 #endif
+
   }
 
   frame_count++;

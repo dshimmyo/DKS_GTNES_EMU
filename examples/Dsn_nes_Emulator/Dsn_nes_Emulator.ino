@@ -113,6 +113,7 @@ if (!SD_MMC.begin("/sdcard", true)) {
     (char*)rom_file
   };
   nofrendo_main(7, argv);
+  if (USE_ANALOG_AUDIO) ledcAttach(AUDIO_PWM_PIN, 100000, 8);
 #else
   char* argv[] = {
     "nes",
