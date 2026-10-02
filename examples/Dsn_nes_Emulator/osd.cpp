@@ -6,7 +6,7 @@
 #include "tft_driver.h"
 #include "turning.h"
 
-#if ENABLE_SOUND
+#if ENABLE_SOUND && !USE_ANALOG_AUDIO
 #include <driver/i2s.h>
 #endif
 
@@ -29,7 +29,6 @@ extern "C" {
 #define DISPLAY_WIDTH 280
 #define DISPLAY_HEIGHT 240
  
-#define AUDIO_SAMPLE_RATE 16000
 #define AUDIO_GAIN 100  
 #define TARGET_FRAME_MICROS 16666   
  
@@ -485,17 +484,17 @@ extern "C" int osd_init_sound(void) {
     Serial.println("Audio disabled by runtime config (-sound not set)");
     return 0;
   }
-#if ENABLE_SOUND
+#if ENABLE_SOUND && !USE_ANALOG_AUDIO
   Serial.println("Initializing I2S audio...");
 i2s_config_t i2s_config = {
     .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
-    .sample_rate = 22050, // Match your emulator core output rate (e.g. 22050 or 44100)
+    .sample_rate = AUDIO_SAMPLE_RATE,//22050, // Match your emulator core output rate (e.g. 22050 or 44100)
     .bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT,
-    .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT,
+    .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT, //I2S_CHANNEL_FMT_RIGHT_LEFT,
     .communication_format = I2S_COMM_FORMAT_STAND_I2S,
     .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
-    .dma_buf_count = 8,   // Increase from 2-4 to 8
-    .dma_buf_len = 512,   // Increase buffer length (e.g., 256 to 512)
+    .dma_buf_count = 8,//12,//8,   // Increase from 2-4 to 8
+    .dma_buf_len = 256,//512,//256   // Increase buffer length (e.g., 256 to 512)
     .use_apll = false,
     .tx_desc_auto_clear = true // Automatically clear DMA descriptors on underrun to prevent loud buzz
 };
@@ -515,12 +514,13 @@ i2s_config_t i2s_config = {
     Serial.printf("I2S set pin failed: %d\n", err);
     return -1;
   }
-  i2s_set_clk(I2S_NUM_0, AUDIO_SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_STEREO);
+  i2s_set_clk(I2S_NUM_0, AUDIO_SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
   Serial.println("I2S audio initialized successfully");
-  if (USE_ANALOG_AUDIO) ledcAttach(AUDIO_PWM_PIN, 100000, 8);
 
   return 0;
 #else
+  if (ENABLE_SOUND && USE_ANALOG_AUDIO) ledcAttach(AUDIO_PWM_PIN, 100000, 8);
+
   Serial.println("Sound disabled in configuration");
   return 0;
 #endif
@@ -537,7 +537,7 @@ extern "C" void osd_setsound(void (*playfunc)(void *buffer, int length)) {
 
 extern "C" void osd_stopsound(void) {
   if (!runtime_sound_enabled) return;
-#if ENABLE_SOUND
+#if ENABLE_SOUND && !USE_ANALOG_AUDIO
   i2s_zero_dma_buffer(I2S_NUM_0);
 #endif
 }
@@ -702,7 +702,35 @@ extern "C" void IRAM_ATTR osd_blit(bitmap_t *bmp) {
   }
 }
 
+#if ENABLE_SOUND && !USE_ANALOG_AUDIO
+void osd_getsamples(int16_t *buffer, int count) {
+  // 1. Handle frame-skip / starvation (inject silence to keep I2S clock locked)
+  if (count <= 0 || buffer == NULL) {
+    static int16_t silence_buf[128] = {0};
+    size_t written = 0;
+    i2s_write(I2S_NUM_0, (const char *)silence_buf, sizeof(silence_buf), &written, 0);
+    return;
+  }
 
+  // 2. Volume scaling and clamping
+  for (int i = 0; i < count; i++) {
+    int32_t sample = buffer[i];
+
+    // Volume scaling via bit-shift
+    sample = (sample * master_volume) >> 7;
+
+    // Hard clamp to 16-bit signed range
+    if (sample > 32767) sample = 32767;
+    else if (sample < -32768) sample = -32768;
+
+    buffer[i] = (int16_t)sample;
+  }
+
+  // 3. Send audio block to I2S DMA
+  size_t bytes_written = 0;
+  i2s_write(I2S_NUM_0, (const char *)buffer, count * sizeof(int16_t), &bytes_written, portMAX_DELAY);
+}
+#endif
 
 extern "C" void vid_flush() {
   static unsigned long last_display_update = 0;
@@ -766,38 +794,38 @@ extern "C" void vid_flush() {
     memset(mono_buffer, 0, samples_needed * 2);
     emulator_audio_callback(mono_buffer, samples_needed);
 
-#if ENABLE_SOUND
+#if ENABLE_SOUND && !USE_ANALOG_AUDIO
 
-  if (!USE_ANALOG_AUDIO){
-    int sample_count = samples_needed;
+osd_getsamples(mono_buffer, samples_needed);
+/*int sample_count = samples_needed;
 
+    // Use fast bit-shifts instead of integer division
     for (int i = 0; i < sample_count; i++) {
       int32_t sample = mono_buffer[i];
 
-      // Combine volume scaling with a ~50% attenuation factor for mono headroom
-      sample = (sample * master_volume) / 100;
-      sample = (sample * AUDIO_GAIN) / 100;
-
-      // Attenuate by 50% (bit-shift right by 1) to prevent amp overdrive & power sag
-      sample = sample >> 1; 
+      // Volume scaling using bit-shift (e.g., >> 1 for ~50% attenuation)
+      sample = (sample * master_volume) >> 7;
 
       // Hard clamp
       if (sample > 32767) sample = 32767;
-      if (sample < -32768) sample = -32768;
+      else if (sample < -32768) sample = -32768;
 
       ((int16_t*)mono_buffer)[i] = (int16_t)sample;
     }
 
     size_t written;
+    // Direct DMA transfer from mono_buffer (no temporary buffer copies)
     i2s_write(I2S_NUM_0, (const char *)mono_buffer, sample_count * sizeof(int16_t), &written, portMAX_DELAY);
-  } else {
+  
+  #else if ENABLE_SOUND && USE_ANALOG_AUDIO
+
     int sample_count = samples_needed;
 
     for (int i = 0; i < sample_count; i++) {
       // Write duty cycle directly to hardware PWM register (non-blocking)
       output_pwm_sample(mono_buffer[i]);
     }
-}
+*/
 
 #endif
 

@@ -10,7 +10,10 @@
 #include <esp_heap_caps.h>
 #include "hw_config.h"
 #include "tft_driver.h"
- 
+ // Stringification helper macros
+#define STR_HELPER(x) #x
+#define STR(x) STR_HELPER(x)
+
 TFTDriver tft;
 
 extern void setup_controller();
@@ -18,6 +21,29 @@ extern "C" int nofrendo_main(int argc, char* argv[]);
 extern "C" bool vid_preload_rom(const char* path);
 extern "C" int show_menu();
 extern "C" const char* get_selected_game();
+const char* rom_file = "";
+void emulator_task(void *pvParameters) {
+  #if ENABLE_SOUND
+    char *argv[] = {
+      (char*)"nes",
+      (char*)"-sound",
+      (char*)"-volume", (char*)"100",
+      (char*)"-sample", (char*)STR(AUDIO_SAMPLE_RATE),
+      (char*)rom_file
+    };
+    nofrendo_main(7, argv);
+  #else
+    char *argv[] = {
+      (char*)"nes",
+      (char*)"-nosound",
+      (char*)rom_file
+    };
+    nofrendo_main(3, argv);
+  #endif
+
+  // If nofrendo_main ever exits, clean up the FreeRTOS task
+  vTaskDelete(NULL);
+}
 
 void setup() {
   Serial.begin(115200);
@@ -94,34 +120,43 @@ if (!SD_MMC.begin("/sdcard", true)) {
   Serial.println("====================================\n");
   delay(100);
   Serial.flush();
- 
+
+
   int selected = show_menu();
   if (selected < 0) {
     Serial.println("No game selected!");
     return;
   }
 
-  const char* rom_file = get_selected_game();
+  rom_file = get_selected_game();
   Serial.printf("Starting game: %s\n", rom_file);
 
-#if ENABLE_SOUND
-  char* argv[] = {
-    "nes",
-    "-sound",
-    "-volume", "100",
-    "-sample", "16000",
-    (char*)rom_file
-  };
-  nofrendo_main(7, argv);
-  if (USE_ANALOG_AUDIO) ledcAttach(AUDIO_PWM_PIN, 100000, 8);
-#else
-  char* argv[] = {
-    "nes",
-    "-nosound",
-    (char*)rom_file
-  };
-  nofrendo_main(3, argv);
-#endif
+xTaskCreatePinnedToCore(
+    emulator_task,     // Function wrapper
+    "EmulatorTask",    // Task name
+    16384,             // Stack size (16KB)
+    NULL,              // Task parameters
+    5,                 // Priority (higher than standard Arduino loopTask priority 1)
+    NULL,              // Task handle
+    1                  // Core 1 (app core)
+  );
+// #if ENABLE_SOUND
+//   char* argv[] = {
+//     "nes",
+//     "-sound",
+//     "-volume", "100",
+//     "-sample", "16000",
+//     (char*)rom_file
+//   };
+//   nofrendo_main(7, argv);
+// #else
+//   char* argv[] = {
+//     "nes",
+//     "-nosound",
+//     (char*)rom_file
+//   };
+//   nofrendo_main(3, argv);
+// #endif
 }
 
 void loop() { 

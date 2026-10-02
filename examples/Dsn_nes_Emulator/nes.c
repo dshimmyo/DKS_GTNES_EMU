@@ -13,6 +13,9 @@
 #include <nes_mmc.h>
 #include <vid_drv.h>
 #include <nofrendo.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "hw_config.h"
 
 #pragma GCC optimize("O3")
 #pragma GCC optimize("unroll-loops")
@@ -315,6 +318,26 @@ static void system_video(bool draw)
    osd_getinput();
 }
  
+// void nes_emulate(void)
+// {
+//    osd_setsound(nes.apu->process);
+
+//    while (false == nes.poweroff)
+//    {
+//       if (true == nes.pause)
+//       { 
+//          system_video(true);
+//          vTaskDelay(pdMS_TO_TICKS(10)); // Prevent tight looping while paused
+//       }
+//       else
+//       {
+//          // Always render the frame with full audio and video enabled
+//          nes_renderframe(true);
+//          system_video(true);
+//       }
+//    }
+// }
+
 void nes_emulate(void)
 {
    int last_ticks, frames_to_render;
@@ -468,7 +491,7 @@ nes_t *nes_create(void)
 //   if (NULL == machine->vidbuf)
 //      goto _fail;
 
-   machine->autoframeskip = true; 
+   machine->autoframeskip = ENABLE_FRAME_SKIP; 
    machine->cpu = malloc(sizeof(nes6502_context));
    if (NULL == machine->cpu)
       goto _fail;
