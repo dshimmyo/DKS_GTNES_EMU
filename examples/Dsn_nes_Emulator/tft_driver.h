@@ -368,7 +368,7 @@ private:
         
         // CS_HIGH();//digitalWrite(TFT_CS, HIGH);
     }
-
+#if CHUNKING
     void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true) {
         setAddrWindow(x, y, w, h);
 
@@ -376,7 +376,7 @@ private:
         DC_HIGH();
 
         // Send in chunks to guarantee fitting inside hardware DMA buffers
-        const uint32_t lines_per_chunk = 40;
+        const uint32_t lines_per_chunk = 120;
         uint32_t bytes_per_line = w * 2;
         
         for (int line = 0; line < h; line += lines_per_chunk) {
@@ -394,6 +394,49 @@ private:
         CS_HIGH();
     }
 
+    // void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true) {
+    //     setAddrWindow(x, y, w, h);
+
+    //     CS_LOW();
+    //     DC_HIGH();
+
+    //     uint32_t half_height = h / 2; // 120 lines
+    //     uint32_t half_bytes = w * half_height * 2; // 61,440 bytes (< 65,535 hardware DMA limit)
+
+    //     // Top half
+    //     spi_transaction_t t1 = {};
+    //     t1.length = half_bytes * 8;
+    //     t1.tx_buffer = data;
+    //     spi_device_polling_transmit(spi_handle, &t1);
+
+    //     // Bottom half
+    //     spi_transaction_t t2 = {};
+    //     t2.length = half_bytes * 8;
+    //     t2.tx_buffer = (const uint8_t *)data + half_bytes;
+    //     spi_device_polling_transmit(spi_handle, &t2);
+
+    //     CS_HIGH();
+    // }
+    
+#else
+void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true) {
+    setAddrWindow(x, y, w, h);
+
+    CS_LOW();
+    DC_HIGH();
+
+    spi_transaction_t trans;
+    memset(&trans, 0, sizeof(trans)); // Zero out all flags (clears SPI_TRANS_USE_TXDATA)
+
+    trans.flags = 0;                     // Explicitly ensure no flags are active
+    trans.length = (uint32_t)w * h * 16; // Length in bits (256 * 240 * 16 = 983,040 bits)
+    trans.tx_buffer = data;              // Direct pointer to DMA frame_buffer
+
+    spi_device_polling_transmit(spi_handle, &trans);
+
+    CS_HIGH();
+}
+#endif
 
     void drawChar(int x, int y, char c, uint16_t fg, uint16_t bg, int scale = 1) {
         if (scale < 1) {
