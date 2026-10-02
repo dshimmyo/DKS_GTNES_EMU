@@ -737,6 +737,19 @@ extern "C" void vid_flush() {
   static bool tried_frame_buffer_alloc = false;
   static uint16_t line_buffer[NES_SCREEN_WIDTH];
   
+  #if ENABLE_SOUND && !USE_ANALOG_AUDIO
+    //if (runtime_sound_enabled && emulator_audio_callback) {
+    int samples_needed = AUDIO_SAMPLE_RATE / 60;
+    if (samples_needed < 1) samples_needed = 1;
+
+    memset(mono_buffer, 0, samples_needed * 2);
+    emulator_audio_callback(mono_buffer, samples_needed);
+
+
+    //}
+  osd_getsamples(mono_buffer, samples_needed);
+  #endif
+
   frame_start_time = micros();
 
   if (!tried_frame_buffer_alloc && !frame_buffer) {
@@ -787,49 +800,7 @@ extern "C" void vid_flush() {
     }
   }
 
-  if (runtime_sound_enabled && emulator_audio_callback) {
-    int samples_needed = AUDIO_SAMPLE_RATE / 60;
-    if (samples_needed < 1) samples_needed = 1;
 
-    memset(mono_buffer, 0, samples_needed * 2);
-    emulator_audio_callback(mono_buffer, samples_needed);
-
-#if ENABLE_SOUND && !USE_ANALOG_AUDIO
-
-osd_getsamples(mono_buffer, samples_needed);
-/*int sample_count = samples_needed;
-
-    // Use fast bit-shifts instead of integer division
-    for (int i = 0; i < sample_count; i++) {
-      int32_t sample = mono_buffer[i];
-
-      // Volume scaling using bit-shift (e.g., >> 1 for ~50% attenuation)
-      sample = (sample * master_volume) >> 7;
-
-      // Hard clamp
-      if (sample > 32767) sample = 32767;
-      else if (sample < -32768) sample = -32768;
-
-      ((int16_t*)mono_buffer)[i] = (int16_t)sample;
-    }
-
-    size_t written;
-    // Direct DMA transfer from mono_buffer (no temporary buffer copies)
-    i2s_write(I2S_NUM_0, (const char *)mono_buffer, sample_count * sizeof(int16_t), &written, portMAX_DELAY);
-  
-  #else if ENABLE_SOUND && USE_ANALOG_AUDIO
-
-    int sample_count = samples_needed;
-
-    for (int i = 0; i < sample_count; i++) {
-      // Write duty cycle directly to hardware PWM register (non-blocking)
-      output_pwm_sample(mono_buffer[i]);
-    }
-*/
-
-#endif
-
-  }
 
   frame_count++;
   if (millis() - last_fps_update >= 1000) {
