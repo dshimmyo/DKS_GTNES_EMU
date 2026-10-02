@@ -5,6 +5,7 @@
 #include <SPI.h>
 #include "hw_config.h"
 #include <esp32-hal-spi.h>
+#include "driver/spi_master.h"
 
 #define TFT_SWRESET   0x01
 #define TFT_SLPOUT    0x11
@@ -135,51 +136,73 @@ static const uint8_t font_5x7[] PROGMEM = {
 
 class TFTDriver {
 private:
+    spi_device_handle_t spi_handle = NULL;
+    spi_transaction_t trans = {};
     static constexpr int TFT_DC = HW_TFT_DC;//8;//15;
     static constexpr int TFT_RST = HW_TFT_RST;// 9;
     static constexpr int TFT_CS = HW_TFT_CS;//10;
     static constexpr int TFT_SCK = HW_TFT_SCK;//12;
     static constexpr int TFT_MOSI = HW_TFT_MOSI;//11;
     static constexpr int TFT_MISO = -1;
-    
+        
     void spi_write_cmd(uint8_t cmd) {
-        CS_LOW();//digitalWrite(TFT_CS, LOW);
-        DC_LOW();//digitalWrite(TFT_DC, LOW);  
-        SPI.write(cmd);
-        DC_HIGH();//digitalWrite(TFT_DC, HIGH);
-        CS_HIGH();//digitalWrite(TFT_CS, HIGH);
+        CS_LOW();
+        DC_LOW();
+        spi_transaction_t t = {};
+        t.length = 8;
+        t.tx_buffer = &cmd;
+        spi_device_polling_transmit(spi_handle, &t);
+        CS_HIGH();
     }
-    
+
     void spi_write_byte(uint8_t data) {
-        CS_LOW();//digitalWrite(TFT_CS, LOW);
-        DC_HIGH();//digitalWrite(TFT_DC, HIGH);  
-        SPI.write(data);
-        CS_HIGH();//digitalWrite(TFT_CS, HIGH);
+        CS_LOW();
+        DC_HIGH();
+        spi_transaction_t t = {};
+        t.length = 8;
+        t.tx_buffer = &data;
+        spi_device_polling_transmit(spi_handle, &t);
+        CS_HIGH();
     }
-     
+
     void spi_write_word(uint16_t data) {
-        CS_LOW();//digitalWrite(TFT_CS, LOW);
-        DC_HIGH();//digitalWrite(TFT_DC, HIGH); 
-        SPI.write16(data);
-        CS_HIGH();//digitalWrite(TFT_CS, HIGH);
+        CS_LOW();
+        DC_HIGH();
+        uint16_t swapped = __builtin_bswap16(data);
+        spi_transaction_t t = {};
+        t.length = 16;
+        t.tx_buffer = &swapped;
+        spi_device_polling_transmit(spi_handle, &t);
+        CS_HIGH();
     }
 
     // High-speed combined address set routine (Keeps CS LOW throughout)
     inline void setAddrWindow(int x, int y, int w, int h) {
-        CS_LOW();
-        
+        uint16_t x_start = __builtin_bswap16(x + ST7789_COL_OFFSET);
+        uint16_t x_end   = __builtin_bswap16(x + w - 1 + ST7789_COL_OFFSET);
+        uint16_t y_start = __builtin_bswap16(y);
+        uint16_t y_end   = __builtin_bswap16(y + h - 1);
+
         // CASET
-        DC_LOW();  SPI.write(TFT_CASET);
-        DC_HIGH(); SPI.write16(x + ST7789_COL_OFFSET); SPI.write16(x + w - 1 + ST7789_COL_OFFSET);
-        
+        spi_write_cmd(TFT_CASET);
+        CS_LOW(); DC_HIGH();
+        spi_transaction_t t1 = {};
+        t1.length = 32;
+        uint32_t cols = ((uint32_t)x_start) | (((uint32_t)x_end) << 16);
+        t1.tx_buffer = &cols;
+        spi_device_polling_transmit(spi_handle, &t1);
+
         // RASET
-        DC_LOW();  SPI.write(TFT_RASET);
-        DC_HIGH(); SPI.write16(y); SPI.write16(y + h - 1);
-        
+        spi_write_cmd(TFT_RASET);
+        CS_LOW(); DC_HIGH();
+        spi_transaction_t t2 = {};
+        t2.length = 32;
+        uint32_t rows = ((uint32_t)y_start) | (((uint32_t)y_end) << 16);
+        t2.tx_buffer = &rows;
+        spi_device_polling_transmit(spi_handle, &t2);
+
         // RAMWR
-        DC_LOW();  SPI.write(TFT_RAMWR);
-        DC_HIGH();
-        // CS is intentionally left LOW for immediate pixel streaming!
+        spi_write_cmd(TFT_RAMWR);
     }
   public:
     TFTDriver() {}
@@ -204,6 +227,27 @@ private:
         digitalWrite(TFT_RST, HIGH);
         delay(30);
 
+        // Configure the SPI Bus with Auto DMA Channel Allocation
+        spi_bus_config_t buscfg = {};
+        buscfg.mosi_io_num = HW_TFT_MOSI;
+        buscfg.miso_io_num = -1;
+        buscfg.sclk_io_num = HW_TFT_SCK;
+        buscfg.quadwp_io_num = -1;
+        buscfg.quadhd_io_num = -1;
+        buscfg.max_transfer_sz = 320 * 240 * 2;
+
+        spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO);
+
+        // Configure the ST7789 SPI Device
+        spi_device_interface_config_t devcfg = {};
+        devcfg.clock_speed_hz = 80000000; // 80 MHz
+        devcfg.mode = 0;
+        devcfg.spics_io_num = -1;          // CS managed via high-speed GPIO macros
+        devcfg.queue_size = 2;
+
+        spi_bus_add_device(SPI2_HOST, &devcfg, &spi_handle);
+
+
         spi_write_cmd(TFT_SWRESET);
         delay(30);
         
@@ -215,7 +259,7 @@ private:
         delay(5);
         
         spi_write_cmd(TFT_MADCTL);
-        spi_write_byte(0x60);  // Landscape: rotate 90°
+        spi_write_byte(0x60);  // 0x60 Landscape: rotate 90°
         delay(5);
         
         spi_write_cmd(TFT_CASET);
@@ -236,97 +280,118 @@ private:
     }
     
     void fillScreen(uint16_t color) {
-        spi_write_cmd(TFT_CASET);
-        spi_write_word(ST7789_COL_OFFSET);
-        spi_write_word(ST7789_COL_OFFSET + DISPLAY_WIDTH - 1);
+        clearFullPhysicalScreen(color);
+        // spi_write_cmd(TFT_CASET);
+        // spi_write_word(ST7789_COL_OFFSET);
+        // spi_write_word(ST7789_COL_OFFSET + DISPLAY_WIDTH - 1);
         
-        spi_write_cmd(TFT_RASET);
-        spi_write_word(0);
-        spi_write_word(DISPLAY_HEIGHT - 1);
+        // spi_write_cmd(TFT_RASET);
+        // spi_write_word(0);
+        // spi_write_word(DISPLAY_HEIGHT - 1);
         
-        spi_write_cmd(TFT_RAMWR);
+        // spi_write_cmd(TFT_RAMWR);
          
-        CS_LOW();//digitalWrite(TFT_CS, LOW);
-        DC_HIGH();//digitalWrite(TFT_DC, HIGH);  
+        // CS_LOW();//digitalWrite(TFT_CS, LOW);
+        // DC_HIGH();//digitalWrite(TFT_DC, HIGH);  
         
-        uint32_t pixel_count = (uint32_t)DISPLAY_WIDTH * DISPLAY_HEIGHT;
-        static uint8_t buffer[512];  
+        // uint32_t pixel_count = (uint32_t)DISPLAY_WIDTH * DISPLAY_HEIGHT;
+        // static uint8_t buffer[512];  
          
-        uint8_t high = color >> 8;
-        uint8_t low = color & 0xFF;
-        for (int i = 0; i < 512; i += 2) {
-            buffer[i] = high;
-            buffer[i + 1] = low;
-        }
+        // uint8_t high = color >> 8;
+        // uint8_t low = color & 0xFF;
+        // for (int i = 0; i < 512; i += 2) {
+        //     buffer[i] = high;
+        //     buffer[i + 1] = low;
+        // }
          
-        for (uint32_t i = 0; i < pixel_count; i += 256) {
-            uint32_t chunk_size = (pixel_count - i > 256) ? 256 : (pixel_count - i);
-            SPI.writeBytes(buffer, chunk_size * 2);
-        }
+        // for (uint32_t i = 0; i < pixel_count; i += 256) {
+        //     uint32_t chunk_size = (pixel_count - i > 256) ? 256 : (pixel_count - i);
+        //     SPI.writeBytes(buffer, chunk_size * 2);
+        // }
         
-        CS_HIGH();//digitalWrite(TFT_CS, HIGH);
+        // CS_HIGH();//digitalWrite(TFT_CS, HIGH);
     }
 
     
     void clearFullPhysicalScreen(uint16_t color) {
-    // Write across all 320 physical columns regardless of panel offset definitions
-    spi_write_cmd(TFT_CASET);
-    spi_write_word(0);
-    spi_write_word(319);
-    
-    spi_write_cmd(TFT_RASET);
-    spi_write_word(0);
-    spi_write_word(239);
-    
-    spi_write_cmd(TFT_RAMWR);
-     
-    CS_LOW();//digitalWrite(TFT_CS, LOW);
-    DC_HIGH();//digitalWrite(TFT_DC, HIGH);  
-    
-    uint32_t total_pixels = 320 * 240;
-    static uint8_t buffer[512];  
-     
-    uint8_t high = color >> 8;
-    uint8_t low = color & 0xFF;
-    for (int i = 0; i < 512; i += 2) {
-        buffer[i] = high;
-        buffer[i + 1] = low;
-    }
-     
-    for (uint32_t i = 0; i < total_pixels; i += 256) {
-        uint32_t chunk_size = (total_pixels - i > 256) ? 256 : (total_pixels - i);
-        SPI.writeBytes(buffer, chunk_size * 2);
-    }
-    
-    CS_HIGH();//digitalWrite(TFT_CS, HIGH);
-}
-    
-    void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = false) {
-        uint32_t total_bytes = (uint32_t)w * h * 2;
 
+    setAddrWindow(0, 0, 320, 240); // Sets CASET, RASET, RAMWR
+    
+    // Create a 512-byte tile buffer of pre-swapped pixels
+    static uint16_t tile[256];
+    uint16_t swapped = __builtin_bswap16(color);
+    for (int i = 0; i < 256; i++) tile[i] = swapped;
+
+    CS_LOW();
+    DC_HIGH();
+
+    uint32_t total_pixels = 320 * 240;
+    spi_transaction_t t = {};
+    t.tx_buffer = tile;
+
+    for (uint32_t i = 0; i < total_pixels; i += 256) {
+        uint32_t chunk_pixels = (total_pixels - i > 256) ? 256 : (total_pixels - i);
+        t.length = chunk_pixels * 16; // Length in bits
+        spi_device_polling_transmit(spi_handle, &t);
+    }
+
+    CS_HIGH();
+
+        // // Write across all 320 physical columns regardless of panel offset definitions
+        // spi_write_cmd(TFT_CASET);
+        // spi_write_word(0);
+        // spi_write_word(319);
+        
+        // spi_write_cmd(TFT_RASET);
+        // spi_write_word(0);
+        // spi_write_word(239);
+        
+        // spi_write_cmd(TFT_RAMWR);
+        
+        // CS_LOW();//digitalWrite(TFT_CS, LOW);
+        // DC_HIGH();//digitalWrite(TFT_DC, HIGH);  
+        
+        // uint32_t total_pixels = 320 * 240;
+        // static uint8_t buffer[512];  
+        
+        // uint8_t high = color >> 8;
+        // uint8_t low = color & 0xFF;
+        // for (int i = 0; i < 512; i += 2) {
+        //     buffer[i] = high;
+        //     buffer[i + 1] = low;
+        // }
+        
+        // for (uint32_t i = 0; i < total_pixels; i += 256) {
+        //     uint32_t chunk_size = (total_pixels - i > 256) ? 256 : (total_pixels - i);
+        //     SPI.writeBytes(buffer, chunk_size * 2);
+        // }
+        
+        // CS_HIGH();//digitalWrite(TFT_CS, HIGH);
+    }
+
+    void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true) {
         setAddrWindow(x, y, w, h);
 
-        if (preswapped) {
-            // DIRECT STREAMING: Zero CPU byte-swapping overhead
-            //SPI.writeBytes((const uint8_t *)data, total_bytes);
-            spiTransferBytes(SPI.bus(), (const uint8_t *)data, NULL, total_bytes);
-        } else {
-            // Fast chunked write with in-place byte swapping
-            static uint8_t buffer[1024];
-            uint32_t pixel_count = (uint32_t)w * h;
+        CS_LOW();
+        DC_HIGH();
 
-            for (uint32_t i = 0; i < pixel_count; i += 512) {
-                uint32_t chunk_size = (pixel_count - i > 512) ? 512 : (pixel_count - i);
-                for (uint32_t j = 0; j < chunk_size; j++) {
-                    uint16_t pixel = data[i + j];
-                    buffer[j * 2]     = pixel >> 8;
-                    buffer[j * 2 + 1] = pixel & 0xFF;
-                }
-                spiTransferBytes(SPI.bus(), buffer, NULL, chunk_size * 2);
-            }
+        // Send in chunks to guarantee fitting inside hardware DMA buffers
+        const uint32_t lines_per_chunk = 40;
+        uint32_t bytes_per_line = w * 2;
+        
+        for (int line = 0; line < h; line += lines_per_chunk) {
+            int current_lines = min((int)lines_per_chunk, h - line);
+            uint32_t chunk_bytes = current_lines * bytes_per_line;
+
+            spi_transaction_t t = {};
+            t.length = chunk_bytes * 8; // length in bits
+            t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
+
+            // Synchronous polling transmit per chunk ensures no queue overflow
+            spi_device_polling_transmit(spi_handle, &t);
         }
 
-        CS_HIGH(); // Release Chip Select after the entire frame transfer is complete
+        CS_HIGH();
     }
 
 
@@ -351,44 +416,80 @@ private:
     }
       
     void drawFilledRect(int x, int y, int w, int h, uint16_t color) {
-        if (w <= 0 || h <= 0) {
-            return;
-        }
+        if (w <= 0 || h <= 0) return;
 
         int x0 = max(0, x);
         int y0 = max(0, y);
         int x1 = min(DISPLAY_WIDTH - 1, x + w - 1);
         int y1 = min(DISPLAY_HEIGHT - 1, y + h - 1);
 
-        if (x1 < x0 || y1 < y0) {
-            return;
-        }
+        if (x1 < x0 || y1 < y0) return;
 
         int clipped_w = x1 - x0 + 1;
         int clipped_h = y1 - y0 + 1;
-         
-        spi_write_cmd(TFT_CASET);
-        spi_write_word(x0 + ST7789_COL_OFFSET);
-        spi_write_word(x1 + ST7789_COL_OFFSET);
-         
-        spi_write_cmd(TFT_RASET);
-         
-        spi_write_word(y0);
-        spi_write_word(y1);
-         
-        spi_write_cmd(TFT_RAMWR);
-         
-        CS_LOW();//digitalWrite(TFT_CS, LOW);
-        DC_HIGH();//digitalWrite(TFT_DC, HIGH);
-         
-        uint32_t pixels = (uint32_t)clipped_w * clipped_h;
-         
-        for (uint32_t i = 0; i < pixels; i++) {
-             SPI.write16(color);
+
+        setAddrWindow(x0, y0, clipped_w, clipped_h);
+
+        uint32_t total_pixels = (uint32_t)clipped_w * clipped_h;
+        uint16_t swapped = __builtin_bswap16(color);
+
+        static uint16_t block[256];
+        for (int i = 0; i < 256; i++) block[i] = swapped;
+
+        CS_LOW();
+        DC_HIGH();
+
+        spi_transaction_t t = {};
+        t.tx_buffer = block;
+
+        for (uint32_t i = 0; i < total_pixels; i += 256) {
+            uint32_t chunk_pixels = (total_pixels - i > 256) ? 256 : (total_pixels - i);
+            t.length = chunk_pixels * 16;
+            spi_device_polling_transmit(spi_handle, &t);
         }
-         
-         CS_HIGH();//digitalWrite(TFT_CS, HIGH);
+
+        CS_HIGH();
     }
+
+    // void drawFilledRect(int x, int y, int w, int h, uint16_t color) {
+    //     if (w <= 0 || h <= 0) {
+    //         return;
+    //     }
+
+    //     int x0 = max(0, x);
+    //     int y0 = max(0, y);
+    //     int x1 = min(DISPLAY_WIDTH - 1, x + w - 1);
+    //     int y1 = min(DISPLAY_HEIGHT - 1, y + h - 1);
+
+    //     if (x1 < x0 || y1 < y0) {
+    //         return;
+    //     }
+
+    //     int clipped_w = x1 - x0 + 1;
+    //     int clipped_h = y1 - y0 + 1;
+         
+    //     spi_write_cmd(TFT_CASET);
+    //     spi_write_word(x0 + ST7789_COL_OFFSET);
+    //     spi_write_word(x1 + ST7789_COL_OFFSET);
+         
+    //     spi_write_cmd(TFT_RASET);
+         
+    //     spi_write_word(y0);
+    //     spi_write_word(y1);
+         
+    //     spi_write_cmd(TFT_RAMWR);
+         
+    //     CS_LOW();//digitalWrite(TFT_CS, LOW);
+    //     DC_HIGH();//digitalWrite(TFT_DC, HIGH);
+         
+    //     uint32_t pixels = (uint32_t)clipped_w * clipped_h;
+         
+    //     for (uint32_t i = 0; i < pixels; i++) {
+    //          SPI.write16(color);
+    //     }
+         
+    //      CS_HIGH();//digitalWrite(TFT_CS, HIGH);
+    // }
       
     void drawNumber(int x, int y, int num, uint16_t fg, uint16_t bg, int scale = 1) {
         if (num < 0) num = 0;
@@ -408,7 +509,7 @@ private:
             drawChar(px, y, str[i], fg, bg, scale);
             px += (5 + 1) * scale;  
             }
-        }
+    }
 
         static uint16_t color565(uint8_t r, uint8_t g, uint8_t b) {
         return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);

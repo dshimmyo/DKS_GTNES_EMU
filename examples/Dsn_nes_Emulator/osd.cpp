@@ -555,8 +555,13 @@ extern "C" void osd_setscreen(int x, int y, int width, int height) {}
 
 extern "C" void osd_setpalette(rgb_t *pal) {
   if (!pal) return;
+
   for (int i = 0; i < 256; i++) {
-    uint16_t c = tft.color565(pal[i].r, pal[i].g, pal[i].b);
+    // Mask to 64-color NES palette range to handle offset indices
+    int nes_idx = i & 0x3F; 
+
+    uint16_t c = tft.color565(pal[nes_idx].r, pal[nes_idx].g, pal[nes_idx].b);
+    
     myPalette565[i] = c;
     myPalette565_swapped[i] = __builtin_bswap16(c);
   }
@@ -687,19 +692,19 @@ extern "C" bool vid_preload_rom(const char *path) {
   return true;
 }
 
-extern "C" void IRAM_ATTR osd_blit(bitmap_t *bmp) {
-  if (!video_ready || !bmp || !bmp->line || !bmp->line[0] || !frame_buffer) {
-    return;
-  }
-  
-  for (int y = 0; y < NES_SCREEN_HEIGHT; y++) {
-    uint8_t *src = bmp->line[y];
-    uint16_t *dst = &frame_buffer[y * NES_SCREEN_WIDTH];
-    
-    for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-      dst[x] = myPalette565_swapped[src[x]];
+void osd_blit(bitmap_t *bmp) {
+    if (!bmp || !frame_buffer) return;
+
+    uint16_t *dst = frame_buffer;
+    for (int y = 0; y < NES_SCREEN_HEIGHT; y++) {
+        uint8_t *src = bmp->line[y];
+        if (!src) continue;
+
+        for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
+            // Read masked NES palette index directly into swapped palette
+            *dst++ = myPalette565_swapped[src[x] & 0x3F];
+        }
     }
-  }
 }
 
 #if ENABLE_SOUND && !USE_ANALOG_AUDIO
