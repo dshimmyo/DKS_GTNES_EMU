@@ -134,7 +134,7 @@ static bool video_ready = false;
 static uint16_t *frame_buffer = NULL;  
 static bool low_mem_video_mode = false;
  
-unsigned long frame_start_time = 0;
+//unsigned long frame_start_time = 0;
 unsigned long frame_count = 0;
 unsigned long last_fps_update = 0;
 int current_fps = 0;
@@ -493,8 +493,8 @@ i2s_config_t i2s_config = {
     .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT, //I2S_CHANNEL_FMT_RIGHT_LEFT,
     .communication_format = I2S_COMM_FORMAT_STAND_I2S,
     .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
-    .dma_buf_count = 8,//12,//8,   // Increase from 2-4 to 8
-    .dma_buf_len = 128,//512,//256   // Increase buffer length (e.g., 256 to 512)
+    .dma_buf_count = 4,//12,//8,   // Increase from 2-4 to 8
+    .dma_buf_len = 256,//512,//256   // Increase buffer length (e.g., 256 to 512)
     .use_apll = false,
     .tx_desc_auto_clear = true // Automatically clear DMA descriptors on underrun to prevent loud buzz
 };
@@ -730,28 +730,45 @@ extern "C" void vid_flush() {
     int samples_needed = AUDIO_SAMPLE_RATE / 60;
     if (samples_needed < 1) samples_needed = 1;
 
-    memset(mono_buffer, 0, samples_needed * 2);
+    //memset(mono_buffer, 0, samples_needed * 2);
     emulator_audio_callback(mono_buffer, samples_needed);
 
 
     //}
-  osd_getsamples(mono_buffer, samples_needed);
+    osd_getsamples(mono_buffer, samples_needed);
   #endif
 
-  frame_start_time = micros();
+  //frame_start_time = micros();
 
+// Memory allocation check (runs once)
   if (!tried_frame_buffer_alloc && !frame_buffer) {
     tried_frame_buffer_alloc = true;
-    frame_buffer = (uint16_t *)heap_caps_malloc(NES_SCREEN_WIDTH * NES_SCREEN_HEIGHT * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  
+    // Force allocation in internal DMA-capable SRAM instead of external PSRAM
+    frame_buffer = (uint16_t *)heap_caps_malloc(
+        NES_SCREEN_WIDTH * NES_SCREEN_HEIGHT * sizeof(uint16_t), 
+        MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA
+    );
+
+    if (frame_buffer) {
+      if (esp_ptr_internal(frame_buffer)) {
+        Serial.println("SUCCESS: Framebuffer is in FAST INTERNAL SRAM!");
+      } else {
+        Serial.println("WARNING: Framebuffer allocated in SLOW PSRAM!");
+      }
+    }
     if (!frame_buffer) {
+      // Fallback to general internal heap
       frame_buffer = (uint16_t *)malloc(NES_SCREEN_WIDTH * NES_SCREEN_HEIGHT * sizeof(uint16_t));
     }
+
     if (!frame_buffer) {
       low_mem_video_mode = true;
       Serial.println("Low-memory video mode enabled (line-by-line rendering)");
     }
   }
 
+  // Convert current game bitmap to 16-bit pre-swapped frame buffer
   if (frame_buffer) {
     osd_blit(game_bitmap);
   }
@@ -764,11 +781,11 @@ extern "C" void vid_flush() {
     if (frame_buffer) {
       tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer, true);
     } else if (low_mem_video_mode && game_bitmap && game_bitmap->line && game_bitmap->line[0]) {
-      static bool lowmem_logged = false;
-      if (!lowmem_logged) {
-        Serial.println("Display mode: low-memory line render (FPS will be lower)");
-        lowmem_logged = true;
-      }
+      // static bool lowmem_logged = false;
+      // if (!lowmem_logged) {
+      //   Serial.println("Display mode: low-memory line render (FPS will be lower)");
+      //   lowmem_logged = true;
+      // }
       for (int y = 0; y < NES_SCREEN_HEIGHT; y++) {
         uint8_t *src = game_bitmap->line[y];
         for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
@@ -787,8 +804,6 @@ extern "C" void vid_flush() {
       last_print = millis();
     }
   }
-
-
 
   frame_count++;
   if (millis() - last_fps_update >= 1000) {

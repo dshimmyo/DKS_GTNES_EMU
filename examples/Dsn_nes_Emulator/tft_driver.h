@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include "hw_config.h"
+#include <esp32-hal-spi.h>
 
 #define TFT_SWRESET   0x01
 #define TFT_SLPOUT    0x11
@@ -307,7 +308,8 @@ private:
 
         if (preswapped) {
             // DIRECT STREAMING: Zero CPU byte-swapping overhead
-            SPI.writeBytes((const uint8_t *)data, total_bytes);
+            //SPI.writeBytes((const uint8_t *)data, total_bytes);
+            spiTransferBytes(SPI.bus(), (const uint8_t *)data, NULL, total_bytes);
         } else {
             // Fast chunked write with in-place byte swapping
             static uint8_t buffer[1024];
@@ -320,7 +322,7 @@ private:
                     buffer[j * 2]     = pixel >> 8;
                     buffer[j * 2 + 1] = pixel & 0xFF;
                 }
-                SPI.writeBytes(buffer, chunk_size * 2);
+                spiTransferBytes(SPI.bus(), buffer, NULL, chunk_size * 2);
             }
         }
 
