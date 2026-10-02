@@ -6,7 +6,7 @@
 #define USE_ANALOG_AUDIO 0
 #define HW_TFT_INVERT 1     // depends on the screen
 #define ENABLE_FRAME_SKIP true
-#define AUDIO_SAMPLE_RATE 22050 //16000
+#define AUDIO_SAMPLE_RATE 16000//22050 //16000
 
 // Onboard SD Card Pins for ESP32-S3-CAM 
 #define SD_CS   42//41
