@@ -39,6 +39,7 @@ static bool runtime_sound_enabled = false;
 
 extern TFTDriver tft;
 extern "C" int nes_get_gamepad_state();
+static uint8_t interlace_field = 0;
 
 // Helper function sitting at file scope
 static void output_pwm_sample(int16_t raw_sample) {
@@ -87,7 +88,7 @@ static void draw_magic(uint8_t alpha) {
       c = swap_rb_565(c);
       line[x] = scale_color_565(c, alpha);
     }
-    tft.pushImage(0, y, hakki_W, 1, line);
+    tft.pushImage(0, y, hakki_W, 1, line, true);
   }
 }
 
@@ -692,16 +693,19 @@ extern "C" bool vid_preload_rom(const char *path) {
   return true;
 }
 
+
 void osd_blit(bitmap_t *bmp) {
     if (!bmp || !frame_buffer) return;
 
-    uint16_t *dst = frame_buffer;
-    for (int y = 0; y < NES_SCREEN_HEIGHT; y++) {
+    interlace_field ^= 1; // Alternate fields
+
+    // Step by 2 lines in target memory, maintaining full 240-line array structure
+    for (int y = interlace_field; y < NES_SCREEN_HEIGHT; y += 2) {
         uint8_t *src = bmp->line[y];
         if (!src) continue;
 
+        uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
         for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-            // Read masked NES palette index directly into swapped palette
             *dst++ = myPalette565_swapped[src[x] & 0x3F];
         }
     }

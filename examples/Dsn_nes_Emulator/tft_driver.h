@@ -243,7 +243,7 @@ private:
         devcfg.clock_speed_hz = 80000000; // 80 MHz
         devcfg.mode = 0;
         devcfg.spics_io_num = -1;          // CS managed via high-speed GPIO macros
-        devcfg.queue_size = 2;
+        devcfg.queue_size = 8;//2
 
         spi_bus_add_device(SPI2_HOST, &devcfg, &spi_handle);
 
@@ -368,6 +368,7 @@ private:
         
         // CS_HIGH();//digitalWrite(TFT_CS, HIGH);
     }
+    /*
 #if CHUNKING
     void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true) {
         setAddrWindow(x, y, w, h);
@@ -436,7 +437,30 @@ void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped
 
     CS_HIGH();
 }
-#endif
+#endif */
+ void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true) {
+    setAddrWindow(x, y, w, h);
+
+    CS_LOW();
+    DC_HIGH();
+
+    const uint32_t lines_per_chunk = 60; // 30,720 bytes per chunk
+    uint32_t bytes_per_line = w * 2;
+
+    for (int line = 0; line < h; line += lines_per_chunk) {
+        int current_lines = min((int)lines_per_chunk, h - line);
+        uint32_t chunk_bytes = current_lines * bytes_per_line;
+
+        spi_transaction_t t = {};
+        t.length = chunk_bytes * 8;
+        t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
+
+        spi_device_polling_transmit(spi_handle, &t);
+    }
+
+    CS_HIGH();
+}
+
 
     void drawChar(int x, int y, char c, uint16_t fg, uint16_t bg, int scale = 1) {
         if (scale < 1) {
