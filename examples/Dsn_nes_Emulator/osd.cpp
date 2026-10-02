@@ -697,18 +697,31 @@ extern "C" bool vid_preload_rom(const char *path) {
 void osd_blit(bitmap_t *bmp) {
     if (!bmp || !frame_buffer) return;
 
+    #if INTERLACING
     interlace_field ^= 1; // Alternate fields
-
     // Step by 2 lines in target memory, maintaining full 240-line array structure
-    for (int y = interlace_field; y < NES_SCREEN_HEIGHT; y += 2) {
-        uint8_t *src = bmp->line[y];
-        if (!src) continue;
+      for (int y = interlace_field; y < NES_SCREEN_HEIGHT; y += 2) {
+          uint8_t *src = bmp->line[y];
+          if (!src) continue;
 
-        uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
-        for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-            *dst++ = myPalette565_swapped[src[x] & 0x3F];
-        }
-    }
+          uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
+          for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
+              *dst++ = myPalette565_swapped[src[x] & 0x3F];
+          }
+      }
+    #else
+      for (int y = 0; y < NES_SCREEN_HEIGHT; y++) {
+          uint8_t *src = bmp->line[y];
+          if (!src) continue;
+
+          uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
+          for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
+              *dst++ = myPalette565_swapped[src[x] & 0x3F];
+          }
+      }
+    #endif 
+
+
 }
 
 #if ENABLE_SOUND && !USE_ANALOG_AUDIO
@@ -733,7 +746,7 @@ extern "C" void vid_flush() {
   static unsigned long last_display_update = 0;
   static bool tried_frame_buffer_alloc = false;
   static uint16_t line_buffer[NES_SCREEN_WIDTH];
-  
+
   #if ENABLE_SOUND
   int samples_needed = AUDIO_SAMPLE_RATE / 60;
     #if !USE_ANALOG_AUDIO
@@ -756,6 +769,17 @@ extern "C" void vid_flush() {
     #endif
   #endif //enable sound
 
+    #if FRAME_SKIP
+    static uint8_t render_skip = 0;
+
+    // Toggle frame skip counter
+    render_skip ^= 1;
+
+    // Skip the expensive palette lookup and SPI display push every other frame
+    if (render_skip) {
+        return; 
+    }
+    #endif
 
   //frame_start_time = micros();
 
