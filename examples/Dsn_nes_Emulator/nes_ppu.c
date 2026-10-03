@@ -232,22 +232,17 @@ void ppu_writehigh(uint32 address, uint8 value)
       ppu_oamdma(value);
       break;
 
-   case PPU_JOY0: 
+case PPU_JOY0: 
       if (ppu.vromswitch)
          ppu.vromswitch(value);
  
       value &= 1;
       
+      // On falling edge (1 -> 0 transition), trigger input_strobe()
       if (0 == value && ppu.strobe)
          input_strobe();
 
       ppu.strobe = value;
-
-      // Reset Arkanoid bit counter on strobe pulse (bit 0 toggle)
-      if (value & 0x01) {
-          ark_readcount = 0;
-      }
-      
       break;
 
    case PPU_JOY1:  
@@ -258,7 +253,8 @@ void ppu_writehigh(uint32 address, uint8 value)
       break;
    }
 }
- 
+ extern uint8_t g_is_arkanoid_game;
+
 uint8 ppu_readhigh(uint32 address)
 {
    uint8 value;
@@ -270,9 +266,11 @@ uint8 ppu_readhigh(uint32 address)
       break;
 
    case PPU_JOY1: 
-      value = input_get(INP_ZAPPER | INP_JOYPAD1 
-                        //| INP_ARKANOID //uncommented to enable paddle controls
-                        /*| INP_POWERPAD*/);
+      if (g_is_arkanoid_game) {
+         value = input_get(INP_ARKANOID);
+      } else {
+         value = input_get(INP_JOYPAD1);
+      }
       break;
 
    default:

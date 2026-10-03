@@ -15,6 +15,7 @@ void setup_controller() {
   pinMode(GPAD_SHIFT_REG_LATCH, OUTPUT);
   pinMode(GPAD_SHIFT_REG_CLOCK, OUTPUT);
   pinMode (PADDLE_ADC_PIN, INPUT);//paddle
+  pinMode (PADDLE_FIRE_BUTTON,INPUT_PULLUP);
 
   digitalWrite(GPAD_SHIFT_REG_LATCH, LOW);
   digitalWrite(GPAD_SHIFT_REG_CLOCK, LOW);

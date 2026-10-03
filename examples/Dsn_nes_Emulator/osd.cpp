@@ -175,7 +175,12 @@ extern "C" bool vid_preload_rom(const char *path);
 extern "C" int osd_rom_open(const char *path);
 extern "C" int osd_rom_read(void *dst, int len);
 extern "C" void osd_rom_close(void);
- 
+ // Global variables to expose to nesinput.c
+extern "C" {
+    uint16_t osd_paddle_adc = 2048; // Default center
+    uint8_t  osd_paddle_fire = 0;   // Fire button state (0 or 1)
+    uint8_t g_is_arkanoid_game = 0;
+}
 #define MAX_GAMES 50
 struct {
   char names[MAX_GAMES][32];
@@ -265,7 +270,6 @@ void draw_settings() {
   
   tft.drawString(10, 220, "UP/DOWN:Volume  A:Save  B:Back", 0xFFFF, 0x0000, 1);
 }
-
 extern "C" int show_menu() {
   Serial.println("\n[MENU] Starting menu system...");
 
@@ -365,6 +369,15 @@ extern "C" int show_menu() {
       if (hw & HW_MASK_A) {
         tft.fillScreen(0x0000);  
         delay(300);
+        g_is_arkanoid_game = 0;
+        Serial.println("[MENU] Not Arkanoid Game!");
+        return game_list.selected;
+      }
+      if (hw & HW_MASK_B) {
+        tft.fillScreen(0x0000);  
+        delay(300);
+        g_is_arkanoid_game = 1;
+        Serial.println("[MENU] IS Arkanoid Game!");
         return game_list.selected;
       }
       if (hw & HW_MASK_SELECT) {
@@ -570,11 +583,7 @@ extern "C" void osd_setpalette(rgb_t *pal) {
 
 extern "C" int nes_get_gamepad_state();
 
-// Global variables to expose to nesinput.c
-extern "C" {
-    uint16_t osd_paddle_adc = 2048; // Default center
-    uint8_t  osd_paddle_fire = 0;   // Fire button state (0 or 1)
-}
+
 
 #define PADDLE_ADC_PIN 7
 
@@ -594,8 +603,8 @@ extern "C" void osd_getinput(void) {
   // Read potentiometer on GPIO 7
   osd_paddle_adc = analogRead(PADDLE_ADC_PIN);
 
-  // Map standard NES Button A as the Vaus fire button
-  osd_paddle_fire = (hw & HW_MASK_A) ? 1 : 0;
+  // Vaus fire button
+  osd_paddle_fire = (digitalRead(PADDLE_FIRE_BUTTON) == LOW) ? 1 : 0;
 
 }
 

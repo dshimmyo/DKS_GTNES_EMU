@@ -105,9 +105,9 @@ static uint8 get_arkanoid(void)
    uint8 result = 0;
 
    // Fire Button (D0 -> 0x01) fed from Button A
-   // if (osd_paddle_fire) {
-   //    result |= 0x01;
-   // }
+   if (osd_paddle_fire) {
+       result |= 0x01;
+   }
 
    // Map ADC reading (0..4095) to Arkanoid byte range (0xF0..0x50)
    uint8 paddle_pos = 0xF0 - ((osd_paddle_adc * 160) / 4095);

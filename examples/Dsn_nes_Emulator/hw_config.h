@@ -49,6 +49,7 @@
 // Analog Input
 #define POT_X 7
 #define PADDLE_ADC_PIN 7
+#define PADDLE_FIRE_BUTTON 14
 // Controller/Button Pins (Active LOW with internal pullup)
 // //None of these are used. They have been moved to a NES style shift register circuit
 // #define BTN_UP 2//13
