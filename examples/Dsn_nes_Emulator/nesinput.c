@@ -1,11 +1,13 @@
 #include <noftypes.h>
 #include <nesinput.h>
 #include <log.h>
+#include <Arduino.h>
+#include "hw_config.h"
 
 static nesinput_t *nes_input[MAX_CONTROLLERS];
 static int active_entries = 0; 
-static int pad0_readcount, pad1_readcount, ppad_readcount, ark_readcount;
-
+static int pad0_readcount, pad1_readcount, ppad_readcount;
+//extern "C" int nes_get_gamepad_state();
 
 static int retrieve_type(int type)
 {
@@ -84,16 +86,43 @@ static uint8 get_vsdips1(void)
    return (retrieve_type(INP_VSDIPSW1));
 }
 
+// static uint8 get_arkanoid(void)
+// {
+//    uint8 value = retrieve_type(INP_ARKANOID);
+
+//    if ((value >> (7 - ark_readcount++)) & 1)
+//       return 0x02;
+//    else
+//       return 0;
+// }
+
+// Exposed from osd.cpp
+extern uint16_t osd_paddle_adc;
+extern uint8_t  osd_paddle_fire;
+
 static uint8 get_arkanoid(void)
 {
-   uint8 value = retrieve_type(INP_ARKANOID);
+   uint8 result = 0;
 
-   if ((value >> (7 - ark_readcount++)) & 1)
-      return 0x02;
-   else
-      return 0;
+   // Fire Button (D0 -> 0x01) fed from Button A
+   // if (osd_paddle_fire) {
+   //    result |= 0x01;
+   // }
+
+   // Map ADC reading (0..4095) to Arkanoid byte range (0xF0..0x50)
+   uint8 paddle_pos = 0xF0 - ((osd_paddle_adc * 160) / 4095);
+
+   // Shift out bit on Data Line 1 (D1 -> 0x02)
+   if (ark_readcount < 8) {
+      if ((paddle_pos >> (7 - ark_readcount)) & 0x01) {
+         result |= 0x02;
+      }
+      ark_readcount++;
+   }
+
+   return result;
 }
- 
+
 uint8 input_get(int types)
 {
    uint8 value = 0;

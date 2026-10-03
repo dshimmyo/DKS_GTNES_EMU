@@ -7,7 +7,7 @@
 #include "turning.h"
 
 #if ENABLE_SOUND && !USE_ANALOG_AUDIO
-#include <driver/i2s.h>
+  #include <driver/i2s.h>
 #endif
 
 #include <string.h>
@@ -570,6 +570,14 @@ extern "C" void osd_setpalette(rgb_t *pal) {
 
 extern "C" int nes_get_gamepad_state();
 
+// Global variables to expose to nesinput.c
+extern "C" {
+    uint16_t osd_paddle_adc = 2048; // Default center
+    uint8_t  osd_paddle_fire = 0;   // Fire button state (0 or 1)
+}
+
+#define PADDLE_ADC_PIN 7
+
 extern "C" void osd_getinput(void) {
   int hw = nes_get_gamepad_state();
   int nes_data = 0;
@@ -583,6 +591,12 @@ extern "C" void osd_getinput(void) {
   if (hw & HW_MASK_LEFT) nes_data |= INP_PAD_LEFT;
   if (hw & HW_MASK_RIGHT) nes_data |= INP_PAD_RIGHT;
   joypad_p1.data = nes_data;
+  // Read potentiometer on GPIO 7
+  osd_paddle_adc = analogRead(PADDLE_ADC_PIN);
+
+  // Map standard NES Button A as the Vaus fire button
+  osd_paddle_fire = (hw & HW_MASK_A) ? 1 : 0;
+
 }
 
 extern "C" int osd_init() {

@@ -42,13 +42,13 @@
 #define HW_TFT_RST 9     // Reset
 
 // Temporary CD4021 Pin Definitions for S3-CAM DevKit
-#define SHIFT_REG_DATA   1   // CD4021 Pin 3 (Q8)
-#define SHIFT_REG_LATCH  2   // CD4021 Pin 9 (P/S)
-#define SHIFT_REG_CLOCK  3//42  // CD4021 Pin 10 (CLK)
+#define GPAD_SHIFT_REG_DATA   1   // CD4021 Pin 3 (Q8)
+#define GPAD_SHIFT_REG_LATCH  2   // CD4021 Pin 9 (P/S)
+#define GPAD_SHIFT_REG_CLOCK  3//42  // CD4021 Pin 10 (CLK)
 
 // Analog Input
 #define POT_X 7
-
+#define PADDLE_ADC_PIN 7
 // Controller/Button Pins (Active LOW with internal pullup)
 // //None of these are used. They have been moved to a NES style shift register circuit
 // #define BTN_UP 2//13

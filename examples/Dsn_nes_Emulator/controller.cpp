@@ -11,20 +11,13 @@
 #define NES_RIGHT 0x80
 
 void setup_controller() {
-  // pinMode(BTN_UP, INPUT_PULLUP);
-  // pinMode(BTN_DOWN, INPUT_PULLUP);
-  // pinMode(BTN_LEFT, INPUT_PULLUP);
-  // pinMode(BTN_RIGHT, INPUT_PULLUP);
-  // pinMode(BTN_A, INPUT_PULLUP);
-  // pinMode(BTN_B, INPUT_PULLUP);
-  // pinMode(BTN_START, INPUT_PULLUP);
-  // pinMode(BTN_SELECT, INPUT_PULLUP);
-  pinMode(SHIFT_REG_DATA, INPUT);
-  pinMode(SHIFT_REG_LATCH, OUTPUT);
-  pinMode(SHIFT_REG_CLOCK, OUTPUT);
+  pinMode(GPAD_SHIFT_REG_DATA, INPUT);
+  pinMode(GPAD_SHIFT_REG_LATCH, OUTPUT);
+  pinMode(GPAD_SHIFT_REG_CLOCK, OUTPUT);
+  pinMode (PADDLE_ADC_PIN, INPUT);//paddle
 
-  digitalWrite(SHIFT_REG_LATCH, LOW);
-  digitalWrite(SHIFT_REG_CLOCK, LOW);
+  digitalWrite(GPAD_SHIFT_REG_LATCH, LOW);
+  digitalWrite(GPAD_SHIFT_REG_CLOCK, LOW);
 }
 
 // extern "C" int IRAM_ATTR nes_get_gamepad_state() {
@@ -44,9 +37,9 @@ void setup_controller() {
 
 extern "C" int IRAM_ATTR nes_get_gamepad_state() {
   // Snapshot inputs
-  digitalWrite(SHIFT_REG_LATCH, HIGH);
+  digitalWrite(GPAD_SHIFT_REG_LATCH, HIGH);
   asm volatile("nop; nop; nop; nop;");
-  digitalWrite(SHIFT_REG_LATCH, LOW);
+  digitalWrite(GPAD_SHIFT_REG_LATCH, LOW);
   asm volatile("nop; nop; nop; nop;");
 
   uint8_t raw = 0;
@@ -55,14 +48,14 @@ extern "C" int IRAM_ATTR nes_get_gamepad_state() {
     raw <<= 1;
     
     // Read current bit BEFORE clocking the next one
-    if (digitalRead(SHIFT_REG_DATA) == HIGH) {
+    if (digitalRead(GPAD_SHIFT_REG_DATA) == HIGH) {
       raw |= 1;
     }
 
     // Pulse clock to shift the next bit onto Q8
-    digitalWrite(SHIFT_REG_CLOCK, HIGH);
+    digitalWrite(GPAD_SHIFT_REG_CLOCK, HIGH);
     asm volatile("nop; nop; nop; nop;");
-    digitalWrite(SHIFT_REG_CLOCK, LOW);
+    digitalWrite(GPAD_SHIFT_REG_CLOCK, LOW);
     asm volatile("nop; nop; nop; nop;");
   }
 

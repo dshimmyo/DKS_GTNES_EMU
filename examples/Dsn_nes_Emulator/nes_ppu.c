@@ -242,6 +242,12 @@ void ppu_writehigh(uint32 address, uint8 value)
          input_strobe();
 
       ppu.strobe = value;
+
+      // Reset Arkanoid bit counter on strobe pulse (bit 0 toggle)
+      if (value & 0x01) {
+          ark_readcount = 0;
+      }
+      
       break;
 
    case PPU_JOY1:  
@@ -265,7 +271,7 @@ uint8 ppu_readhigh(uint32 address)
 
    case PPU_JOY1: 
       value = input_get(INP_ZAPPER | INP_JOYPAD1 
-                        /*| INP_ARKANOID*/ 
+                        //| INP_ARKANOID //uncommented to enable paddle controls
                         /*| INP_POWERPAD*/);
       break;
 
