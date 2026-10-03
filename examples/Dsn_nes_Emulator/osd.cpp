@@ -693,8 +693,9 @@ extern "C" bool vid_preload_rom(const char *path) {
   return true;
 }
 
+static uint8_t alternateChunk = 0;
 
-void osd_blit(bitmap_t *bmp) {
+void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
     if (!bmp || !frame_buffer) return;
 
     #if INTERLACING
@@ -710,13 +711,28 @@ void osd_blit(bitmap_t *bmp) {
           }
       }
     #else
-      for (int y = 0; y < NES_SCREEN_HEIGHT; y++) {
-          uint8_t *src = bmp->line[y];
-          if (!src) continue;
+      // for (int y = 0; y < NES_SCREEN_HEIGHT; y++) {
+      //     uint8_t *src = bmp->line[y];
+      //     if (!src) continue;
 
-          uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
-          for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-              *dst++ = myPalette565_swapped[src[x] & 0x3F];
+      //     uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
+      //     for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
+      //         *dst++ = myPalette565_swapped[src[x] & 0x3F];
+      //     }
+      // }
+      // Convert palette ONLY for the active chunks being drawn this frame
+      for (int chunk = chunk_phase; chunk < 4; chunk += 2) {
+          int start_y = chunk * LINES_PER_CHUNK;
+          int end_y = start_y + LINES_PER_CHUNK;
+
+          for (int y = start_y; y < end_y; y++) {
+              uint8_t *src = bmp->line[y];
+              if (!src) continue;
+
+              uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
+              for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
+                  *dst++ = myPalette565_swapped[src[x] & 0x3F];
+              }
           }
       }
     #endif 
@@ -813,7 +829,7 @@ extern "C" void vid_flush() {
 
   // Convert current game bitmap to 16-bit pre-swapped frame buffer
   if (frame_buffer) {
-    osd_blit(game_bitmap);
+    osd_blit(game_bitmap,alternateChunk);
   }
 
   unsigned long now = micros();
@@ -822,7 +838,7 @@ extern "C" void vid_flush() {
     unsigned long t1 = micros();
     
     if (frame_buffer) {
-      tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer, true);
+      tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer, true,alternateChunk);
     } else if (low_mem_video_mode && game_bitmap && game_bitmap->line && game_bitmap->line[0]) {
       // static bool lowmem_logged = false;
       // if (!lowmem_logged) {
@@ -834,10 +850,11 @@ extern "C" void vid_flush() {
         for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
           line_buffer[x] = myPalette565_swapped[src[x]];
         }
-        tft.pushImage(x_offset, y, NES_SCREEN_WIDTH, 1, line_buffer, true);
+        tft.pushImage(x_offset, y, NES_SCREEN_WIDTH, 1, line_buffer, true,alternateChunk);
       }
     }
-    
+    alternateChunk ^= 1; // Alternate chunk phase (0 or 1)
+
     unsigned long push_t = micros() - t1;
     last_display_update = now;
     

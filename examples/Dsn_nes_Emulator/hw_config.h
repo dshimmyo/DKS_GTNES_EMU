@@ -8,7 +8,8 @@
 #define ENABLE_FRAME_SKIP true
 #define AUDIO_SAMPLE_RATE 22050//22050 //16000
 #define CHUNKING 1
-#define FRAME_SKIP 1
+#define LINES_PER_CHUNK 60
+#define FRAME_SKIP 0//1
 #define INTERLACING 0
 
 // Onboard SD Card Pins for ESP32-S3-CAM 

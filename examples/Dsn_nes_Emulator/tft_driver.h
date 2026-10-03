@@ -34,7 +34,7 @@
 #define CS_HIGH() WRITE_PERI_REG(GPIO_OUT_W1TS_REG, (1UL << TFT_CS))
 #define DC_LOW()  WRITE_PERI_REG(GPIO_OUT_W1TC_REG, (1UL << TFT_DC))
 #define DC_HIGH() WRITE_PERI_REG(GPIO_OUT_W1TS_REG, (1UL << TFT_DC))
- 
+
 static const uint8_t font_5x7[] PROGMEM = {
     0x00, 0x00, 0x00, 0x00, 0x00, // 0x20 ' '
     0x00, 0x00, 0x5F, 0x00, 0x00, // 0x21 '!'
@@ -438,27 +438,30 @@ void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped
     CS_HIGH();
 }
 #endif */
- void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true) {
-    setAddrWindow(x, y, w, h);
+//chunking cannot be disabled
+ void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
+    //alternateChunk ^= 1; // Alternate chunk phase (0 or 1)
 
-    CS_LOW();
-    DC_HIGH();
+    uint32_t bytes_per_line = w << 1;//* 2;
 
-    const uint32_t lines_per_chunk = 60; // 30,720 bytes per chunk
-    uint32_t bytes_per_line = w * 2;
-
-    for (int line = 0; line < h; line += lines_per_chunk) {
-        int current_lines = min((int)lines_per_chunk, h - line);
+    for (int line = alternateChunk * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
+        int current_lines = min((int)LINES_PER_CHUNK, h - line);
         uint32_t chunk_bytes = current_lines * bytes_per_line;
 
+        // Set the hardware address window specifically for THIS chunk's Y position
+        setAddrWindow(x, y + line, w, current_lines);
+
+        CS_LOW();
+        DC_HIGH();
+
         spi_transaction_t t = {};
-        t.length = chunk_bytes * 8;
+        t.length = chunk_bytes << 3;//* 8;
         t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
 
         spi_device_polling_transmit(spi_handle, &t);
-    }
 
-    CS_HIGH();
+        CS_HIGH(); // De-assert CS after each distinct chunk window
+    }
 }
 
 
