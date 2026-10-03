@@ -1,6 +1,7 @@
 #ifndef HW_CONFIG_H
 #define HW_CONFIG_H
 
+#define DEBUG 0
 // Set to 1 to enable sound, 0 to disable
 #define ENABLE_SOUND 1
 #define USE_ANALOG_AUDIO 0

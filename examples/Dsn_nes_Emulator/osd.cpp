@@ -882,10 +882,12 @@ extern "C" void vid_flush() {
     last_display_update = now;
     
     static unsigned long last_print = 0;
+    #if DEBUG
     if (millis() - last_print > 3000) {
       Serial.printf("push=%luus emul_fps=%d\n", push_t, current_fps);
       last_print = millis();
     }
+    #endif
   }
 
   frame_count++;
