@@ -40,6 +40,7 @@ static bool runtime_sound_enabled = false;
 extern TFTDriver tft;
 extern "C" int nes_get_gamepad_state();
 static uint8_t interlace_field = 0;
+static unsigned long last_print = 0;
 
 // Helper function sitting at file scope
 static void output_pwm_sample(int16_t raw_sample) {
@@ -600,11 +601,20 @@ extern "C" void osd_getinput(void) {
   if (hw & HW_MASK_LEFT) nes_data |= INP_PAD_LEFT;
   if (hw & HW_MASK_RIGHT) nes_data |= INP_PAD_RIGHT;
   joypad_p1.data = nes_data;
+
+  uint16_t prevPaddle = osd_paddle_adc;
   // Read potentiometer on GPIO 7
   osd_paddle_adc = analogRead(PADDLE_ADC_PIN);
+  if (osd_paddle_adc - prevPaddle > 100 || osd_paddle_adc - prevPaddle < -100){
+      Serial.printf("[OSD] Paddle Rotation %u \n",osd_paddle_adc);
+  }
 
   // Vaus fire button
+  uint8_t prevFire = osd_paddle_fire;
   osd_paddle_fire = (digitalRead(PADDLE_FIRE_BUTTON) == LOW) ? 1 : 0;
+  if (osd_paddle_fire != prevFire){
+      Serial.println("[OSD] Paddle Button \n");
+  }
 
 }
 
@@ -881,7 +891,6 @@ extern "C" void vid_flush() {
     unsigned long push_t = micros() - t1;
     last_display_update = now;
     
-    static unsigned long last_print = 0;
     #if DEBUG
     if (millis() - last_print > 3000) {
       Serial.printf("push=%luus emul_fps=%d\n", push_t, current_fps);

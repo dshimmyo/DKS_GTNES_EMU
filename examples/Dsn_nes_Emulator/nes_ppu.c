@@ -232,15 +232,16 @@ void ppu_writehigh(uint32 address, uint8 value)
       ppu_oamdma(value);
       break;
 
-case PPU_JOY0: 
+   case PPU_JOY0: 
       if (ppu.vromswitch)
          ppu.vromswitch(value);
  
       value &= 1;
       
-      // On falling edge (1 -> 0 transition), trigger input_strobe()
-      if (0 == value && ppu.strobe)
+      if (0 == value && ppu.strobe) {
          input_strobe();
+         ark_readcount = 0; // FORCE RESET ON FALLING EDGE
+      }
 
       ppu.strobe = value;
       break;

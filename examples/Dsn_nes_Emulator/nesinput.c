@@ -100,31 +100,35 @@ static uint8 get_vsdips1(void)
 extern uint16_t osd_paddle_adc;
 extern uint8_t  osd_paddle_fire;
 
-extern uint16_t osd_paddle_adc;
-extern uint8_t  osd_paddle_fire;
-
 static uint8 get_arkanoid(void)
 {
-   // Set bit 6 (0x40) to match Nofrendo's open bus behavior
+   // Start with 0xF8 to pass the ROM's open bus detection
+   // Bit 0 (Fire) = 0, Bit 1 (Data) = 0 by default in 0xF8
    uint8 result = 0xF8;
-   
-   // Vaus Fire Button on Data Line 0 (Bit 0 / 0x01)
+
+   // 1. Vaus Fire Button on Data Line 0 (Bit 0 / 0x01)
    if (osd_paddle_fire) {
       result |= 0x01;
    }
 
-   // Map 12-bit ADC (0..4095) to NES Vaus positional byte range (0xF0..0x50)
-   uint8 paddle_pos = 0xF0 - ((osd_paddle_adc * 160) / 4095);
+   // 2. Map 12-bit ADC (0..4095) to NES Vaus positional byte range (0xF0..0x50)
+   uint32 adc_val = osd_paddle_adc;
+   if (adc_val > 4095) adc_val = 4095;
+   
+   uint8 paddle_pos = 0xF0 - ((adc_val * 160) / 4095);
 
-   // Shift out serial bits on Data Line 1 (Bit 1 / 0x02)
+   // 3. Stream serial position on Data Line 1 (Bit 1 / 0x02)
    if (ark_readcount < 8) {
+      // Extract bit from MSB (bit 7) to LSB (bit 0)
       if ((paddle_pos >> (7 - ark_readcount)) & 0x01) {
-         result |= 0x02;
+         result |= 0x02; // Set Bit 1 HIGH
+      } else {
+         result &= ~0x02; // Force Bit 1 LOW
       }
       ark_readcount++;
    } else {
-      // Hold D1 HIGH after 8 reads (simulates hardware counter latch)
-      result |= 0x02;
+      // After 8 reads, hold Bit 1 LOW (or HIGH if needed)
+      result &= ~0x02;
    }
 
    return result;
