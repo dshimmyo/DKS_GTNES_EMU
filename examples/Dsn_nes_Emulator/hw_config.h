@@ -27,6 +27,7 @@
 #define ENABLE_FRAME_SKIP true
 #define LINES_PER_CHUNK 60 //chunking is a permanent feature
 #define FRAME_SKIP 0//1 //not to be confused with auto frameskip
+#define SCANLINES 0
 
 //paddle settings
 #define DEBUG_PADDLE 0

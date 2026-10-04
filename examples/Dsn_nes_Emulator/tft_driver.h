@@ -342,29 +342,35 @@ private:
     CS_HIGH();
     }
     
- void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
+    void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
 
-    uint32_t bytes_per_line = w << 1;//* 2;
+uint32_t bytes_per_line = w << 1;
 
-    for (int line = alternateChunk * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
-        int current_lines = min((int)LINES_PER_CHUNK, h - line);
-        uint32_t chunk_bytes = current_lines * bytes_per_line;
+    #if SCANLINES
+        // Push the full frame height sequentially in chunks without skipping
+        for (int line = 0; line < h; line += LINES_PER_CHUNK) {
+    #else
+        // Original alternating chunk stride
+        for (int line = alternateChunk * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
+    #endif
+            int current_lines = min((int)LINES_PER_CHUNK, h - line);
+            uint32_t chunk_bytes = current_lines * bytes_per_line;
 
-        // Set the hardware address window specifically for THIS chunk's Y position
-        setAddrWindow(x, y + line, w, current_lines);
+            // Set the hardware address window specifically for THIS chunk's Y position
+            setAddrWindow(x, y + line, w, current_lines);
 
-        CS_LOW();
-        DC_HIGH();
+            CS_LOW();
+            DC_HIGH();
 
-        spi_transaction_t t = {};
-        t.length = chunk_bytes << 3;//* 8;
-        t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
+            spi_transaction_t t = {};
+            t.length = chunk_bytes << 3;//* 8;
+            t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
 
-        spi_device_polling_transmit(spi_handle, &t);
+            spi_device_polling_transmit(spi_handle, &t);
 
-        CS_HIGH(); // De-assert CS after each distinct chunk window
+            CS_HIGH(); // De-assert CS after each distinct chunk window
+        }
     }
-}
 
 
     void drawChar(int x, int y, char c, uint16_t fg, uint16_t bg, int scale = 1) {

@@ -725,9 +725,31 @@ extern "C" bool vid_preload_rom(const char *path) {
 }
 
 static uint8_t alternateChunk = 0;
+static uint8_t scanline_field = 0;
 
 void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
   if (!bmp || !frame_buffer) return;
+
+  #if SCANLINES
+  // Process the entire 240-line height every frame, but only 120 lines per pass
+  // Toggle field parity (0 = even lines, 1 = odd lines)
+  scanline_field ^= 1; 
+
+  for (int y = scanline_field; y < NES_SCREEN_HEIGHT - 1; y += 2) {
+      uint8_t *src = bmp->line[y];
+      if (!src) continue;
+
+      uint16_t *dst_line1 = frame_buffer + (y * NES_SCREEN_WIDTH);
+      uint16_t *dst_line2 = frame_buffer + ((y + 1) * NES_SCREEN_WIDTH);
+
+      for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
+          uint16_t color = myPalette565_swapped[src[x] & 0x3F];
+          dst_line1[x] = color;
+          dst_line2[x] = color; // Line-double into the adjacent line
+      }
+  }
+
+  #else
 
   for (int chunk = chunk_phase; chunk < 4; chunk += 2) {
     int start_y = chunk * LINES_PER_CHUNK;
@@ -743,6 +765,7 @@ void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
         }
     }
   }
+  #endif
 }
 
 #if ENABLE_SOUND && !USE_ANALOG_AUDIO
