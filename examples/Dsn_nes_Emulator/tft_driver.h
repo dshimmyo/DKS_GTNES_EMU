@@ -19,8 +19,8 @@
 #define TFT_INVON     0x21
 #define TFT_INVOFF    0x20
  
-#define DISPLAY_WIDTH  280
-#define DISPLAY_HEIGHT 240
+#define DISPLAY_WIDTH  HW_TFT_DISPLAY_WIDTH //320//280
+#define DISPLAY_HEIGHT HW_TFT_DISPLAY_HEIGHT //240
  
 #define ST7789_COL_OFFSET 20
  
@@ -315,8 +315,12 @@ private:
     
     void clearFullPhysicalScreen(uint16_t color) {
 
-    setAddrWindow(0, 0, 320, 240); // Sets CASET, RASET, RAMWR
-    
+    //setAddrWindow(0, 0, 320, 240); // Sets CASET, RASET, RAMWR
+    // Apply hardware offsets so column 0 aligns with physical glass
+    setAddrWindow(ST7789_COL_OFFSET, 
+                  0, 
+                  ST7789_COL_OFFSET + DISPLAY_WIDTH - 1, 
+                  0 + DISPLAY_HEIGHT - 1);
     // Create a 512-byte tile buffer of pre-swapped pixels
     static uint16_t tile[256];
     uint16_t swapped = __builtin_bswap16(color);
@@ -325,7 +329,7 @@ private:
     CS_LOW();
     DC_HIGH();
 
-    uint32_t total_pixels = 320 * 240;
+    uint32_t total_pixels = DISPLAY_WIDTH * DISPLAY_HEIGHT;//320 * 240;
     spi_transaction_t t = {};
     t.tx_buffer = tile;
 
@@ -336,111 +340,9 @@ private:
     }
 
     CS_HIGH();
-
-        // // Write across all 320 physical columns regardless of panel offset definitions
-        // spi_write_cmd(TFT_CASET);
-        // spi_write_word(0);
-        // spi_write_word(319);
-        
-        // spi_write_cmd(TFT_RASET);
-        // spi_write_word(0);
-        // spi_write_word(239);
-        
-        // spi_write_cmd(TFT_RAMWR);
-        
-        // CS_LOW();//digitalWrite(TFT_CS, LOW);
-        // DC_HIGH();//digitalWrite(TFT_DC, HIGH);  
-        
-        // uint32_t total_pixels = 320 * 240;
-        // static uint8_t buffer[512];  
-        
-        // uint8_t high = color >> 8;
-        // uint8_t low = color & 0xFF;
-        // for (int i = 0; i < 512; i += 2) {
-        //     buffer[i] = high;
-        //     buffer[i + 1] = low;
-        // }
-        
-        // for (uint32_t i = 0; i < total_pixels; i += 256) {
-        //     uint32_t chunk_size = (total_pixels - i > 256) ? 256 : (total_pixels - i);
-        //     SPI.writeBytes(buffer, chunk_size * 2);
-        // }
-        
-        // CS_HIGH();//digitalWrite(TFT_CS, HIGH);
     }
-    /*
-#if CHUNKING
-    void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true) {
-        setAddrWindow(x, y, w, h);
-
-        CS_LOW();
-        DC_HIGH();
-
-        // Send in chunks to guarantee fitting inside hardware DMA buffers
-        const uint32_t lines_per_chunk = 120;
-        uint32_t bytes_per_line = w * 2;
-        
-        for (int line = 0; line < h; line += lines_per_chunk) {
-            int current_lines = min((int)lines_per_chunk, h - line);
-            uint32_t chunk_bytes = current_lines * bytes_per_line;
-
-            spi_transaction_t t = {};
-            t.length = chunk_bytes * 8; // length in bits
-            t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
-
-            // Synchronous polling transmit per chunk ensures no queue overflow
-            spi_device_polling_transmit(spi_handle, &t);
-        }
-
-        CS_HIGH();
-    }
-
-    // void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true) {
-    //     setAddrWindow(x, y, w, h);
-
-    //     CS_LOW();
-    //     DC_HIGH();
-
-    //     uint32_t half_height = h / 2; // 120 lines
-    //     uint32_t half_bytes = w * half_height * 2; // 61,440 bytes (< 65,535 hardware DMA limit)
-
-    //     // Top half
-    //     spi_transaction_t t1 = {};
-    //     t1.length = half_bytes * 8;
-    //     t1.tx_buffer = data;
-    //     spi_device_polling_transmit(spi_handle, &t1);
-
-    //     // Bottom half
-    //     spi_transaction_t t2 = {};
-    //     t2.length = half_bytes * 8;
-    //     t2.tx_buffer = (const uint8_t *)data + half_bytes;
-    //     spi_device_polling_transmit(spi_handle, &t2);
-
-    //     CS_HIGH();
-    // }
     
-#else
-void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true) {
-    setAddrWindow(x, y, w, h);
-
-    CS_LOW();
-    DC_HIGH();
-
-    spi_transaction_t trans;
-    memset(&trans, 0, sizeof(trans)); // Zero out all flags (clears SPI_TRANS_USE_TXDATA)
-
-    trans.flags = 0;                     // Explicitly ensure no flags are active
-    trans.length = (uint32_t)w * h * 16; // Length in bits (256 * 240 * 16 = 983,040 bits)
-    trans.tx_buffer = data;              // Direct pointer to DMA frame_buffer
-
-    spi_device_polling_transmit(spi_handle, &trans);
-
-    CS_HIGH();
-}
-#endif */
-//chunking cannot be disabled
  void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
-    //alternateChunk ^= 1; // Alternate chunk phase (0 or 1)
 
     uint32_t bytes_per_line = w << 1;//* 2;
 

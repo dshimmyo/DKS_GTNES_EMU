@@ -2,18 +2,35 @@
 #define HW_CONFIG_H
 
 #define DEBUG 0
-#define DEBUG_PADDLE 0
 
-// Set to 1 to enable sound, 0 to disable
 #define ENABLE_SOUND 1
-#define USE_ANALOG_AUDIO 0
-#define HW_TFT_INVERT 1     // depends on the screen
-#define ENABLE_FRAME_SKIP true
+// i2s audio
 #define AUDIO_SAMPLE_RATE 22050//22050 //16000
-#define CHUNKING 1
-#define LINES_PER_CHUNK 60
-#define FRAME_SKIP 0//1
+#define DMA_BUFFER_COUNT 8//4
+#define DMA_BUFFER_LENGTH 256//256
+// experimental analog pwm audio
+#define USE_ANALOG_AUDIO 0
+
+//display settings
+#define HW_TFT_INVERT 1     // depends on the screen
+#define HW_TFT_DISPLAY_WIDTH 320 //280
+#define HW_TFT_DISPLAY_HEIGHT 240
+
+//video optimization
+#define ENABLE_FRAME_SKIP true
+#define LINES_PER_CHUNK 60 //chunking is a permanent feature
+#define FRAME_SKIP 0//1 //not to be confused with auto frameskip
 #define INTERLACING 0
+
+//paddle settings
+#define DEBUG_PADDLE 0
+//#define PADDLE_VAUS_OFFSET 0x52
+#define PADDLE_INMIN 1024//1280//0
+#define PADDLE_INMAX 3072//2816//4096
+#define PADDLE_OUTMIN 0x62
+#define PADDLE_OUTMAX 0xF0
+
+//pin assignments:
 
 // Onboard SD Card Pins for ESP32-S3-CAM 
 #define SD_CS   42//41
@@ -21,18 +38,17 @@
 #define SD_MOSI 38//2
 #define SD_MISO 40//1
 
+// I2S Audio Pins (MAX98357A or similar DAC)
+#define I2S_DO 4   // DIN on MAX98357A
+#define I2S_BCK 5  // BCLK on MAX98357A
+#define I2S_WS 6   // LRC on MAX98357A
+
+//if using analog audio, opportunity to get as many exposed pins as possible
 //reassign for esp32-s3-zero - assume also removing I2S audio pins
 // #define SD_MOSI 4
 // #define SD_MISO 5
 // #define SD_SCK  6
 // #define SD_CS   14
-
-// I2S Audio Pins (MAX98357A or similar DAC)
-#define I2S_DO 4   // DIN on MAX98357A
-#define I2S_BCK 5  // BCLK on MAX98357A
-#define I2S_WS 6   // LRC on MAX98357A
-#define DMA_BUFFER_COUNT 8//4
-#define DMA_BUFFER_LENGTH 256//256
 
 // Analog Audio (PWM replacing I2S)
 #define AUDIO_PWM_PIN    13   // Single GPIO pin to passive RC filter & LM358
@@ -50,13 +66,8 @@
 #define GPAD_SHIFT_REG_CLOCK  8//3//42  // CD4021 Pin 10 (CLK)
 
 // Analog Input
-#define POT_X 7
 #define PADDLE_ADC_PIN 7
-#define PADDLE_VAUS_OFFSET 0x52
-#define PADDLE_INMIN 1024//0
-#define PADDLE_INMAX 3072//4096
-#define PADDLE_OUTMIN 0x62
-#define PADDLE_OUTMAX 0xF0
+
 // Controller/Button Pins (Active LOW with internal pullup)
 // //None of these are used. They have been moved to a NES style shift register circuit
 // #define BTN_UP 2//13

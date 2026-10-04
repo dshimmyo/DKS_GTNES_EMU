@@ -91,16 +91,6 @@ static uint8 get_vsdips1(void)
    return (retrieve_type(INP_VSDIPSW1));
 }
 
-// static uint8 get_arkanoid(void)
-// {
-//    uint8 value = retrieve_type(INP_ARKANOID);
-
-//    if ((value >> (7 - ark_readcount++)) & 1)
-//       return 0x02;
-//    else
-//       return 0;
-// }
-
 static inline uint8 map_range(uint32_t val, uint32_t in_min, uint32_t in_max, uint8 out_min, uint8 out_max)
 {
    if (val <= in_min) return out_min;
@@ -123,7 +113,8 @@ static inline uint8_t get_filtered_paddle_pos(void)
     }
 
     // Ultra-fast EMA (50/50 blend): Zero lag, removes 1-bit ADC jitter
-    adc_ema = (adc_ema * 3 + target_pos) >> 2;/// 2;
+    adc_ema = (adc_ema * 3 + target_pos) >> 2;// smoother more laggy
+    //adc_ema = (adc_ema + target_pos) >> 1;// light smoothing
     uint8_t filtered_pos = (uint8_t)adc_ema;
 
     // Hysteresis: Require > 1 pixel shift to update, but allow wall hits immediately

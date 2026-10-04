@@ -370,15 +370,15 @@ extern "C" int show_menu() {
       if (hw & HW_MASK_A) {
         tft.fillScreen(0x0000);  
         delay(300);
-        g_is_arkanoid_game = 0;
-        Serial.println("[MENU] Not Arkanoid Game!");
+        g_is_arkanoid_game = 1;//always enable vaus controller
+        //Serial.println("[MENU] Not Arkanoid Game!");
         return game_list.selected;
       }
       if (hw & HW_MASK_B) {
         tft.fillScreen(0x0000);  
         delay(300);
         g_is_arkanoid_game = 1;
-        Serial.println("[MENU] IS Arkanoid Game!");
+        //Serial.println("[MENU] IS Arkanoid Game!");
         return game_list.selected;
       }
       if (hw & HW_MASK_SELECT) {
@@ -606,8 +606,6 @@ extern "C" void osd_getinput(void) {
   uint16_t prevPaddle = osd_paddle_adc;
   // Read potentiometer on GPIO 7
   osd_paddle_adc = analogRead(PADDLE_ADC_PIN);
-  //uint8_t prevFire = osd_paddle_fire;
-  //osd_paddle_fire = (digitalRead(PADDLE_FIRE_BUTTON) == LOW) ? 1 : 0;
   #if DEBUG_PADDLE
 
   if ((osd_paddle_adc - prevPaddle > 100 || osd_paddle_adc - prevPaddle < -100)) {
