@@ -101,6 +101,42 @@ static uint8 get_vsdips1(void)
 //       return 0;
 // }
 
+static inline uint8 map_range(uint32_t val, uint32_t in_min, uint32_t in_max, uint8 out_min, uint8 out_max)
+{
+   if (val <= in_min) return out_min;
+   if (val >= in_max) return out_max;
+
+   return out_min + (uint8)(((val - in_min) * (out_max - out_min)) / (in_max - in_min));
+}
+// 12-bit smoothed ADC accumulator (16-bit fixed-point)
+static uint32_t adc_ema = 0;
+static uint8_t current_raw_pos = 0;
+
+static inline uint8_t get_filtered_paddle_pos(void)
+{
+    uint16_t raw_adc = osd_paddle_adc;
+
+    // Initialize accumulator on first run
+    if (adc_ema == 0) {
+        adc_ema = raw_adc << 3;
+    }
+
+    // 1. Exponential Moving Average (Alpha = 1/8)
+    // Smooths out high-frequency ESP32 ADC thermal noise
+    adc_ema = adc_ema - (adc_ema >> 3) + raw_adc;
+    uint32_t smoothed_adc = adc_ema >> 3;
+
+    // 2. Map smoothed 12-bit value to Vaus range
+    uint8_t target_pos = map_range(smoothed_adc, PADDLE_INMIN, PADDLE_INMAX, PADDLE_OUTMIN, PADDLE_OUTMAX);
+
+    // 3. Hysteresis: Only update position if moved by > 1 step or hitting end walls
+    int diff = (int)target_pos - (int)current_raw_pos;
+    if (diff > 1 || diff < -1 || target_pos == PADDLE_OUTMIN || target_pos == PADDLE_OUTMAX) {
+        current_raw_pos = target_pos;
+    }
+
+    return current_raw_pos;
+}
 
 static uint8 latched_pos = 0;
 static uint8 get_arkanoid(void)
@@ -119,12 +155,14 @@ static uint8 get_arkanoid(void)
 
    // Latch the ADC position byte ONCE on the first read of the frame
    if (ark_readcount == 0) {
-      uint32 adc_val = osd_paddle_adc;
-      if (adc_val > 4095) adc_val = 4095;
+      //uint32 adc_val = osd_paddle_adc;
+      //if (adc_val > PADDLE_INMAX) adc_val = PADDLE_INMAX;
+      //if (adc_val < PADDLE_INMIN) adc_val = PADDLE_INMIN;
 
       // Scale ADC (0..4095) to valid Vaus range (0x62 to 0xF0)
-      uint8 raw_pos = 0x62 + ((adc_val * (0xF0 - 0x62)) / 4095);
-
+      
+      uint8 raw_pos = get_filtered_paddle_pos();//map_range(osd_paddle_adc, PADDLE_INMIN, PADDLE_INMAX, PADDLE_OUTMIN, PADDLE_OUTMAX);
+      
       // Invert bits for the ROM's EOR #$FF instruction
       latched_pos = raw_pos ^ 0xFF;
    }
