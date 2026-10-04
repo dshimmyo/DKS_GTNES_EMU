@@ -727,48 +727,22 @@ extern "C" bool vid_preload_rom(const char *path) {
 static uint8_t alternateChunk = 0;
 
 void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
-    if (!bmp || !frame_buffer) return;
+  if (!bmp || !frame_buffer) return;
 
-    #if INTERLACING
-    interlace_field ^= 1; // Alternate fields
-    // Step by 2 lines in target memory, maintaining full 240-line array structure
-      for (int y = interlace_field; y < NES_SCREEN_HEIGHT; y += 2) {
-          uint8_t *src = bmp->line[y];
-          if (!src) continue;
+  for (int chunk = chunk_phase; chunk < 4; chunk += 2) {
+    int start_y = chunk * LINES_PER_CHUNK;
+    int end_y = start_y + LINES_PER_CHUNK;
 
-          uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
-          for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-              *dst++ = myPalette565_swapped[src[x] & 0x3F];
-          }
-      }
-    #else
-      // for (int y = 0; y < NES_SCREEN_HEIGHT; y++) {
-      //     uint8_t *src = bmp->line[y];
-      //     if (!src) continue;
+    for (int y = start_y; y < end_y; y++) {
+        uint8_t *src = bmp->line[y];
+        if (!src) continue;
 
-      //     uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
-      //     for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-      //         *dst++ = myPalette565_swapped[src[x] & 0x3F];
-      //     }
-      // }
-      // Convert palette ONLY for the active chunks being drawn this frame
-      for (int chunk = chunk_phase; chunk < 4; chunk += 2) {
-          int start_y = chunk * LINES_PER_CHUNK;
-          int end_y = start_y + LINES_PER_CHUNK;
-
-          for (int y = start_y; y < end_y; y++) {
-              uint8_t *src = bmp->line[y];
-              if (!src) continue;
-
-              uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
-              for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-                  *dst++ = myPalette565_swapped[src[x] & 0x3F];
-              }
-          }
-      }
-    #endif 
-
-
+        uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
+        for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
+            *dst++ = myPalette565_swapped[src[x] & 0x3F];
+        }
+    }
+  }
 }
 
 #if ENABLE_SOUND && !USE_ANALOG_AUDIO
