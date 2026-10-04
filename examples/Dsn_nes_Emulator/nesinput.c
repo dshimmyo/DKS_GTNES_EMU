@@ -9,6 +9,12 @@ static int active_entries = 0;
 static int pad0_readcount, pad1_readcount, ppad_readcount;
 //extern "C" int nes_get_gamepad_state();
 
+// Exposed from osd.cpp
+extern uint16_t osd_paddle_adc;
+extern uint8_t  osd_paddle_fire;
+extern uint8_t g_paddle_debug_print;
+extern uint8_t g_is_arkanoid_game;
+
 static int retrieve_type(int type)
 {
    int i, value = 0;
@@ -96,39 +102,54 @@ static uint8 get_vsdips1(void)
 //       return 0;
 // }
 
-// Exposed from osd.cpp
-extern uint16_t osd_paddle_adc;
-extern uint8_t  osd_paddle_fire;
+
 
 static uint8 get_arkanoid(void)
 {
    // Start with 0xF8 to pass the ROM's open bus detection
    // Bit 0 (Fire) = 0, Bit 1 (Data) = 0 by default in 0xF8
-   uint8 result = 0xF8;
-
-   // 1. Vaus Fire Button on Data Line 0 (Bit 0 / 0x01)
+   //uint8 result = 0xF8;//ostensibly disables both ports
+   
+   // 0x40 sets Bit 6 (Open Bus), leaving Bits 2, 3, 4, 5 LOW (0)
+   uint8 result = 0x40;//gamepad input still works but not paddle
+   
+   // Vaus Fire Button on Data Line 0 (Bit 0 / 0x01)
    if (osd_paddle_fire) {
       result |= 0x01;
    }
 
-   // 2. Map 12-bit ADC (0..4095) to NES Vaus positional byte range (0xF0..0x50)
+   // Map 12-bit ADC (0..4095) to NES Vaus positional byte range (0xF0..0x50)
    uint32 adc_val = osd_paddle_adc;
    if (adc_val > 4095) adc_val = 4095;
    
    uint8 paddle_pos = 0xF0 - ((adc_val * 160) / 4095);
 
-   // 3. Stream serial position on Data Line 1 (Bit 1 / 0x02)
+   // Stream serial position on Data Line 1 (Bit 1 / 0x02)
    if (ark_readcount < 8) {
-      // Extract bit from MSB (bit 7) to LSB (bit 0)
-      if ((paddle_pos >> (7 - ark_readcount)) & 0x01) {
-         result |= 0x02; // Set Bit 1 HIGH
+      #if PADDLE_LSB
+      uint8 bit = (paddle_pos >> ark_readcount) & 0x01;
+      #else
+      uint8 bit = (paddle_pos >> (7 - ark_readcount)) & 0x01;
+      #endif
+      
+      if (bit) {
+         result |= 0x02; // Change 0xF8 -> 0xFA on logical 1
       } else {
-         result &= ~0x02; // Force Bit 1 LOW
+         result &= ~0x02; // Keep 0xF8 on logical 0
       }
+      #if DEBUG_PADDLE
+         if (ark_readcount>7) g_paddle_debug_print=1;
+         if (g_paddle_debug_print){
+            printf("[ARK] count:%d | pos:0x%02X | bit:%d | res:0x%02X\n", 
+               ark_readcount, paddle_pos, bit, result);
+             if (ark_readcount >= 7) g_paddle_debug_print = 0;
+         }
+      #endif
       ark_readcount++;
    } else {
       // After 8 reads, hold Bit 1 LOW (or HIGH if needed)
-      result &= ~0x02;
+      //result &= ~0x02;
+      result |= 0x02;// FORCE D1 HIGH (0x42) AFTER 8 READS TO SIMULATE COUNTER LATCH
    }
 
    return result;
@@ -175,10 +196,15 @@ void input_event(nesinput_t *input, int state, int value)
       input->data &= ~value;  
 }
 
+
+
 void input_strobe(void)
 {
    pad0_readcount = 0;
    pad1_readcount = 0;
    ppad_readcount = 0;
    ark_readcount = 0;
+   #if DEBUG_PADDLE
+   if (g_paddle_debug_print){printf("[STROBE] ark_readcount reset to 0\n");}
+   #endif
 }

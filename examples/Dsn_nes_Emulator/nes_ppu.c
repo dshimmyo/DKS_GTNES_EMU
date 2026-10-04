@@ -240,7 +240,6 @@ void ppu_writehigh(uint32 address, uint8 value)
       
       if (0 == value && ppu.strobe) {
          input_strobe();
-         ark_readcount = 0; // FORCE RESET ON FALLING EDGE
       }
 
       ppu.strobe = value;
