@@ -114,25 +114,22 @@ static uint8_t current_raw_pos = 0;
 
 static inline uint8_t get_filtered_paddle_pos(void)
 {
-    uint16_t raw_adc = osd_paddle_adc;
+    // Map raw 12-bit ADC directly to target Vaus byte (0x62 .. 0xF0)
+    uint8_t target_pos = map_range(osd_paddle_adc, PADDLE_INMIN, PADDLE_INMAX, PADDLE_OUTMIN, PADDLE_OUTMAX);
 
-    // Initialize accumulator on first run
+    // Initialize fixed-point accumulator on first run
     if (adc_ema == 0) {
-        adc_ema = raw_adc << 3;
+        adc_ema = target_pos;
     }
 
-    // 1. Exponential Moving Average (Alpha = 1/8)
-    // Smooths out high-frequency ESP32 ADC thermal noise
-    adc_ema = adc_ema - (adc_ema >> 3) + raw_adc;
-    uint32_t smoothed_adc = adc_ema >> 3;
+    // Ultra-fast EMA (50/50 blend): Zero lag, removes 1-bit ADC jitter
+    adc_ema = (adc_ema * 3 + target_pos) >> 2;/// 2;
+    uint8_t filtered_pos = (uint8_t)adc_ema;
 
-    // 2. Map smoothed 12-bit value to Vaus range
-    uint8_t target_pos = map_range(smoothed_adc, PADDLE_INMIN, PADDLE_INMAX, PADDLE_OUTMIN, PADDLE_OUTMAX);
-
-    // 3. Hysteresis: Only update position if moved by > 1 step or hitting end walls
-    int diff = (int)target_pos - (int)current_raw_pos;
+    // Hysteresis: Require > 1 pixel shift to update, but allow wall hits immediately
+    int diff = (int)filtered_pos - (int)current_raw_pos;
     if (diff > 1 || diff < -1 || target_pos == PADDLE_OUTMIN || target_pos == PADDLE_OUTMAX) {
-        current_raw_pos = target_pos;
+        current_raw_pos = filtered_pos;
     }
 
     return current_raw_pos;
@@ -141,24 +138,10 @@ static inline uint8_t get_filtered_paddle_pos(void)
 static uint8 latched_pos = 0;
 static uint8 get_arkanoid(void)
 {
-   // Start with 0xF8 to pass the ROM's open bus detection
-   // Bit 0 (Fire) = 0, Bit 1 (Data) = 0 by default in 0xF8
-   //uint8 result = 0xF8;//ostensibly disables both ports
    
-   // 0x40 sets Bit 6 (Open Bus), leaving Bits 2, 3, 4, 5 LOW (0)
-   uint8 result = 0x00;//gamepad input still works but not paddle
-   
-   // Vaus Fire Button on Data Line 0 (Bit 0 / 0x01)
-   // if (osd_paddle_fire) {
-   //    result |= 0x01;
-   // }
+   uint8 result = 0x00;
 
-   // Latch the ADC position byte ONCE on the first read of the frame
    if (ark_readcount == 0) {
-      //uint32 adc_val = osd_paddle_adc;
-      //if (adc_val > PADDLE_INMAX) adc_val = PADDLE_INMAX;
-      //if (adc_val < PADDLE_INMIN) adc_val = PADDLE_INMIN;
-
       // Scale ADC (0..4095) to valid Vaus range (0x62 to 0xF0)
       
       uint8 raw_pos = get_filtered_paddle_pos();//map_range(osd_paddle_adc, PADDLE_INMIN, PADDLE_INMAX, PADDLE_OUTMIN, PADDLE_OUTMAX);
