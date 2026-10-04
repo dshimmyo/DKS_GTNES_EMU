@@ -103,7 +103,7 @@ static uint8 get_vsdips1(void)
 // }
 
 
-
+static uint8 latched_pos = 0;
 static uint8 get_arkanoid(void)
 {
    // Start with 0xF8 to pass the ROM's open bus detection
@@ -118,19 +118,22 @@ static uint8 get_arkanoid(void)
       result |= 0x01;
    }
 
-   // Map 12-bit ADC (0..4095) to NES Vaus positional byte range (0xF0..0x50)
-   uint32 adc_val = osd_paddle_adc;
-   if (adc_val > 4095) adc_val = 4095;
-   
-   // Scale ADC to Vaus byte range
-   uint8 raw_pos = 0x24 + ((adc_val * 44) / 4095);
+   // Latch the ADC position byte ONCE on the first read of the frame
+   if (ark_readcount == 0) {
+      uint32 adc_val = osd_paddle_adc;
+      if (adc_val > 4095) adc_val = 4095;
 
-   // Invert bits to compensate for the ROM's EOR #$FF instruction
-   uint8 paddle_pos = raw_pos ^ 0xFF;
+      // Scale ADC (0..4095) to valid Vaus range (0x62 to 0xF0)
+      uint8 raw_pos = 0x62 + ((adc_val * (0xF0 - 0x62)) / 4095);
+
+      // Invert bits for the ROM's EOR #$FF instruction
+      latched_pos = raw_pos ^ 0xFF;
+   }
+
 
    // Stream serial position on Data Line 1 (Bit 1 / 0x02)
    if (ark_readcount < 8) {
-      uint8 bit = (paddle_pos >> ark_readcount) & 0x01;
+      uint8 bit = (latched_pos >> (7 - ark_readcount)) & 0x01; //(paddle_pos >> ark_readcount) & 0x01;
 
       if (bit) {
          result |= 0x10; // Use Bit 4 (0x10) instead of Bit 1 (0x02)
@@ -139,7 +142,7 @@ static uint8 get_arkanoid(void)
          if (ark_readcount>7) g_paddle_debug_print=1;
          if (g_paddle_debug_print){
             printf("[ARK] count:%d | pos:0x%02X | bit:%d | res:0x%02X\n", 
-               ark_readcount, paddle_pos, bit, result);
+               ark_readcount, latched_pos, bit, result);
              if (ark_readcount >= 7) g_paddle_debug_print = 0;
          }
       #endif
@@ -148,7 +151,7 @@ static uint8 get_arkanoid(void)
       // After 8 reads, hold Bit 1 LOW (or HIGH if needed)
       //result &= ~0x02;
       //result |= 0x02;// FORCE D1 HIGH (0x42) AFTER 8 READS TO SIMULATE COUNTER LATCH
-      result |= 0x10;
+      result &= ~0x10;// |= 0x10;
    }
 
    return result;
