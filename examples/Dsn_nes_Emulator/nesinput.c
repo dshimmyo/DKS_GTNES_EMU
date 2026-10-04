@@ -111,7 +111,7 @@ static uint8 get_arkanoid(void)
    //uint8 result = 0xF8;//ostensibly disables both ports
    
    // 0x40 sets Bit 6 (Open Bus), leaving Bits 2, 3, 4, 5 LOW (0)
-   uint8 result = 0x40;//gamepad input still works but not paddle
+   uint8 result = 0x00;//gamepad input still works but not paddle
    
    // Vaus Fire Button on Data Line 0 (Bit 0 / 0x01)
    if (osd_paddle_fire) {
@@ -122,21 +122,19 @@ static uint8 get_arkanoid(void)
    uint32 adc_val = osd_paddle_adc;
    if (adc_val > 4095) adc_val = 4095;
    
-   uint8 paddle_pos = 0xF0 - ((adc_val * 160) / 4095);
+   // Scale ADC to Vaus byte range
+   uint8 raw_pos = 0x24 + ((adc_val * 44) / 4095);
+
+   // Invert bits to compensate for the ROM's EOR #$FF instruction
+   uint8 paddle_pos = raw_pos ^ 0xFF;
 
    // Stream serial position on Data Line 1 (Bit 1 / 0x02)
    if (ark_readcount < 8) {
-      #if PADDLE_LSB
       uint8 bit = (paddle_pos >> ark_readcount) & 0x01;
-      #else
-      uint8 bit = (paddle_pos >> (7 - ark_readcount)) & 0x01;
-      #endif
-      
+
       if (bit) {
-         result |= 0x02; // Change 0xF8 -> 0xFA on logical 1
-      } else {
-         result &= ~0x02; // Keep 0xF8 on logical 0
-      }
+         result |= 0x10; // Use Bit 4 (0x10) instead of Bit 1 (0x02)
+      } 
       #if DEBUG_PADDLE
          if (ark_readcount>7) g_paddle_debug_print=1;
          if (g_paddle_debug_print){
@@ -149,7 +147,8 @@ static uint8 get_arkanoid(void)
    } else {
       // After 8 reads, hold Bit 1 LOW (or HIGH if needed)
       //result &= ~0x02;
-      result |= 0x02;// FORCE D1 HIGH (0x42) AFTER 8 READS TO SIMULATE COUNTER LATCH
+      //result |= 0x02;// FORCE D1 HIGH (0x42) AFTER 8 READS TO SIMULATE COUNTER LATCH
+      result |= 0x10;
    }
 
    return result;
