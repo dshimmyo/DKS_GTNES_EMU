@@ -259,7 +259,7 @@ private:
         delay(5);
         
         spi_write_cmd(TFT_MADCTL);
-        spi_write_byte(0x60);  // 0x60 Landscape: rotate 90°
+        spi_write_byte(MADCTL_ORIENTATION);  // 0x60 Landscape: rotate 90°
         delay(5);
         
         spi_write_cmd(TFT_CASET);

@@ -26,8 +26,8 @@ extern "C" {
 #define NES_SCREEN_WIDTH 256
 #define NES_SCREEN_HEIGHT 240
  
-#define DISPLAY_WIDTH 280
-#define DISPLAY_HEIGHT 240
+// #define DISPLAY_WIDTH 280
+// #define DISPLAY_HEIGHT 240
  
 #define AUDIO_GAIN 100  
 #define TARGET_FRAME_MICROS 16666   

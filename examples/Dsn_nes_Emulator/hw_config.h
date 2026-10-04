@@ -16,6 +16,13 @@
 #define HW_TFT_DISPLAY_WIDTH 320 //280
 #define HW_TFT_DISPLAY_HEIGHT 240
 
+// Common ST7789 MADCTL Orientation Values (assuming standard RGB color order)
+#define MADCTL_PORTRAIT        0x00 // Standard 0° (240x320)
+#define MADCTL_LANDSCAPE       0x70 // Rotated 90° clockwise (320x240) was 0x60
+#define MADCTL_PORTRAIT_FLIP   0xC0 // Rotated 180° (240x320)
+#define MADCTL_LANDSCAPE_FLIP  0xA0 // Rotated 270° clockwise (320x240)
+#define MADCTL_ORIENTATION MADCTL_LANDSCAPE
+
 //video optimization
 #define ENABLE_FRAME_SKIP true
 #define LINES_PER_CHUNK 60 //chunking is a permanent feature
