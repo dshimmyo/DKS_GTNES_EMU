@@ -1,9 +1,8 @@
 #ifndef HW_CONFIG_H
 #define HW_CONFIG_H
 
-#define DEBUG 1
-#define DEBUG_PADDLE 1
-#define PADDLE_LSB 1
+#define DEBUG 0
+#define DEBUG_PADDLE 0
 
 // Set to 1 to enable sound, 0 to disable
 #define ENABLE_SOUND 1
@@ -53,7 +52,6 @@
 // Analog Input
 #define POT_X 7
 #define PADDLE_ADC_PIN 7
-#define PADDLE_FIRE_BUTTON 14
 // Controller/Button Pins (Active LOW with internal pullup)
 // //None of these are used. They have been moved to a NES style shift register circuit
 // #define BTN_UP 2//13

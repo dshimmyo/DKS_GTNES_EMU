@@ -11,7 +11,6 @@ static int pad0_readcount, pad1_readcount, ppad_readcount;
 
 // Exposed from osd.cpp
 extern uint16_t osd_paddle_adc;
-extern uint8_t  osd_paddle_fire;
 extern uint8_t g_paddle_debug_print;
 extern uint8_t g_is_arkanoid_game;
 
@@ -114,9 +113,9 @@ static uint8 get_arkanoid(void)
    uint8 result = 0x00;//gamepad input still works but not paddle
    
    // Vaus Fire Button on Data Line 0 (Bit 0 / 0x01)
-   if (osd_paddle_fire) {
-      result |= 0x01;
-   }
+   // if (osd_paddle_fire) {
+   //    result |= 0x01;
+   // }
 
    // Latch the ADC position byte ONCE on the first read of the frame
    if (ark_readcount == 0) {

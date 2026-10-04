@@ -179,7 +179,6 @@ extern "C" void osd_rom_close(void);
  // Global variables to expose to nesinput.c
 extern "C" {
     uint16_t osd_paddle_adc = 2048; // Default center
-    uint8_t  osd_paddle_fire = 0;   // Fire button state (0 or 1)
     uint8_t g_is_arkanoid_game = 0;
     uint8_t g_paddle_debug_print = 0;
 }
@@ -607,21 +606,12 @@ extern "C" void osd_getinput(void) {
   uint16_t prevPaddle = osd_paddle_adc;
   // Read potentiometer on GPIO 7
   osd_paddle_adc = analogRead(PADDLE_ADC_PIN);
-  uint8_t prevFire = osd_paddle_fire;
-  osd_paddle_fire = (digitalRead(PADDLE_FIRE_BUTTON) == LOW) ? 1 : 0;
+  //uint8_t prevFire = osd_paddle_fire;
+  //osd_paddle_fire = (digitalRead(PADDLE_FIRE_BUTTON) == LOW) ? 1 : 0;
   #if DEBUG_PADDLE
 
-  // if (osd_paddle_adc - prevPaddle > 100 || osd_paddle_adc - prevPaddle < -100){
-  //     Serial.printf("[OSD] Paddle Rotation %u \n",osd_paddle_adc);
-  // }
-
-  // // Vaus fire button
-  // if (osd_paddle_fire != prevFire){
-  //     Serial.println("[OSD] Paddle Button \n");
-  // }
-
-  if ((osd_paddle_adc - prevPaddle > 100 || osd_paddle_adc - prevPaddle < -100) || osd_paddle_fire) {
-      printf("[OSD] ADC: %d | Fire: %d\n", osd_paddle_adc, osd_paddle_fire);
+  if ((osd_paddle_adc - prevPaddle > 100 || osd_paddle_adc - prevPaddle < -100)) {
+      printf("[OSD] ADC: %d\n", osd_paddle_adc);
       g_paddle_debug_print = 1;
   }
   #endif
