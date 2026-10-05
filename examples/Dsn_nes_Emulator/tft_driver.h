@@ -345,7 +345,7 @@ private:
 
 // Fast macros provided by ESP-IDF
 
-#if SCANLINES
+#if SCANLINES && !WRITESCANLINEFULLFRAME
 void pushImage(int x, int y, int w, int h, const uint16_t *data_120lines, bool preswapped = true,uint8_t phase=0) {
     uint32_t line_bytes = w * sizeof(uint16_t);
     uint8_t startLine = phase & 1;
@@ -415,7 +415,7 @@ void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped
     uint32_t bytes_per_line = w << 1;
 
 
-        #if SCANLINES
+        #if BYPASS_ALTERNATING_CHUNKS
             // Push the full frame height sequentially in chunks without skipping
             for (int line = 0; line < h; line += LINES_PER_CHUNK) {
         #else

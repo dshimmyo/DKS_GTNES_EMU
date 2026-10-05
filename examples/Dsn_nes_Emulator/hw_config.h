@@ -29,8 +29,10 @@
 //video optimization
 #define ENABLE_FRAME_SKIP true
 #define LINES_PER_CHUNK 60 //chunking is a permanent feature
+#define BYPASS_ALTERNATING_CHUNKS 0 //only useful with scanlines
 #define FRAME_SKIP 0//1 //not to be confused with auto frameskip
-#define SCANLINES 1//0//more animated, artifacty, low fps
+#define SCANLINES 1//0//looks better without doubled lines
+#define WRITESCANLINEFULLFRAME 1//blits 240 interlaced instead of 120
 #define ROLLING_CHUNKS 0//1//1
 #define FIVE_CHUNKS_3ON_2OFF 0//looks better but gets 55fps
 
