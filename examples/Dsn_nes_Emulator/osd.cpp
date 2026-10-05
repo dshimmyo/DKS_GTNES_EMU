@@ -39,7 +39,7 @@ static bool runtime_sound_enabled = false;
 
 extern TFTDriver tft;
 extern "C" int nes_get_gamepad_state();
-static uint8_t interlace_field = 0;
+// static uint8_t interlace_field = 0;
 static unsigned long last_print = 0;
 
 // Helper function sitting at file scope
@@ -732,11 +732,18 @@ static uint8_t scanline_field = 0;
 inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase) {
     if (!bmp || !frame_buffer) return;
 
-    // Define the two active chunks for each phase:
-    // Phase 0: Chunks 0 & 1 (lines 0-119)
-    // Phase 1: Chunks 1 & 2 (lines 60-179)
-    // Phase 2: Chunks 2 & 3 (lines 120-239)
-    // Phase 3: Chunks 3 & 0 (lines 180-239 and 0-59)
+#if FIVE_CHUNKS_3ON_2OFF
+    // Active chunks for the current phase (rolling window of 3 contiguous chunks)
+    uint8_t c1 = phase % 5;
+    uint8_t c2 = (phase + 1) % 5;
+    uint8_t c3 = (phase + 2) % 5;
+
+    for (int chunk = 0; chunk < 5; chunk++) {
+        if (chunk != c1 && chunk != c2 && chunk != c3) continue;
+
+        int start_y = chunk * 48;
+        int end_y = start_y + 48;
+#else
     uint8_t c1 = phase % 4;
     uint8_t c2 = (phase + 1) % 4;
 
@@ -745,6 +752,8 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
 
         int start_y = chunk * 60;
         int end_y = start_y + 60;
+#endif
+
 
         for (int y = start_y; y < end_y; y++) {
             uint8_t *src = bmp->line[y];
@@ -770,21 +779,19 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
     if (!bmp || !frame_buffer) return;
 
     #if SCANLINES
-    // Process the entire 240-line height every frame, but only 120 lines per pass
+    // Process only alternating lines
     // Toggle field parity (0 = even lines, 1 = odd lines)
-    scanline_field ^= 1; 
+    int start_line = chunk_phase & 1; //leveraging off of an existing alternating phase signal
+    for (int y_idx = 0; y_idx < 120; y_idx++) {
+        int nes_y = start_line + (y_idx * 2);//incoming from nes 
+        int blit_y = (y_idx);//destination 
 
-    for (int y = scanline_field; y < NES_SCREEN_HEIGHT - 1; y += 2) {
-        uint8_t *src = bmp->line[y];
+        uint8_t *src = bmp->line[nes_y];
         if (!src) continue;
+        uint16_t *dst = frame_buffer + (blit_y * NES_SCREEN_WIDTH);
 
-        uint16_t *dst_line1 = frame_buffer + (y * NES_SCREEN_WIDTH);
-        uint16_t *dst_line2 = frame_buffer + ((y + 1) * NES_SCREEN_WIDTH);
-
-        for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-            uint16_t color = myPalette565_swapped[src[x] & 0x3F];
-            dst_line1[x] = color;
-            dst_line2[x] = color; // Line-double into the adjacent line
+        for (int x = 0; x < NES_SCREEN_WIDTH; x += 1) {
+            *dst++ = myPalette565_swapped[src[x] & 0x3F];
         }
     }
 
@@ -896,7 +903,11 @@ extern "C" void vid_flush() {
   // Convert current game bitmap to 16-bit pre-swapped frame buffer
   if (frame_buffer) {
     #if ROLLING_CHUNKS
+      #if FIVE_CHUNKS_3ON_2OFF
+        phase = (phase + 1) % 5;
+      #else
         phase = (phase + 1) % 4;
+      #endif
 
         osd_blit(game_bitmap,phase);
     #else
@@ -913,7 +924,6 @@ extern "C" void vid_flush() {
       #if ROLLING_CHUNKS
       tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer,true,phase);
       #else
-
       tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer, true,alternateChunk);
       #endif
     } else if (low_mem_video_mode && game_bitmap && game_bitmap->line && game_bitmap->line[0]) {
