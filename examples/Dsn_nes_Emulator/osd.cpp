@@ -90,11 +90,7 @@ static void draw_magic(uint8_t alpha) {
       c = swap_rb_565(c);
       line[x] = scale_color_565(c, alpha);
     }
-    #if TWO_THIRDS_CHUNKING
-      tft.pushImage(0, y, hakki_W, 1, line, true,phase);
-    #else
-      tft.pushImage(0, y, hakki_W, 1, line, true);
-    #endif
+    tft.pushImageBarebones(0, y, hakki_W, 1, line, true);
   }
 }
 
@@ -113,19 +109,19 @@ static void show_magic() {
   const int step_delay_out = fade_out_ms / steps;
 
   tft.fillScreen(0x0000);
-  // for (int i = 0; i <= steps; i++) {
-  //   uint8_t alpha = (uint8_t)((i * 255) / steps);
-  //   draw_magic(alpha);
-  //   delay(step_delay_in);
-  // }
+  for (int i = 0; i <= steps; i++) {
+    uint8_t alpha = (uint8_t)((i * 255) / steps);
+    draw_magic(alpha);
+    delay(step_delay_in);
+  }
 
-  // delay(hold_ms);
+  delay(hold_ms);
 
-  // for (int i = steps; i >= 0; i--) {
-  //   uint8_t alpha = (uint8_t)((i * 255) / steps);
-  //   draw_magic(alpha);
-  //   delay(step_delay_out);
-  // }
+  for (int i = steps; i >= 0; i--) {
+    uint8_t alpha = (uint8_t)((i * 255) / steps);
+    draw_magic(alpha);
+    delay(step_delay_out);
+  }
 
   tft.fillScreen(0x0000);
 }
@@ -279,7 +275,7 @@ void draw_settings() {
 extern "C" int show_menu() {
   Serial.println("\n[MENU] Starting menu system...");
 
-  show_magic();
+ show_magic();
   
   scan_games();
   Serial.printf("[MENU] Found %d games\n", game_list.count);
@@ -732,35 +728,42 @@ extern "C" bool vid_preload_rom(const char *path) {
 static uint8_t alternateChunk = 0;
 static uint8_t scanline_field = 0;
 
-#if TWO_THIRDS_CHUNKING
-  void osd_blit(bitmap_t *bmp, uint8_t phase) {
+#if ROLLING_CHUNKS
+inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase) {
     if (!bmp || !frame_buffer) return;
 
-    for (int chunk = 0; chunk < 6; chunk++) {
-        // Skip 2 non-adjacent chunks per frame based on phase:
-        // Phase 0: Skip chunks 2 & 5 (lines 80-119 and 200-239)
-        // Phase 1: Skip chunks 0 & 3 (lines 0-39 and 120-159)
-        // Phase 2: Skip chunks 1 & 4 (lines 40-79 and 160-199)
-        if ((phase == 0 && (chunk == 2 || chunk == 5)) ||
-            (phase == 1 && (chunk == 0 || chunk == 3)) ||
-            (phase == 2 && (chunk == 1 || chunk == 4))) {
-            continue;
-        }
+    // Define the two active chunks for each phase:
+    // Phase 0: Chunks 0 & 1 (lines 0-119)
+    // Phase 1: Chunks 1 & 2 (lines 60-179)
+    // Phase 2: Chunks 2 & 3 (lines 120-239)
+    // Phase 3: Chunks 3 & 0 (lines 180-239 and 0-59)
+    uint8_t c1 = phase % 4;
+    uint8_t c2 = (phase + 1) % 4;
 
-        int start_y = chunk * 40;
-        int end_y = start_y + 40;
+    for (int chunk = 0; chunk < 4; chunk++) {
+        if (chunk != c1 && chunk != c2) continue;
+
+        int start_y = chunk * 60;
+        int end_y = start_y + 60;
 
         for (int y = start_y; y < end_y; y++) {
             uint8_t *src = bmp->line[y];
             if (!src) continue;
 
-            uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
-            for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-                *dst++ = myPalette565_swapped[src[x] & 0x3F];
+            uint32_t *dst32 = (uint32_t *)(frame_buffer + (y * NES_SCREEN_WIDTH));
+
+            for (int x = 0; x < NES_SCREEN_WIDTH; x += 4) {
+                uint32_t p0 = myPalette565_swapped[src[x]     & 0x3F];
+                uint32_t p1 = myPalette565_swapped[src[x + 1] & 0x3F];
+                uint32_t p2 = myPalette565_swapped[src[x + 2] & 0x3F];
+                uint32_t p3 = myPalette565_swapped[src[x + 3] & 0x3F];
+
+                *dst32++ = p0 | (p1 << 16);
+                *dst32++ = p2 | (p3 << 16);
             }
         }
     }
-  }
+}
 #else
 
   void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
@@ -892,8 +895,8 @@ extern "C" void vid_flush() {
   }
   // Convert current game bitmap to 16-bit pre-swapped frame buffer
   if (frame_buffer) {
-    #if TWO_THIRDS_CHUNKING
-        phase = (phase >= 2) ? 0 : phase + 1;
+    #if ROLLING_CHUNKS
+        phase = (phase + 1) % 4;
 
         osd_blit(game_bitmap,phase);
     #else
@@ -907,7 +910,7 @@ extern "C" void vid_flush() {
     unsigned long t1 = micros();
     
     if (frame_buffer) {
-      #if TWO_THIRDS_CHUNKING
+      #if ROLLING_CHUNKS
       tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer,true,phase);
       #else
 

@@ -30,8 +30,8 @@
 #define ENABLE_FRAME_SKIP true
 #define LINES_PER_CHUNK 60 //chunking is a permanent feature
 #define FRAME_SKIP 0//1 //not to be confused with auto frameskip
-#define SCANLINES 0
-#define TWO_THIRDS_CHUNKING 1
+#define SCANLINES 0//looks interesting, more animated, but glitchy audio
+#define ROLLING_CHUNKS 1//1
 
 //paddle settings
 #define DEBUG_PADDLE 0
