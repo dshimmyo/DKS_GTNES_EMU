@@ -345,7 +345,7 @@ private:
 
 // Fast macros provided by ESP-IDF
 
-#if SCANLINES && !WRITESCANLINEFULLFRAME
+#if PUSH_SCANLINES
 void pushImage(int x, int y, int w, int h, const uint16_t *data_120lines, bool preswapped = true,uint8_t phase=0) {
     uint32_t line_bytes = w * sizeof(uint16_t);
     uint8_t startLine = phase & 1;

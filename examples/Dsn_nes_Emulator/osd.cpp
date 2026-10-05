@@ -778,17 +778,13 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
   void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
     if (!bmp || !frame_buffer) return;
 
-    #if SCANLINES
+    #if BLIT_SCANLINES
     // Process only alternating lines
     // Toggle field parity (0 = even lines, 1 = odd lines)
     int start_line = chunk_phase & 1; //leveraging off of an existing alternating phase signal
     for (int y_idx = 0; y_idx < 120; y_idx++) {
         int nes_y = start_line + (y_idx * 2);//incoming from nes, grab scanline y
-        #if WRITESCANLINEFULLFRAME
         int blit_y = nes_y;//(y_idx);//destination 
-        #else
-        int blit_y = (y_idx);//destination 
-        #endif
 
         uint8_t *src = bmp->line[nes_y];
         if (!src) continue;

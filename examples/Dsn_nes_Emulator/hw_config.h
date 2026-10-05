@@ -31,9 +31,11 @@
 #define LINES_PER_CHUNK 60 //chunking is a permanent feature
 #define BYPASS_ALTERNATING_CHUNKS 0 //only useful with scanlines
 #define FRAME_SKIP 0//1 //not to be confused with auto frameskip
-#define SCANLINES 1//0//looks better without doubled lines
-#define WRITESCANLINEFULLFRAME 1//blits 240 interlaced instead of 120
-#define ROLLING_CHUNKS 0//1//1
+
+#define BLIT_SCANLINES 1 //adds scanlines to blit, process alternating frames
+#define PUSH_SCANLINES 0//shitty 120 push version
+
+#define ROLLING_CHUNKS 0//1 //bypasses scanlines blitting
 #define FIVE_CHUNKS_3ON_2OFF 0//looks better but gets 55fps
 
 //paddle settings
