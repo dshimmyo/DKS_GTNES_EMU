@@ -23,8 +23,8 @@ extern "C" {
 #include "nofconfig.h"
 }
 
-#define NES_SCREEN_WIDTH 256
-#define NES_SCREEN_HEIGHT 240
+// #define NES_SCREEN_WIDTH 256
+// #define NES_SCREEN_HEIGHT 240
  
 // #define DISPLAY_WIDTH 280
 // #define DISPLAY_HEIGHT 240
@@ -78,6 +78,7 @@ static uint16_t swap_rb_565(uint16_t color) {
   uint16_t b = color & 0x1F;
   return (uint16_t)((b << 11) | (g << 5) | r);
 }
+static int phase = 0;
 
 static void draw_magic(uint8_t alpha) {
   static uint16_t line[hakki_W];
@@ -89,7 +90,11 @@ static void draw_magic(uint8_t alpha) {
       c = swap_rb_565(c);
       line[x] = scale_color_565(c, alpha);
     }
-    tft.pushImage(0, y, hakki_W, 1, line, true);
+    #if TWO_THIRDS_CHUNKING
+      tft.pushImage(0, y, hakki_W, 1, line, true,phase);
+    #else
+      tft.pushImage(0, y, hakki_W, 1, line, true);
+    #endif
   }
 }
 
@@ -108,19 +113,19 @@ static void show_magic() {
   const int step_delay_out = fade_out_ms / steps;
 
   tft.fillScreen(0x0000);
-  for (int i = 0; i <= steps; i++) {
-    uint8_t alpha = (uint8_t)((i * 255) / steps);
-    draw_magic(alpha);
-    delay(step_delay_in);
-  }
+  // for (int i = 0; i <= steps; i++) {
+  //   uint8_t alpha = (uint8_t)((i * 255) / steps);
+  //   draw_magic(alpha);
+  //   delay(step_delay_in);
+  // }
 
-  delay(hold_ms);
+  // delay(hold_ms);
 
-  for (int i = steps; i >= 0; i--) {
-    uint8_t alpha = (uint8_t)((i * 255) / steps);
-    draw_magic(alpha);
-    delay(step_delay_out);
-  }
+  // for (int i = steps; i >= 0; i--) {
+  //   uint8_t alpha = (uint8_t)((i * 255) / steps);
+  //   draw_magic(alpha);
+  //   delay(step_delay_out);
+  // }
 
   tft.fillScreen(0x0000);
 }
@@ -727,46 +732,77 @@ extern "C" bool vid_preload_rom(const char *path) {
 static uint8_t alternateChunk = 0;
 static uint8_t scanline_field = 0;
 
-void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
-  if (!bmp || !frame_buffer) return;
+#if TWO_THIRDS_CHUNKING
+  void osd_blit(bitmap_t *bmp, uint8_t phase) {
+    if (!bmp || !frame_buffer) return;
 
-  #if SCANLINES
-  // Process the entire 240-line height every frame, but only 120 lines per pass
-  // Toggle field parity (0 = even lines, 1 = odd lines)
-  scanline_field ^= 1; 
+    for (int chunk = 0; chunk < 6; chunk++) {
+        // Skip 2 non-adjacent chunks per frame based on phase:
+        // Phase 0: Skip chunks 2 & 5 (lines 80-119 and 200-239)
+        // Phase 1: Skip chunks 0 & 3 (lines 0-39 and 120-159)
+        // Phase 2: Skip chunks 1 & 4 (lines 40-79 and 160-199)
+        if ((phase == 0 && (chunk == 2 || chunk == 5)) ||
+            (phase == 1 && (chunk == 0 || chunk == 3)) ||
+            (phase == 2 && (chunk == 1 || chunk == 4))) {
+            continue;
+        }
 
-  for (int y = scanline_field; y < NES_SCREEN_HEIGHT - 1; y += 2) {
-      uint8_t *src = bmp->line[y];
-      if (!src) continue;
+        int start_y = chunk * 40;
+        int end_y = start_y + 40;
 
-      uint16_t *dst_line1 = frame_buffer + (y * NES_SCREEN_WIDTH);
-      uint16_t *dst_line2 = frame_buffer + ((y + 1) * NES_SCREEN_WIDTH);
+        for (int y = start_y; y < end_y; y++) {
+            uint8_t *src = bmp->line[y];
+            if (!src) continue;
 
-      for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-          uint16_t color = myPalette565_swapped[src[x] & 0x3F];
-          dst_line1[x] = color;
-          dst_line2[x] = color; // Line-double into the adjacent line
-      }
-  }
-
-  #else
-
-  for (int chunk = chunk_phase; chunk < 4; chunk += 2) {
-    int start_y = chunk * LINES_PER_CHUNK;
-    int end_y = start_y + LINES_PER_CHUNK;
-
-    for (int y = start_y; y < end_y; y++) {
-        uint8_t *src = bmp->line[y];
-        if (!src) continue;
-
-        uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
-        for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-            *dst++ = myPalette565_swapped[src[x] & 0x3F];
+            uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
+            for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
+                *dst++ = myPalette565_swapped[src[x] & 0x3F];
+            }
         }
     }
   }
-  #endif
-}
+#else
+
+  void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
+    if (!bmp || !frame_buffer) return;
+
+    #if SCANLINES
+    // Process the entire 240-line height every frame, but only 120 lines per pass
+    // Toggle field parity (0 = even lines, 1 = odd lines)
+    scanline_field ^= 1; 
+
+    for (int y = scanline_field; y < NES_SCREEN_HEIGHT - 1; y += 2) {
+        uint8_t *src = bmp->line[y];
+        if (!src) continue;
+
+        uint16_t *dst_line1 = frame_buffer + (y * NES_SCREEN_WIDTH);
+        uint16_t *dst_line2 = frame_buffer + ((y + 1) * NES_SCREEN_WIDTH);
+
+        for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
+            uint16_t color = myPalette565_swapped[src[x] & 0x3F];
+            dst_line1[x] = color;
+            dst_line2[x] = color; // Line-double into the adjacent line
+        }
+    }
+
+    #else
+      for (int chunk = chunk_phase; chunk < 4; chunk += 2) {
+        int start_y = chunk * LINES_PER_CHUNK;
+        int end_y = start_y + LINES_PER_CHUNK;
+
+        for (int y = start_y; y < end_y; y++) {
+            uint8_t *src = bmp->line[y];
+            if (!src) continue;
+
+            uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
+            for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
+                *dst++ = myPalette565_swapped[src[x] & 0x3F];
+            }
+        }
+      }
+    #endif
+  }
+#endif
 
 #if ENABLE_SOUND && !USE_ANALOG_AUDIO
 void osd_getsamples(int16_t *buffer, int count) {
@@ -854,10 +890,15 @@ extern "C" void vid_flush() {
       Serial.println("Low-memory video mode enabled (line-by-line rendering)");
     }
   }
-
   // Convert current game bitmap to 16-bit pre-swapped frame buffer
   if (frame_buffer) {
-    osd_blit(game_bitmap,alternateChunk);
+    #if TWO_THIRDS_CHUNKING
+        phase = (phase >= 2) ? 0 : phase + 1;
+
+        osd_blit(game_bitmap,phase);
+    #else
+      osd_blit(game_bitmap,alternateChunk);
+    #endif
   }
 
   unsigned long now = micros();
@@ -866,7 +907,12 @@ extern "C" void vid_flush() {
     unsigned long t1 = micros();
     
     if (frame_buffer) {
+      #if TWO_THIRDS_CHUNKING
+      tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer,true,phase);
+      #else
+
       tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer, true,alternateChunk);
+      #endif
     } else if (low_mem_video_mode && game_bitmap && game_bitmap->line && game_bitmap->line[0]) {
       // static bool lowmem_logged = false;
       // if (!lowmem_logged) {

@@ -1,7 +1,10 @@
 #ifndef HW_CONFIG_H
 #define HW_CONFIG_H
 
-#define DEBUG 0
+#define NES_SCREEN_WIDTH 256
+#define NES_SCREEN_HEIGHT 240
+
+#define DEBUG 1
 
 #define ENABLE_SOUND 1
 // i2s audio
@@ -28,6 +31,7 @@
 #define LINES_PER_CHUNK 60 //chunking is a permanent feature
 #define FRAME_SKIP 0//1 //not to be confused with auto frameskip
 #define SCANLINES 0
+#define TWO_THIRDS_CHUNKING 1
 
 //paddle settings
 #define DEBUG_PADDLE 0
