@@ -35,8 +35,8 @@
 #define BLIT_SCANLINES 1 //adds scanlines to blit, process alternating frames
 #define PUSH_SCANLINES 0//shitty 120 push version
 
-#define ROLLING_CHUNKS 0//1 //bypasses scanlines blitting
-#define FIVE_CHUNKS_3ON_2OFF 0//looks better but gets 55fps
+#define ROLLING_CHUNKS 1//1 //bypasses scanlines blitting
+#define FIVE_CHUNKS_3ON_2OFF 1//looks better but gets 55fps
 
 //paddle settings
 #define DEBUG_PADDLE 0

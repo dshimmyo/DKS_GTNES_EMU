@@ -731,7 +731,12 @@ static uint8_t scanline_field = 0;
 #if ROLLING_CHUNKS
 inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase) {
     if (!bmp || !frame_buffer) return;
-
+    // Toggle field parity per frame (0 = even lines, 1 = odd lines)
+    #if BLIT_SCANLINES
+    uint8_t field_parity = phase & 1;
+    #else 
+    uint8_t field_parity = 0;
+    #endif
 #if FIVE_CHUNKS_3ON_2OFF
     // Active chunks for the current phase (rolling window of 3 contiguous chunks)
     uint8_t c1 = phase % 5;
@@ -754,8 +759,11 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
         int end_y = start_y + 60;
 #endif
 
-
+        #if BLIT_SCANLINES
+        for (int y = start_y + field_parity; y < end_y; y += 2) {
+        #else
         for (int y = start_y; y < end_y; y++) {
+        #endif
             uint8_t *src = bmp->line[y];
             if (!src) continue;
 
