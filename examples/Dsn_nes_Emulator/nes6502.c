@@ -2,6 +2,7 @@
  
 #include "nes6502.h"
 #include "dis6502.h"
+#include "esp_attr.h"
 
 //#define  NES6502_DISASM
 
@@ -1211,7 +1212,7 @@ uint32 nes6502_getcycles(bool reset_flag)
 #define OPCODE_END break;
 #endif  
  
-int nes6502_execute(int timeslice_cycles)
+int IRAM_ATTR nes6502_execute(int timeslice_cycles)
 {
    int old_cycles = cpu.total_cycles;
 
