@@ -27,7 +27,7 @@ void emulator_task(void *pvParameters) {
     char *argv[] = {
       (char*)"nes",
       (char*)"-sound",
-      (char*)"-volume", (char*)"100",
+      (char*)"-volume", (char*)STR(AUDIO_VOLUME),
       (char*)"-sample", (char*)STR(AUDIO_SAMPLE_RATE),
       (char*)rom_file
     };
