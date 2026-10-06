@@ -683,92 +683,87 @@ typedef struct obj_s
  
 static void ppu_renderoam(uint8 *vidbuf, int scanline)
 {
-   uint8 *buf_ptr;
-   uint32 vram_offset, savecol[2];
-   int sprite_num, spritecount;
-   obj_t *sprite_ptr;
-   uint8 sprite_height;
-
-   if (false == ppu.obj_on)
+   if (!ppu.obj_on)
       return;
- 
-   buf_ptr = vidbuf;
- 
+
+   uint8 *buf_ptr = vidbuf;
+   uint32 savecol[2];
+
    if (ppu.obj_mask)
    {
       savecol[0] = ((uint32 *) buf_ptr)[0];
       savecol[1] = ((uint32 *) buf_ptr)[1];
    }
 
-   sprite_height = ppu.obj_height;
-   vram_offset = ppu.obj_base;
-   spritecount = 0;
+   const uint8 sprite_height = ppu.obj_height;
+   const uint32 vram_offset = ppu.obj_base;
+   const bool is_16px = (sprite_height == 16);
+   const uint8 *palette_base = ppu.palette + 16;
+   
+   int spritecount = 0;
+   obj_t *sprite_ptr = (obj_t *) ppu.oam;
 
-   sprite_ptr = (obj_t *) ppu.oam;
+   // Pre-evaluate if Sprite 0 hit check is needed on this scanline
+   bool can_strike = !ppu.strikeflag;
 
-   for (sprite_num = 0; sprite_num < 64; sprite_num++, sprite_ptr++)
+   for (int sprite_num = 0; sprite_num < 64; sprite_num++, sprite_ptr++)
    {
-      uint8 *data_ptr, *bmp_ptr;
-      uint32 vram_adr;
-      int y_offset;
-      uint8 tile_index, attrib, col_high;
-      uint8 sprite_y, sprite_x;
-      bool check_strike;
-      int strike_pixel;
+      uint8 sprite_y = sprite_ptr->y_loc + 1;
 
-      sprite_y = sprite_ptr->y_loc + 1;
- 
-      if ((sprite_y > scanline) || (sprite_y <= (scanline - sprite_height))
-          || (0 == sprite_y) || (sprite_y >= 240))
+      // Fast unsigned range check: eliminates 4 comparisons
+      uint8 y_diff = (uint8)(scanline - sprite_y);
+      if (y_diff >= sprite_height)
          continue;
 
-      sprite_x = sprite_ptr->x_loc;
-      tile_index = sprite_ptr->tile;
-      attrib = sprite_ptr->atr;
+      uint8 sprite_x = sprite_ptr->x_loc;
+      uint8 tile_index = sprite_ptr->tile;
+      uint8 attrib = sprite_ptr->atr;
 
-      bmp_ptr = buf_ptr + sprite_x;
- 
       if (ppu.latchfunc)
          ppu.latchfunc(vram_offset, tile_index);
- 
-      col_high = ((attrib & 3) << 2);
- 
-      if (16 == ppu.obj_height)
+
+      uint32 vram_adr;
+      if (is_16px)
          vram_adr = ((tile_index & 1) << 12) | ((tile_index & 0xFE) << 4);
       else
          vram_adr = vram_offset + (tile_index << 4);
- 
-      data_ptr = &PPU_MEM(vram_adr);
- 
-      y_offset = scanline - sprite_y;
+
+      uint8 *data_ptr = &PPU_MEM(vram_adr);
+
+      int y_offset = y_diff;
       if (y_offset > 7)
          y_offset += 8;
- 
+
       if (attrib & OAMF_VFLIP)
       {
-         if (16 == ppu.obj_height)
-            y_offset -= 23;
-         else
-            y_offset -= 7;
-
-         data_ptr -= y_offset;
+         int max_offset = is_16px ? 23 : 7;
+         data_ptr += (max_offset - y_offset);
       }
       else
       {
          data_ptr += y_offset;
       }
- 
-      check_strike = (0 == sprite_num) && (false == ppu.strikeflag);
-      strike_pixel = draw_oamtile(bmp_ptr, attrib, data_ptr[0], data_ptr[8], ppu.palette + 16 + col_high, check_strike);
-      if (strike_pixel >= 0)
+
+      bool check_strike = (sprite_num == 0) && can_strike;
+      
+      uint8 *pal = palette_base + ((attrib & 3) << 2);
+      uint8 *bmp_ptr = buf_ptr + sprite_x;
+
+      int strike_pixel = draw_oamtile(bmp_ptr, attrib, data_ptr[0], data_ptr[8], pal, check_strike);
+      
+      if (check_strike && strike_pixel >= 0)
+      {
          ppu_setstrike(strike_pixel);
- 
+         can_strike = false; // Disable further strike checks for remainder of frame
+      }
+
       if (++spritecount == PPU_MAXSPRITE)
       {
          ppu.stat |= PPU_STATF_MAXSPRITE;
          break;
       }
-   } 
+   }
+
    if (ppu.obj_mask)
    {
       ((uint32 *) buf_ptr)[0] = savecol[0];
