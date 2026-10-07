@@ -735,7 +735,7 @@ extern "C" bool vid_preload_rom(const char *path) {
 static uint8_t alternateChunk = 0;
 static uint8_t scanline_field = 0;
 
-#if ROLLING_CHUNKS
+#if ROLLING_CHUNKS && !ASYNC_MODE
 inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase) {
     if (!bmp || !frame_buffer) return;
     // Toggle field parity per frame (0 = even lines, 1 = odd lines)
@@ -930,7 +930,7 @@ extern "C" void vid_flush() {
   }
   // Convert current game bitmap to 16-bit pre-swapped frame buffer
   if (frame_buffer) {
-    #if ROLLING_CHUNKS
+    #if ROLLING_CHUNKS && !ASYNC_MODE
       #if FIVE_CHUNKS_3ON_2OFF
         phase = (phase + 1) % 5;
       #else
@@ -949,7 +949,7 @@ extern "C" void vid_flush() {
     unsigned long t1 = micros();
     
     if (frame_buffer) {
-      #if ROLLING_CHUNKS
+      #if ROLLING_CHUNKS && !ASYNC_MODE
       tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer,true,phase);
       #else
       tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer, true,alternateChunk);

@@ -41,7 +41,7 @@
 #define FRAME_SKIP 0//1 //not to be confused with auto frameskip
 #define ASYNC_MODE 0//1 //does not support rolling chunks
 
-#define ROLLING_CHUNKS 1//1//intended to improve animation smoothness but looks bad in mario
+#define ROLLING_CHUNKS 1//intended to improve animation smoothness but looks bad in mario
 #define FIVE_CHUNKS_3ON_2OFF 1//1//not ready for prime-time
 
 #define BLIT_SCANLINES 0//1 //adds scanlines to blit, process alternating frames

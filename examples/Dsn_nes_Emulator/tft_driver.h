@@ -444,7 +444,7 @@ void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped
             }
         }
     #else //else not scanlines
-        #if ROLLING_CHUNKS
+        #if ROLLING_CHUNKS && !ASYNC_MODE
             void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
                 uint32_t bytes_per_line = w << 1;
                 #if FIVE_CHUNKS_3ON_2OFF
