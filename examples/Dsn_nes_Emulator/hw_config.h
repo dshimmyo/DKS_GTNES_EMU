@@ -37,10 +37,11 @@
 //for best performance do not bypass alternating chunks, can turn on rolling chunks
 #define ENABLE_FRAME_SKIP true
 #define LINES_PER_CHUNK 60 //rolling has hard-coded chunks
-#define BYPASS_ALTERNATING_CHUNKS 0//1 //when not rolling
+#define BYPASS_ALTERNATING_CHUNKS 1 //when not rolling
 #define FRAME_SKIP 0//1 //not to be confused with auto frameskip
+#define ASYNC_MODE 1
 
-#define ROLLING_CHUNKS 1 //intended to improve animation smoothness but looks bad in mario
+#define ROLLING_CHUNKS 0//intended to improve animation smoothness but looks bad in mario
 #define FIVE_CHUNKS_3ON_2OFF 1//1//not ready for prime-time
 
 #define BLIT_SCANLINES 0//1 //adds scanlines to blit, process alternating frames
@@ -60,7 +61,7 @@
 #define SD_CS   42//41
 #define SD_SCK  39//42
 #define SD_MOSI 38//2
-#define SD_MISO 40//1
+#define SD_MISO 40//1 //make sure it has a pullup
 
 // I2S Audio Pins (MAX98357A or similar DAC)
 #define I2S_DO 4   // DIN on MAX98357A

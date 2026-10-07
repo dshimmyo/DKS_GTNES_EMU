@@ -346,74 +346,73 @@ private:
 // Fast macros provided by ESP-IDF
 
 #if PUSH_SCANLINES
-void pushImage(int x, int y, int w, int h, const uint16_t *data_120lines, bool preswapped = true,uint8_t phase=0) {
-    uint32_t line_bytes = w * sizeof(uint16_t);
-    uint8_t startLine = phase & 1;
-    for (int line = 0; line < 120; line++) {//data comes in as one 120 line block
-        // Set window to 2 physical scanlines on ST7789
-        setAddrWindow(x, y + (line * 2) + startLine, w, 1);//alternate y offset
-
-        CS_LOW();
-        DC_HIGH();
-
-        const uint8_t *src_line = (const uint8_t *)data_120lines + (line * line_bytes);
-
-        // Transaction 1: Row Y
-        spi_transaction_t t1 = {0};
-        t1.length = line_bytes << 3;
-        t1.tx_buffer = src_line;
-        spi_device_polling_transmit(spi_handle, &t1);
-
-        CS_HIGH();
-    }
-}
-#else //scanlines
-    #if ROLLING_CHUNKS
-    void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
-        uint32_t bytes_per_line = w << 1;
-        #if FIVE_CHUNKS_3ON_2OFF
-        uint8_t c1 = phase % 5;
-        uint8_t c2 = (phase + 1) % 5;
-        uint8_t c3 = (phase + 2) % 5;
-
-        for (int chunk = 0; chunk < 5; chunk++) {
-            if (chunk != c1 && chunk != c2 && chunk != c3) continue;
-
-            int line = chunk * 48;
-            int current_lines = 48;
-        #else
-        uint8_t c1 = phase % 4;
-        uint8_t c2 = (phase + 1) % 4;
-
-        for (int chunk = 0; chunk < 4; chunk++) {
-            if (chunk != c1 && chunk != c2) continue;
-
-            int line = chunk * 60;
-            int current_lines = 60;
-        #endif
-
-            uint32_t chunk_bytes = current_lines * bytes_per_line;
-
-            setAddrWindow(x, y + line, w, current_lines);
+    void pushImage(int x, int y, int w, int h, const uint16_t *data_120lines, bool preswapped = true,uint8_t phase=0) {
+        uint32_t line_bytes = w * sizeof(uint16_t);
+        uint8_t startLine = phase & 1;
+        for (int line = 0; line < 120; line++) {//data comes in as one 120 line block
+            // Set window to 2 physical scanlines on ST7789
+            setAddrWindow(x, y + (line * 2) + startLine, w, 1);//alternate y offset
 
             CS_LOW();
             DC_HIGH();
 
-            spi_transaction_t t = {0};
-            t.length = chunk_bytes << 3;
-            t.rxlength = 0;
-            t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
+            const uint8_t *src_line = (const uint8_t *)data_120lines + (line * line_bytes);
 
-            spi_device_polling_transmit(spi_handle, &t);
+            // Transaction 1: Row Y
+            spi_transaction_t t1 = {0};
+            t1.length = line_bytes << 3;
+            t1.tx_buffer = src_line;
+            spi_device_polling_transmit(spi_handle, &t1);
 
             CS_HIGH();
         }
     }
-    #else //ROLLING
-    void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
+#else //else not scanlines
+    #if ROLLING_CHUNKS
+        void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
+            uint32_t bytes_per_line = w << 1;
+            #if FIVE_CHUNKS_3ON_2OFF
+            uint8_t c1 = phase % 5;
+            uint8_t c2 = (phase + 1) % 5;
+            uint8_t c3 = (phase + 2) % 5;
 
-    uint32_t bytes_per_line = w << 1;
+            for (int chunk = 0; chunk < 5; chunk++) {
+                if (chunk != c1 && chunk != c2 && chunk != c3) continue;
 
+                int line = chunk * 48;
+                int current_lines = 48;
+            #else
+            uint8_t c1 = phase % 4;
+            uint8_t c2 = (phase + 1) % 4;
+
+            for (int chunk = 0; chunk < 4; chunk++) {
+                if (chunk != c1 && chunk != c2) continue;
+
+                int line = chunk * 60;
+                int current_lines = 60;
+            #endif
+
+                uint32_t chunk_bytes = current_lines * bytes_per_line;
+
+                setAddrWindow(x, y + line, w, current_lines);
+
+                CS_LOW();
+                DC_HIGH();
+
+                spi_transaction_t t = {0};
+                t.length = chunk_bytes << 3;
+                t.rxlength = 0;
+                t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
+
+                spi_device_polling_transmit(spi_handle, &t);
+
+                CS_HIGH();
+            }
+        }
+    #else //else not ROLLING
+        void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
+
+        uint32_t bytes_per_line = w << 1;
 
         #if BYPASS_ALTERNATING_CHUNKS
             // Push the full frame height sequentially in chunks without skipping
@@ -432,38 +431,46 @@ void pushImage(int x, int y, int w, int h, const uint16_t *data_120lines, bool p
                 DC_HIGH();
 
                 spi_transaction_t t = {};
-                t.length = chunk_bytes << 3;//* 8;
+                t.length = chunk_bytes << 3;
                 t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
-
+#if ASYNC_MODE
+        // Queue the transaction for non-blocking DMA execution
+        esp_err_t ret = spi_device_queue_trans(spi_handle, &t, portMAX_DELAY);
+        if (ret == ESP_OK) {
+            // Wait for DMA transfer to complete before moving to the next window/chunk
+            spi_transaction_t *rtrans;
+            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+        }
+#else
                 spi_device_polling_transmit(spi_handle, &t);
-
+#endif
                 CS_HIGH(); // De-assert CS after each distinct chunk window
             }
-    }
+        }
     #endif//rolling
 #endif //scanlines
     void pushImageBarebones(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
 
-    uint32_t bytes_per_line = w << 1;
-            // Original alternating chunk stride
-            for (int line = alternateChunk * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
-                int current_lines = min((int)LINES_PER_CHUNK, h - line);
-                uint32_t chunk_bytes = current_lines * bytes_per_line;
+        uint32_t bytes_per_line = w << 1;
+        // Original alternating chunk stride
+        for (int line = alternateChunk * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
+            int current_lines = min((int)LINES_PER_CHUNK, h - line);
+            uint32_t chunk_bytes = current_lines * bytes_per_line;
 
-                // Set the hardware address window specifically for THIS chunk's Y position
-                setAddrWindow(x, y + line, w, current_lines);
+            // Set the hardware address window specifically for THIS chunk's Y position
+            setAddrWindow(x, y + line, w, current_lines);
 
-                CS_LOW();
-                DC_HIGH();
+            CS_LOW();
+            DC_HIGH();
 
-                spi_transaction_t t = {};
-                t.length = chunk_bytes << 3;//* 8;
-                t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
+            spi_transaction_t t = {};
+            t.length = chunk_bytes << 3;//* 8;
+            t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
 
-                spi_device_polling_transmit(spi_handle, &t);
+            spi_device_polling_transmit(spi_handle, &t);
 
-                CS_HIGH(); // De-assert CS after each distinct chunk window
-            }
+            CS_HIGH(); // De-assert CS after each distinct chunk window
+        }
     }
 
     void drawChar(int x, int y, char c, uint16_t fg, uint16_t bg, int scale = 1) {
