@@ -367,49 +367,49 @@ void pushImage(int x, int y, int w, int h, const uint16_t *data_120lines, bool p
         CS_HIGH();
     }
 }
-#else //not scanlines
-#if ROLLING_CHUNKS
-void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
-    uint32_t bytes_per_line = w << 1;
-    #if FIVE_CHUNKS_3ON_2OFF
-    uint8_t c1 = phase % 5;
-    uint8_t c2 = (phase + 1) % 5;
-    uint8_t c3 = (phase + 2) % 5;
+#else //scanlines
+    #if ROLLING_CHUNKS
+    void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
+        uint32_t bytes_per_line = w << 1;
+        #if FIVE_CHUNKS_3ON_2OFF
+        uint8_t c1 = phase % 5;
+        uint8_t c2 = (phase + 1) % 5;
+        uint8_t c3 = (phase + 2) % 5;
 
-    for (int chunk = 0; chunk < 5; chunk++) {
-        if (chunk != c1 && chunk != c2 && chunk != c3) continue;
+        for (int chunk = 0; chunk < 5; chunk++) {
+            if (chunk != c1 && chunk != c2 && chunk != c3) continue;
 
-        int line = chunk * 48;
-        int current_lines = 48;
-    #else
-    uint8_t c1 = phase % 4;
-    uint8_t c2 = (phase + 1) % 4;
+            int line = chunk * 48;
+            int current_lines = 48;
+        #else
+        uint8_t c1 = phase % 4;
+        uint8_t c2 = (phase + 1) % 4;
 
-    for (int chunk = 0; chunk < 4; chunk++) {
-        if (chunk != c1 && chunk != c2) continue;
+        for (int chunk = 0; chunk < 4; chunk++) {
+            if (chunk != c1 && chunk != c2) continue;
 
-        int line = chunk * 60;
-        int current_lines = 60;
-    #endif
+            int line = chunk * 60;
+            int current_lines = 60;
+        #endif
 
-        uint32_t chunk_bytes = current_lines * bytes_per_line;
+            uint32_t chunk_bytes = current_lines * bytes_per_line;
 
-        setAddrWindow(x, y + line, w, current_lines);
+            setAddrWindow(x, y + line, w, current_lines);
 
-        CS_LOW();
-        DC_HIGH();
+            CS_LOW();
+            DC_HIGH();
 
-        spi_transaction_t t = {0};
-        t.length = chunk_bytes << 3;
-        t.rxlength = 0;
-        t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
+            spi_transaction_t t = {0};
+            t.length = chunk_bytes << 3;
+            t.rxlength = 0;
+            t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
 
-        spi_device_polling_transmit(spi_handle, &t);
+            spi_device_polling_transmit(spi_handle, &t);
 
-        CS_HIGH();
+            CS_HIGH();
+        }
     }
-}
-#else
+    #else //ROLLING
     void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
 
     uint32_t bytes_per_line = w << 1;
@@ -440,8 +440,8 @@ void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped
                 CS_HIGH(); // De-assert CS after each distinct chunk window
             }
     }
-#endif
-#endif //not scanlines
+    #endif//rolling
+#endif //scanlines
     void pushImageBarebones(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
 
     uint32_t bytes_per_line = w << 1;

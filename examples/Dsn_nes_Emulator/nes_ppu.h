@@ -112,4 +112,6 @@ extern void ppu_dumppattern(bitmap_t *bmp, int table_num, int x_loc, int y_loc, 
 extern void ppu_dumpoam(bitmap_t *bmp, int x_loc, int y_loc);
 extern void ppu_displaysprites(bool display);
 
+// Track modified scanlines across the 240-line NTSC display
+extern uint8_t ppu_dirty_lines[240];
 #endif 

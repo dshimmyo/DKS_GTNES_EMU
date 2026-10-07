@@ -113,8 +113,8 @@ static inline uint8_t get_filtered_paddle_pos(void)
     }
 
     // Ultra-fast EMA (50/50 blend): Zero lag, removes 1-bit ADC jitter
-    adc_ema = (adc_ema * 3 + target_pos) >> 2;// smoother more laggy
-    //adc_ema = (adc_ema + target_pos) >> 1;// light smoothing
+    //adc_ema = (adc_ema * 3 + target_pos) >> 2;// smoother more laggy
+    adc_ema = (adc_ema + target_pos) >> 1;// light smoothing
     uint8_t filtered_pos = (uint8_t)adc_ema;
 
     // Hysteresis: Require > 1 pixel shift to update, but allow wall hits immediately

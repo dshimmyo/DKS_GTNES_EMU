@@ -877,6 +877,8 @@ bool ppu_enabled(void)
 
 static void ppu_renderscanline(bitmap_t *bmp, int scanline, bool draw_flag)
 {
+   if (scanline < 0 || scanline >= 240) return;
+
    uint8 *buf = bmp->line[scanline];
  
    if (ppu.bg_on || ppu.obj_on)
@@ -890,6 +892,7 @@ static void ppu_renderscanline(bitmap_t *bmp, int scanline, bool draw_flag)
          ppu.vaddr &= ~0x041F;
          ppu.vaddr |= (ppu.vaddr_latch & 0x041F);
       }
+      ppu_dirty_lines[scanline] = 1;
    }
 
    if (draw_flag)

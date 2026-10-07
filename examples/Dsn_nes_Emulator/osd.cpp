@@ -182,6 +182,7 @@ extern "C" {
     uint16_t osd_paddle_adc = 2048; // Default center
     uint8_t g_is_arkanoid_game = 0;
     uint8_t g_paddle_debug_print = 0;
+    uint8_t ppu_dirty_lines[240];
 }
 #define MAX_GAMES 50
 struct {
@@ -190,7 +191,7 @@ struct {
   int selected;
 } game_list = {{}, 0, 0};
 
-int menu_volume = 100;
+int menu_volume = AUDIO_VOLUME;
 bool menu_brightness = true;
  
 void scan_games() {
@@ -506,7 +507,7 @@ i2s_config_t i2s_config = {
     .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
     .sample_rate = AUDIO_SAMPLE_RATE,//22050, // Match your emulator core output rate (e.g. 22050 or 44100)
     .bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT,
-    .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT, //I2S_CHANNEL_FMT_RIGHT_LEFT,
+    .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT, //I2S_CHANNEL_FMT_ONLY_LEFT, //
     .communication_format = I2S_COMM_FORMAT_STAND_I2S,
     .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
     .dma_buf_count = DMA_BUFFER_COUNT,//12,//8,   // Increase from 2-4 to 8
@@ -617,6 +618,11 @@ extern "C" void osd_getinput(void) {
 
 }
 
+void ppu_reset_dirty_lines(void) {
+    // Force a full redraw on game load / scene reset
+    memset(ppu_dirty_lines, 1, sizeof(ppu_dirty_lines));
+}
+
 extern "C" int osd_init() {
   Serial.println("[OSD] Initializing...");
   Serial.printf("[OSD] Heap=%u, SPIRAM=%u\n", esp_get_free_heap_size(), heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
@@ -633,6 +639,7 @@ extern "C" int osd_init() {
   }
   
   Serial.printf("[OSD] Post-init Heap=%u, SPIRAM=%u\n", esp_get_free_heap_size(), heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  ppu_reset_dirty_lines();
   Serial.println("[OSD] Initialization complete");
   return 0;
 }
@@ -764,6 +771,12 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
         #else
         for (int y = start_y; y < end_y; y++) {
         #endif
+          #if !BLIT_SCANLINES
+            // Skip line if PPU made no changes to this scanline
+            if (!ppu_dirty_lines[y]) {
+                continue; 
+            }
+          #endif
             uint8_t *src = bmp->line[y];
             if (!src) continue;
 
@@ -778,6 +791,7 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
                 *dst32++ = p0 | (p1 << 16);
                 *dst32++ = p2 | (p3 << 16);
             }
+          ppu_dirty_lines[y] = 0;
         }
     }
 }
@@ -804,12 +818,16 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
         }
     }
 
-    #else
+    #else //not SCANLINES
       for (int chunk = chunk_phase; chunk < 4; chunk += 2) {
         int start_y = chunk * LINES_PER_CHUNK;
         int end_y = start_y + LINES_PER_CHUNK;
 
         for (int y = start_y; y < end_y; y++) {
+            // Skip line if PPU made no changes to this scanline
+            if (!ppu_dirty_lines[y]) {
+                continue; 
+            }
             uint8_t *src = bmp->line[y];
             if (!src) continue;
 
@@ -817,6 +835,7 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
             for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
                 *dst++ = myPalette565_swapped[src[x] & 0x3F];
             }
+            ppu_dirty_lines[y] = 0;
         }
       }
     #endif
