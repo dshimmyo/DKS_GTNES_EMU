@@ -369,8 +369,6 @@ uint16_t *chunk_buf_B = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, 
 uint16_t *dma_buffers[2] = { chunk_buf_A, chunk_buf_B };
 int active_buf_idx = 0;
 
-//spi_transaction_t trans[2] = {}; // Keep transaction descriptors alive in memory
-
 void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
     uint32_t bytes_per_line = w << 1;
     bool trans_in_flight = false;
@@ -393,16 +391,16 @@ void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped
         DC_HIGH();
 
         // Prepare the active buffer descriptor
-        uint16_t *current_dma_buf = dma_buffers[active_buf_idx];
+        //uint16_t *current_dma_buf = dma_buffers[active_buf_idx];
+        const uint8_t *src_ptr = (const uint8_t *)data + (line * bytes_per_line);
         
         // Copy/Blit palette data into current_dma_buf (CPU work)
-        memcpy(current_dma_buf, (const uint8_t *)data + (line * bytes_per_line), chunk_bytes);
+        //memcpy(current_dma_buf, (const uint8_t *)data + (line * bytes_per_line), chunk_bytes);
 
         // Setup transaction descriptor
         memset(&trans[active_buf_idx], 0, sizeof(spi_transaction_t));
         trans[active_buf_idx].length = chunk_bytes << 3; // bits
-        trans[active_buf_idx].tx_buffer = current_dma_buf;
-
+        trans[active_buf_idx].tx_buffer = src_ptr;        // Direct pointer pass-through
         // Queue DMA transaction (non-blocking)
         esp_err_t ret = spi_device_queue_trans(spi_handle, &trans[active_buf_idx], portMAX_DELAY);
         if (ret == ESP_OK) {
