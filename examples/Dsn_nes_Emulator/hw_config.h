@@ -14,7 +14,7 @@
 //8 128 sounds like going thru a fan
 //4 256 should be ideal
 #define AUDIO_SAMPLE_RATE 22050 //16000
-#define AUDIO_VOLUME 200 //up to 200
+#define AUDIO_VOLUME 150 //up to 200
 #define DMA_BUFFER_COUNT 4//4
 #define DMA_BUFFER_LENGTH 256//256
 // experimental analog pwm audio
@@ -37,11 +37,11 @@
 //for best performance do not bypass alternating chunks, can turn on rolling chunks
 #define ENABLE_FRAME_SKIP true
 #define LINES_PER_CHUNK 60 //rolling has hard-coded chunks
-#define BYPASS_ALTERNATING_CHUNKS 1 //when not rolling
+#define BYPASS_ALTERNATING_CHUNKS 0 //when not rolling
 #define FRAME_SKIP 0//1 //not to be confused with auto frameskip
 #define ASYNC_MODE 1
 
-#define ROLLING_CHUNKS 0//intended to improve animation smoothness but looks bad in mario
+#define ROLLING_CHUNKS 1//intended to improve animation smoothness but looks bad in mario
 #define FIVE_CHUNKS_3ON_2OFF 1//1//not ready for prime-time
 
 #define BLIT_SCANLINES 0//1 //adds scanlines to blit, process alternating frames

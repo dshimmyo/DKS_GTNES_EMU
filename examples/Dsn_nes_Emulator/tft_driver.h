@@ -362,8 +362,17 @@ private:
             spi_transaction_t t1 = {0};
             t1.length = line_bytes << 3;
             t1.tx_buffer = src_line;
-            spi_device_polling_transmit(spi_handle, &t1);
-
+#if ASYNC_MODE
+        // Queue the transaction for non-blocking DMA execution
+        esp_err_t ret = spi_device_queue_trans(spi_handle, &t, portMAX_DELAY);
+        if (ret == ESP_OK) {
+            // Wait for DMA transfer to complete before moving to the next window/chunk
+            spi_transaction_t *rtrans;
+            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+        }
+#else
+                spi_device_polling_transmit(spi_handle, &t);
+#endif
             CS_HIGH();
         }
     }
@@ -404,8 +413,17 @@ private:
                 t.rxlength = 0;
                 t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
 
+#if ASYNC_MODE
+        // Queue the transaction for non-blocking DMA execution
+        esp_err_t ret = spi_device_queue_trans(spi_handle, &t, portMAX_DELAY);
+        if (ret == ESP_OK) {
+            // Wait for DMA transfer to complete before moving to the next window/chunk
+            spi_transaction_t *rtrans;
+            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+        }
+#else
                 spi_device_polling_transmit(spi_handle, &t);
-
+#endif
                 CS_HIGH();
             }
         }
