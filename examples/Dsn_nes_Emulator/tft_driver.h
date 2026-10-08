@@ -24,7 +24,7 @@
 #define DISPLAY_WIDTH  HW_TFT_DISPLAY_WIDTH //320//280
 #define DISPLAY_HEIGHT HW_TFT_DISPLAY_HEIGHT //240
  
-#define ST7789_COL_OFFSET 20
+#define ST7789_COL_OFFSET 0//20
  
 #define TFT_BLACK   0x0000
 #define TFT_WHITE   0xFFFF
@@ -405,7 +405,7 @@ void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped
         }
 
         // Set the hardware window for this chunk
-        setAddrWindow(x, y + line, w, current_lines);
+        setAddrWindow(x + NES_SCREEN_XOFFSET, y + line, w, current_lines);
         
         DC_HIGH();
 
@@ -465,7 +465,7 @@ void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped
 
                 uint32_t chunk_bytes = current_lines * bytes_per_line;
 
-                setAddrWindow(x, y + line, w, current_lines);
+                setAddrWindow(x + NES_SCREEN_XOFFSET, y + line, w, current_lines);
 
                 CS_LOW();
                 DC_HIGH();
@@ -496,7 +496,7 @@ void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped
                 uint32_t chunk_bytes = current_lines * bytes_per_line;
 
                 // Set the hardware address window specifically for THIS chunk's Y position
-                setAddrWindow(x, y + line, w, current_lines);
+                setAddrWindow(x + NES_SCREEN_XOFFSET, y + line, w, current_lines);
 
                 CS_LOW();
                 DC_HIGH();

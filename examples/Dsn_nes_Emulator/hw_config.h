@@ -3,6 +3,7 @@
 
 #define NES_SCREEN_WIDTH 256
 #define NES_SCREEN_HEIGHT 240
+#define NES_SCREEN_XOFFSET 0
 
 #define DEBUG 0
 
@@ -14,7 +15,7 @@
 //8 128 sounds like going thru a fan
 //4 256 should be ideal
 #define AUDIO_SAMPLE_RATE 22050 //16000
-#define AUDIO_VOLUME 150 //up to 200
+#define AUDIO_VOLUME 200 //up to 200
 #define DMA_BUFFER_COUNT 4//4
 #define DMA_BUFFER_LENGTH 256//256
 // experimental analog pwm audio
@@ -24,7 +25,7 @@
 #define HW_TFT_INVERT 1     // depends on the screen
 #define HW_TFT_DISPLAY_WIDTH 320 //280
 #define HW_TFT_DISPLAY_HEIGHT 240
-#define HW_TFT_DISPLAY_XOFFSET -20
+#define HW_TFT_DISPLAY_XOFFSET 0//-20
 
 // Common ST7789 MADCTL Orientation Values (assuming standard RGB color order)
 #define MADCTL_PORTRAIT        0x00 // Standard 0° (240x320)
@@ -41,8 +42,8 @@
 #define BYPASS_ALTERNATING_CHUNKS 0 //when not rolling
 #define ASYNC_MODE 1 //now supports rolling chunks
 
-#define ROLLING_CHUNKS 1//intended to improve animation smoothness but looks bad in mario
-#define FIVE_CHUNKS_3ON_2OFF 1//1//not ready for prime-time
+#define ROLLING_CHUNKS 1//theoretically better for animation
+#define FIVE_CHUNKS_3ON_2OFF 1
 
 //paddle settings
 #define DEBUG_PADDLE 0
