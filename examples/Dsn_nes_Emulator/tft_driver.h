@@ -330,23 +330,21 @@ private:
     }
 
     
-    void clearFullPhysicalScreen(uint16_t color) {
+ void clearFullPhysicalScreen(uint16_t color) {
+    // Set the window over the entire physical panel (0 to DISPLAY_WIDTH / DISPLAY_HEIGHT)
+    // Let setAddrWindow handle ST7789_COL_OFFSET internally!
+    setAddrWindow(HW_TFT_DISPLAY_XOFFSET, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
 
-    //setAddrWindow(0, 0, 320, 240); // Sets CASET, RASET, RAMWR
-    // Apply hardware offsets so column 0 aligns with physical glass
-    setAddrWindow(ST7789_COL_OFFSET, 
-                  0, 
-                  ST7789_COL_OFFSET + DISPLAY_WIDTH - 1, 
-                  0 + DISPLAY_HEIGHT - 1);
-    // Create a 512-byte tile buffer of pre-swapped pixels
+    // Prepare pixel payload
     static uint16_t tile[256];
     uint16_t swapped = __builtin_bswap16(color);
     for (int i = 0; i < 256; i++) tile[i] = swapped;
 
-    CS_LOW();
+    // Set DC HIGH for pixel data
     DC_HIGH();
 
-    uint32_t total_pixels = DISPLAY_WIDTH * DISPLAY_HEIGHT;//320 * 240;
+    // Stream full screen color chunks via polling transmit
+    uint32_t total_pixels = DISPLAY_WIDTH * DISPLAY_HEIGHT;
     spi_transaction_t t = {};
     t.tx_buffer = tile;
 
@@ -355,9 +353,7 @@ private:
         t.length = chunk_pixels * 16; // Length in bits
         spi_device_polling_transmit(spi_handle, &t);
     }
-
-    CS_HIGH();
-    }
+}
 
 // Fast macros provided by ESP-IDF
 

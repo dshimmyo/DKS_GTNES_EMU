@@ -24,6 +24,7 @@
 #define HW_TFT_INVERT 1     // depends on the screen
 #define HW_TFT_DISPLAY_WIDTH 320 //280
 #define HW_TFT_DISPLAY_HEIGHT 240
+#define HW_TFT_DISPLAY_XOFFSET -20
 
 // Common ST7789 MADCTL Orientation Values (assuming standard RGB color order)
 #define MADCTL_PORTRAIT        0x00 // Standard 0° (240x320)
