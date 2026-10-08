@@ -39,13 +39,10 @@
 #define LINES_PER_CHUNK 60 //rolling has hard-coded chunks
 #define BYPASS_ALTERNATING_CHUNKS 0 //when not rolling
 #define FRAME_SKIP 0//1 //not to be confused with auto frameskip
-#define ASYNC_MODE 0 //does not support rolling chunks
+#define ASYNC_MODE 1 //does not support rolling chunks
 
 #define ROLLING_CHUNKS 1//intended to improve animation smoothness but looks bad in mario
 #define FIVE_CHUNKS_3ON_2OFF 1//1//not ready for prime-time
-
-#define BLIT_SCANLINES 0//1 //adds scanlines to blit, process alternating frames
-#define PUSH_SCANLINES 0//shitty 120 push version
 
 //paddle settings
 #define DEBUG_PADDLE 0

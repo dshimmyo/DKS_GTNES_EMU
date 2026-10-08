@@ -739,11 +739,7 @@ static uint8_t scanline_field = 0;
 inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase) {
     if (!bmp || !frame_buffer) return;
     // Toggle field parity per frame (0 = even lines, 1 = odd lines)
-    #if BLIT_SCANLINES
-    uint8_t field_parity = phase & 1;
-    #else 
     uint8_t field_parity = 0;
-    #endif
 #if FIVE_CHUNKS_3ON_2OFF
     // Active chunks for the current phase (rolling window of 3 contiguous chunks)
     uint8_t c1 = phase % 5;
@@ -766,79 +762,53 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
         int end_y = start_y + 60;
 #endif
 
-        #if BLIT_SCANLINES
-        for (int y = start_y + field_parity; y < end_y; y += 2) {
-        #else
-        for (int y = start_y; y < end_y; y++) {
-        #endif
-          #if !BLIT_SCANLINES
-            // Skip line if PPU made no changes to this scanline
-            if (!ppu_dirty_lines[y]) {
-                continue; 
-            }
-          #endif
-            uint8_t *src = bmp->line[y];
-            if (!src) continue;
-
-            uint32_t *dst32 = (uint32_t *)(frame_buffer + (y * NES_SCREEN_WIDTH));
-
-            for (int x = 0; x < NES_SCREEN_WIDTH; x += 4) {
-                uint32_t p0 = myPalette565_swapped[src[x]     & 0x3F];
-                uint32_t p1 = myPalette565_swapped[src[x + 1] & 0x3F];
-                uint32_t p2 = myPalette565_swapped[src[x + 2] & 0x3F];
-                uint32_t p3 = myPalette565_swapped[src[x + 3] & 0x3F];
-
-                *dst32++ = p0 | (p1 << 16);
-                *dst32++ = p2 | (p3 << 16);
-            }
-          ppu_dirty_lines[y] = 0;
+    for (int y = start_y; y < end_y; y++) {
+        // Skip line if PPU made no changes to this scanline
+        if (!ppu_dirty_lines[y]) {
+            continue; 
         }
+        uint8_t *src = bmp->line[y];
+        if (!src) continue;
+
+        uint32_t *dst32 = (uint32_t *)(frame_buffer + (y * NES_SCREEN_WIDTH));
+
+        for (int x = 0; x < NES_SCREEN_WIDTH; x += 4) {
+            uint32_t p0 = myPalette565_swapped[src[x]     & 0x3F];
+            uint32_t p1 = myPalette565_swapped[src[x + 1] & 0x3F];
+            uint32_t p2 = myPalette565_swapped[src[x + 2] & 0x3F];
+            uint32_t p3 = myPalette565_swapped[src[x + 3] & 0x3F];
+
+            *dst32++ = p0 | (p1 << 16);
+            *dst32++ = p2 | (p3 << 16);
+        }
+      ppu_dirty_lines[y] = 0;
     }
+  }
 }
 #else
 
   void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
     if (!bmp || !frame_buffer) return;
 
-    #if BLIT_SCANLINES
-    // Process only alternating lines
-    // Toggle field parity (0 = even lines, 1 = odd lines)
-    int start_line = chunk_phase & 1; //leveraging off of an existing alternating phase signal
-    for (int y_idx = 0; y_idx < 120; y_idx++) {
-        int nes_y = start_line + (y_idx * 2);//incoming from nes, grab scanline y
-        int blit_y = nes_y;//(y_idx);//destination 
+    for (int chunk = chunk_phase; chunk < 4; chunk += 2) {
+      int start_y = chunk * LINES_PER_CHUNK;
+      int end_y = start_y + LINES_PER_CHUNK;
 
-        uint8_t *src = bmp->line[nes_y];
-        if (!src) continue;
-        uint16_t *dst = frame_buffer + (blit_y * NES_SCREEN_WIDTH);
+      for (int y = start_y; y < end_y; y++) {
+          // Skip line if PPU made no changes to this scanline
+          if (!ppu_dirty_lines[y]) {
+              continue; 
+          }
+          uint8_t *src = bmp->line[y];
+          if (!src) continue;
 
-        for (int x = 0; x < NES_SCREEN_WIDTH; x += 1) {
-
-            *dst++ = myPalette565_swapped[src[x] & 0x3F];
-        }
-    }
-
-    #else //not SCANLINES
-      for (int chunk = chunk_phase; chunk < 4; chunk += 2) {
-        int start_y = chunk * LINES_PER_CHUNK;
-        int end_y = start_y + LINES_PER_CHUNK;
-
-        for (int y = start_y; y < end_y; y++) {
-            // Skip line if PPU made no changes to this scanline
-            if (!ppu_dirty_lines[y]) {
-                continue; 
-            }
-            uint8_t *src = bmp->line[y];
-            if (!src) continue;
-
-            uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
-            for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-                *dst++ = myPalette565_swapped[src[x] & 0x3F];
-            }
-            ppu_dirty_lines[y] = 0;
-        }
+          uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
+          for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
+              *dst++ = myPalette565_swapped[src[x] & 0x3F];
+          }
+          ppu_dirty_lines[y] = 0;
       }
-    #endif
+    }
   }
 #endif
 
