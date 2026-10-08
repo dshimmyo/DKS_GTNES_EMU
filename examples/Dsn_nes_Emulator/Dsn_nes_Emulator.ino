@@ -1,7 +1,7 @@
 // Select ESP32S3 Dev Module in the Tools menu.
 // Enable OPI PSRAM (critical for your N16R8 board memory mapping).
 // Set USB CDC On Boot to Enabled so you get serial output for debugging.
-//use usb otg port, usb cdc on boot enabled, usb mode hardware cdc and jtag, upload mode uart0
+// use usb otg port, usb cdc on boot enabled, usb mode hardware cdc and jtag, upload mode uart0
 #include <Arduino.h>
 #include <SPI.h>
 #include "SD_MMC.h"
@@ -10,7 +10,8 @@
 #include <esp_heap_caps.h>
 #include "hw_config.h"
 #include "tft_driver.h"
- // Stringification helper macros
+
+// Stringification helper macros
 #define STR_HELPER(x) #x
 #define STR(x) STR_HELPER(x)
 
@@ -140,23 +141,7 @@ xTaskCreatePinnedToCore(
     NULL,              // Task handle
     1                  // Core 1 (app core)
   );
-// #if ENABLE_SOUND
-//   char* argv[] = {
-//     "nes",
-//     "-sound",
-//     "-volume", "100",
-//     "-sample", "16000",
-//     (char*)rom_file
-//   };
-//   nofrendo_main(7, argv);
-// #else
-//   char* argv[] = {
-//     "nes",
-//     "-nosound",
-//     (char*)rom_file
-//   };
-//   nofrendo_main(3, argv);
-// #endif
+
 }
 
 void loop() { 
