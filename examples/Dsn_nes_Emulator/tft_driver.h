@@ -369,13 +369,35 @@ uint16_t *chunk_buf_B = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, 
 uint16_t *dma_buffers[2] = { chunk_buf_A, chunk_buf_B };
 int active_buf_idx = 0;
 
-
 void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
     uint32_t bytes_per_line = w << 1;
     bool trans_in_flight = false;
 
-    for (int line = 0; line < h; line += LINES_PER_CHUNK) {
-        int current_lines = min((int)LINES_PER_CHUNK, h - line);
+    #if ROLLING_CHUNKS
+        #if FIVE_CHUNKS_3ON_2OFF
+        uint8_t c1 = phase % 5;
+        uint8_t c2 = (phase + 1) % 5;
+        uint8_t c3 = (phase + 2) % 5;
+
+        for (int chunk = 0; chunk < 5; chunk++) {
+            if (chunk != c1 && chunk != c2 && chunk != c3) continue;
+
+            int line = chunk * 48;
+            int current_lines = 48;
+        #else
+        uint8_t c1 = phase % 4;
+        uint8_t c2 = (phase + 1) % 4;
+
+        for (int chunk = 0; chunk < 4; chunk++) {
+            if (chunk != c1 && chunk != c2) continue;
+
+            int line = chunk * 60;
+            int current_lines = 60;
+        #endif
+    #else
+        for (int line = 0; line < h; line += LINES_PER_CHUNK) {
+            int current_lines = min((int)LINES_PER_CHUNK, h - line);
+    #endif
         uint32_t chunk_bytes = current_lines * bytes_per_line;
 
         // If a previous DMA transaction is using this buffer index,
@@ -419,9 +441,9 @@ void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped
     }
 }
 
-#else
+#else //async
 
-    #if ROLLING_CHUNKS && !ASYNC_MODE
+    #if ROLLING_CHUNKS
         void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
             uint32_t bytes_per_line = w << 1;
             #if FIVE_CHUNKS_3ON_2OFF

@@ -735,7 +735,7 @@ extern "C" bool vid_preload_rom(const char *path) {
 static uint8_t alternateChunk = 0;
 static uint8_t scanline_field = 0;
 
-#if ROLLING_CHUNKS && !ASYNC_MODE
+#if ROLLING_CHUNKS
 inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase) {
     if (!bmp || !frame_buffer) return;
     // Toggle field parity per frame (0 = even lines, 1 = odd lines)
@@ -857,20 +857,6 @@ extern "C" void vid_flush() {
     #endif
   #endif //enable sound
 
-    #if FRAME_SKIP
-    static uint8_t render_skip = 0;
-
-    // Toggle frame skip counter
-    render_skip ^= 1;
-
-    // Skip the expensive palette lookup and SPI display push every other frame
-    if (render_skip) {
-        return; 
-    }
-    #endif
-
-  //frame_start_time = micros();
-
 // Memory allocation check (runs once)
   if (!tried_frame_buffer_alloc && !frame_buffer) {
     tried_frame_buffer_alloc = true;
@@ -900,7 +886,7 @@ extern "C" void vid_flush() {
   }
   // Convert current game bitmap to 16-bit pre-swapped frame buffer
   if (frame_buffer) {
-    #if ROLLING_CHUNKS && !ASYNC_MODE
+    #if ROLLING_CHUNKS
       #if FIVE_CHUNKS_3ON_2OFF
         phase = (phase + 1) % 5;
       #else
@@ -919,7 +905,7 @@ extern "C" void vid_flush() {
     unsigned long t1 = micros();
     
     if (frame_buffer) {
-      #if ROLLING_CHUNKS && !ASYNC_MODE
+      #if ROLLING_CHUNKS
       tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer,true,phase);
       #else
       tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer, true,alternateChunk);
