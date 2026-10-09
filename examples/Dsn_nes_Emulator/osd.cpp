@@ -736,24 +736,6 @@ static uint8_t alternateChunk = 0;
 #if DOWNSCALE_BLIT
 void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
     if (!bmp || !frame_buffer) return;
-    // for (int y = 0; y < 240; y += 2) {
-    //     uint8_t *src_row = bmp->line[y];
-
-    //     // Destination pointers for two adjacent scanlines (Line Doubling)
-    //     uint16_t *dst_row1 = &frame_buffer[y * 256];
-    //     uint16_t *dst_row2 = &frame_buffer[(y + 1) * 256];
-
-    //     for (int x = 0; x < 256; x += 2) {
-    //         uint16_t color = myPalette565_swapped[src_row[x]];
-
-    //         // Write 2x2 pixel block (Pixel & Line Doubling)
-    //         int dst_x = x; 
-    //         dst_row1[dst_x]     = color;
-    //         dst_row1[dst_x + 1] = color;
-    //         dst_row2[dst_x]     = color;
-    //         dst_row2[dst_x + 1] = color;
-    //     }
-    // }
     for (int y = 0; y < 240; y += 2) {
         uint8_t *src_row = bmp->line[y];
         uint16_t *dst_row = &frame_buffer[(y >> 1) * 128];
@@ -770,18 +752,18 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
     if (!bmp || !frame_buffer) return;
     // Toggle field parity per frame (0 = even lines, 1 = odd lines)
     uint8_t field_parity = 0;
-#if FIVE_CHUNKS_3ON_2OFF
-    // Active chunks for the current phase (rolling window of 3 contiguous chunks)
-    uint8_t c1 = phase % 5;
-    uint8_t c2 = (phase + 1) % 5;
-    uint8_t c3 = (phase + 2) % 5;
+// #if FIVE_CHUNKS_3ON_2OFF
+//     // Active chunks for the current phase (rolling window of 3 contiguous chunks)
+//     uint8_t c1 = phase % 5;
+//     uint8_t c2 = (phase + 1) % 5;
+//     uint8_t c3 = (phase + 2) % 5;
 
-    for (int chunk = 0; chunk < 5; chunk++) {
-        if (chunk != c1 && chunk != c2 && chunk != c3) continue;
+//     for (int chunk = 0; chunk < 5; chunk++) {
+//         if (chunk != c1 && chunk != c2 && chunk != c3) continue;
 
-        int start_y = chunk * 48;
-        int end_y = start_y + 48;
-#else
+//         int start_y = chunk * 48;
+//         int end_y = start_y + 48;
+// #else
     uint8_t c1 = phase % 4;
     uint8_t c2 = (phase + 1) % 4;
 
@@ -790,7 +772,7 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
 
         int start_y = chunk * 60;
         int end_y = start_y + 60;
-#endif
+//#endif
 
     for (int y = start_y; y < end_y; y++) {
         // Skip line if PPU made no changes to this scanline
@@ -922,11 +904,11 @@ extern "C" void vid_flush() {
   // Convert current game bitmap to 16-bit pre-swapped frame buffer
   if (frame_buffer) {
     #if ROLLING_CHUNKS
-      #if FIVE_CHUNKS_3ON_2OFF
-        phase = (phase + 1) % 5;
-      #else
+      // #if FIVE_CHUNKS_3ON_2OFF
+      //   phase = (phase + 1) % 5;
+      // #else
         phase = (phase + 1) % 4;
-      #endif
+      //#endif
 
         osd_blit(game_bitmap,phase);
     #else
@@ -941,23 +923,23 @@ extern "C" void vid_flush() {
     
     if (frame_buffer) {
       #if ROLLING_CHUNKS
-      tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer,true,phase);
+      tft.pushImage(x_offset, OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, frame_buffer,true,phase);
       #else
-      tft.pushImage(x_offset, 0, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, frame_buffer, true,alternateChunk);
+      tft.pushImage(x_offset, OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, frame_buffer, true,alternateChunk);
       #endif
     } else if (low_mem_video_mode && game_bitmap && game_bitmap->line && game_bitmap->line[0]) {
-      // static bool lowmem_logged = false;
-      // if (!lowmem_logged) {
-      //   Serial.println("Display mode: low-memory line render (FPS will be lower)");
-      //   lowmem_logged = true;
-      // }
-      for (int y = 0; y < NES_SCREEN_HEIGHT; y++) {
-        uint8_t *src = game_bitmap->line[y];
-        for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-          line_buffer[x] = myPalette565_swapped[src[x]];
-        }
-        tft.pushImage(x_offset, y, NES_SCREEN_WIDTH, 1, line_buffer, true,alternateChunk);
+      static bool lowmem_logged = false;
+      if (!lowmem_logged) {
+        Serial.println("Display mode: low-memory line render (FPS will be lower)");
+        lowmem_logged = true;
       }
+      // for (int y = 0; y < NES_SCREEN_HEIGHT; y++) {
+      //   uint8_t *src = game_bitmap->line[y];
+      //   for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
+      //     line_buffer[x] = myPalette565_swapped[src[x]];
+      //   }
+      //   tft.pushImage(x_offset, y, NES_SCREEN_WIDTH, 1, line_buffer, true,alternateChunk);
+      // }
     }
     alternateChunk ^= 1; // Alternate chunk phase (0 or 1)
 

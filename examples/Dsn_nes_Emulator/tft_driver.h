@@ -384,9 +384,9 @@ private:
         }
     }
 
-#else
-
-    #if ASYNC_MODE && !DOWNSCALE
+#else //downscale
+//always async mode
+    //#if ASYNC_MODE && !DOWNSCALE
     // Two small DMA-capable chunk buffers (e.g., 256 x 48 x 2 bytes = 24.5 KB each)
     uint16_t *chunk_buf_A = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA);
     uint16_t *chunk_buf_B = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA);
@@ -398,18 +398,18 @@ private:
         uint32_t bytes_per_line = w << 1;
         bool trans_in_flight = false;
 
-        #if ROLLING_CHUNKS
-            #if FIVE_CHUNKS_3ON_2OFF
-            uint8_t c1 = phase % 5;
-            uint8_t c2 = (phase + 1) % 5;
-            uint8_t c3 = (phase + 2) % 5;
+        #if ROLLING_CHUNKS && !BYPASS_ALTERNATING_CHUNKS
+            // #if FIVE_CHUNKS_3ON_2OFF
+            // uint8_t c1 = phase % 5;
+            // uint8_t c2 = (phase + 1) % 5;
+            // uint8_t c3 = (phase + 2) % 5;
 
-            for (int chunk = 0; chunk < 5; chunk++) {
-                if (chunk != c1 && chunk != c2 && chunk != c3) continue;
+            // for (int chunk = 0; chunk < 5; chunk++) {
+            //     if (chunk != c1 && chunk != c2 && chunk != c3) continue;
 
-                int line = chunk * 48;
-                int current_lines = 48;
-            #else
+            //     int line = chunk * 48;
+            //     int current_lines = 48;
+            // #else
             uint8_t c1 = phase % 4;
             uint8_t c2 = (phase + 1) % 4;
 
@@ -418,9 +418,9 @@ private:
 
                 int line = chunk * 60;
                 int current_lines = 60;
-            #endif
+            //#endif
         #else
-            #if BYPASS_ALTERNATING_CHUNKS || DOWNSCALE
+            #if BYPASS_ALTERNATING_CHUNKS
                 // Push the full frame height sequentially in chunks without skipping
                 for (int line = 0; line < h; line += LINES_PER_CHUNK) {
             #else
@@ -472,81 +472,81 @@ private:
         }
     }
 
-    #else //async
+    // #else //async
 
-        #if ROLLING_CHUNKS && !DOWNSCALE && !BYPASS_ALTERNATING_CHUNKS
-            void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
-                uint32_t bytes_per_line = w << 1;
-                #if FIVE_CHUNKS_3ON_2OFF
-                uint8_t c1 = phase % 5;
-                uint8_t c2 = (phase + 1) % 5;
-                uint8_t c3 = (phase + 2) % 5;
+    //     #if ROLLING_CHUNKS && !DOWNSCALE && !BYPASS_ALTERNATING_CHUNKS
+    //         void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
+    //             uint32_t bytes_per_line = w << 1;
+    //             #if FIVE_CHUNKS_3ON_2OFF
+    //             uint8_t c1 = phase % 5;
+    //             uint8_t c2 = (phase + 1) % 5;
+    //             uint8_t c3 = (phase + 2) % 5;
 
-                for (int chunk = 0; chunk < 5; chunk++) {
-                    if (chunk != c1 && chunk != c2 && chunk != c3) continue;
+    //             for (int chunk = 0; chunk < 5; chunk++) {
+    //                 if (chunk != c1 && chunk != c2 && chunk != c3) continue;
 
-                    int line = chunk * 48;
-                    int current_lines = 48;
-                #else
-                uint8_t c1 = phase % 4;
-                uint8_t c2 = (phase + 1) % 4;
+    //                 int line = chunk * 48;
+    //                 int current_lines = 48;
+    //             #else
+    //             uint8_t c1 = phase % 4;
+    //             uint8_t c2 = (phase + 1) % 4;
 
-                for (int chunk = 0; chunk < 4; chunk++) {
-                    if (chunk != c1 && chunk != c2) continue;
+    //             for (int chunk = 0; chunk < 4; chunk++) {
+    //                 if (chunk != c1 && chunk != c2) continue;
 
-                    int line = chunk * 60;
-                    int current_lines = 60;
-                #endif
+    //                 int line = chunk * 60;
+    //                 int current_lines = 60;
+    //             #endif
 
-                    uint32_t chunk_bytes = current_lines * bytes_per_line;
+    //                 uint32_t chunk_bytes = current_lines * bytes_per_line;
 
-                    setAddrWindow(x, y + line, w, current_lines);
+    //                 setAddrWindow(x, y + line, w, current_lines);
 
-                    CS_LOW();
-                    DC_HIGH();
+    //                 CS_LOW();
+    //                 DC_HIGH();
 
-                    spi_transaction_t t = {0};
-                    t.length = chunk_bytes << 3;
-                    t.rxlength = 0;
-                    t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
+    //                 spi_transaction_t t = {0};
+    //                 t.length = chunk_bytes << 3;
+    //                 t.rxlength = 0;
+    //                 t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
 
-                    spi_device_polling_transmit(spi_handle, &t);
+    //                 spi_device_polling_transmit(spi_handle, &t);
 
-                    CS_HIGH();
-                }
-            }
-        #else //else not ROLLING
-            void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
+    //                 CS_HIGH();
+    //             }
+    //         }
+    //     #else //else not ROLLING
+    //         void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
 
-            uint32_t bytes_per_line = w << 1;
+    //         uint32_t bytes_per_line = w << 1;
 
-            #if BYPASS_ALTERNATING_CHUNKS || DOWNSCALE
-                // Push the full frame height sequentially in chunks without skipping
-                for (int line = 0; line < h; line += LINES_PER_CHUNK) {
-            #else
-                // Original alternating chunk stride
-                for (int line = alternateChunk * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
-            #endif
-                    int current_lines = min((int)LINES_PER_CHUNK, h - line);
-                    uint32_t chunk_bytes = current_lines * bytes_per_line;
+    //         #if BYPASS_ALTERNATING_CHUNKS || DOWNSCALE
+    //             // Push the full frame height sequentially in chunks without skipping
+    //             for (int line = 0; line < h; line += LINES_PER_CHUNK) {
+    //         #else
+    //             // Original alternating chunk stride
+    //             for (int line = alternateChunk * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
+    //         #endif
+    //                 int current_lines = min((int)LINES_PER_CHUNK, h - line);
+    //                 uint32_t chunk_bytes = current_lines * bytes_per_line;
 
-                    // Set the hardware address window specifically for THIS chunk's Y position
-                    setAddrWindow(x + NES_SCREEN_XOFFSET, y + line, w, current_lines);
+    //                 // Set the hardware address window specifically for THIS chunk's Y position
+    //                 setAddrWindow(x + NES_SCREEN_XOFFSET, y + line, w, current_lines);
 
-                    CS_LOW();
-                    DC_HIGH();
+    //                 CS_LOW();
+    //                 DC_HIGH();
 
-                    spi_transaction_t t = {};
-                    t.length = chunk_bytes << 3;
-                    t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
+    //                 spi_transaction_t t = {};
+    //                 t.length = chunk_bytes << 3;
+    //                 t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
 
-                    spi_device_polling_transmit(spi_handle, &t);
+    //                 spi_device_polling_transmit(spi_handle, &t);
 
-                    CS_HIGH(); // De-assert CS after each distinct chunk window
-                }
-            }
-        #endif//rolling
-    #endif//async
+    //                 CS_HIGH(); // De-assert CS after each distinct chunk window
+    //             }
+    //         }
+    //     #endif//rolling
+    // #endif//async
 #endif //downscale
     void pushImageBarebones(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
 

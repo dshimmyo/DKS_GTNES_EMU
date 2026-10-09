@@ -25,6 +25,7 @@
 #define HW_TFT_DISPLAY_WIDTH 320 //280
 #define HW_TFT_DISPLAY_HEIGHT 240
 #define HW_TFT_DISPLAY_XOFFSET 0//-20
+#define OVER_SCAN_BORDER 0//8,12, experimental, not supported with rolling, 
 
 // Common ST7789 MADCTL Orientation Values (assuming standard RGB color order)
 #define MADCTL_PORTRAIT        0x00 // Standard 0° (240x320)
@@ -38,12 +39,12 @@
 //for best performance do not bypass alternating chunks, can turn on rolling chunks
 #define ENABLE_FRAME_SKIP true
 #define DOWNSCALE_BLIT false //half res
-#define LINES_PER_CHUNK 60 //rolling has hard-coded chunks
-#define BYPASS_ALTERNATING_CHUNKS 1 //relies on frame-skipping
-#define ASYNC_MODE 1 //now supports rolling chunks and non-rolling chunks, and bypass
+#define LINES_PER_CHUNK 60//54//56//60 //rolling has hard-coded chunks
+#define BYPASS_ALTERNATING_CHUNKS 1//should bypass all partial frame rendering, relies on frame skipping
+//#define ASYNC_MODE 1 //now supports rolling chunks and non-rolling chunks, and bypass
 
 #define ROLLING_CHUNKS 0//theoretically better for animation
-#define FIVE_CHUNKS_3ON_2OFF 0//more work, theoretically smoother
+//#define FIVE_CHUNKS_3ON_2OFF 0//more work, theoretically smoother
 
 //paddle settings
 #define DEBUG_PADDLE 0
