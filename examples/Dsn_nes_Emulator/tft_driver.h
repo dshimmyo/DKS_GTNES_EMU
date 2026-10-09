@@ -356,92 +356,49 @@ private:
 }
 
 // Fast macros provided by ESP-IDF
+#if DOWNSCALE_BLIT//DOWNSCALE 128 x 120
+    void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
 
-#if ASYNC_MODE
-// Two small DMA-capable chunk buffers (e.g., 256 x 48 x 2 bytes = 24.5 KB each)
-uint16_t *chunk_buf_A = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA);
-uint16_t *chunk_buf_B = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA);
+    int hScale = h>>1;
+    int wScale = w>>1;
+    uint32_t bytes_per_line = w;//w << 1;
 
-uint16_t *dma_buffers[2] = { chunk_buf_A, chunk_buf_B };
-int active_buf_idx = 0;
+        // Push the full frame height sequentially in chunks without skipping
+        for (int line = 0; line < hScale; line += LINES_PER_CHUNK) {
+            int current_lines = min((int)LINES_PER_CHUNK, hScale - line);
+            uint32_t chunk_bytes = current_lines * bytes_per_line;
 
-void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
-    uint32_t bytes_per_line = w << 1;
-    bool trans_in_flight = false;
+            // Set the hardware address window specifically for THIS chunk's Y position
+            setAddrWindow(x, y + line, wScale, current_lines);
 
-    #if ROLLING_CHUNKS
-        #if FIVE_CHUNKS_3ON_2OFF
-        uint8_t c1 = phase % 5;
-        uint8_t c2 = (phase + 1) % 5;
-        uint8_t c3 = (phase + 2) % 5;
+            CS_LOW();
+            DC_HIGH();
 
-        for (int chunk = 0; chunk < 5; chunk++) {
-            if (chunk != c1 && chunk != c2 && chunk != c3) continue;
+            spi_transaction_t t = {};
+            t.length = chunk_bytes << 3;
+            t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
 
-            int line = chunk * 48;
-            int current_lines = 48;
-        #else
-        uint8_t c1 = phase % 4;
-        uint8_t c2 = (phase + 1) % 4;
+            spi_device_polling_transmit(spi_handle, &t);
 
-        for (int chunk = 0; chunk < 4; chunk++) {
-            if (chunk != c1 && chunk != c2) continue;
-
-            int line = chunk * 60;
-            int current_lines = 60;
-        #endif
-    #else
-        for (int line = 0; line < h; line += LINES_PER_CHUNK) {
-            int current_lines = min((int)LINES_PER_CHUNK, h - line);
-    #endif
-        uint32_t chunk_bytes = current_lines * bytes_per_line;
-
-        // If a previous DMA transaction is using this buffer index,
-        // wait ONLY now to ensure the hardware is finished reading it.
-        if (trans_in_flight) {
-            spi_transaction_t *rtrans;
-            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-            trans_in_flight = false;
+            CS_HIGH(); // De-assert CS after each distinct chunk window
         }
-
-        // Set the hardware window for this chunk
-        setAddrWindow(x + NES_SCREEN_XOFFSET, y + line, w, current_lines);
-        
-        DC_HIGH();
-
-        // Prepare the active buffer descriptor
-        //uint16_t *current_dma_buf = dma_buffers[active_buf_idx];
-        const uint8_t *src_ptr = (const uint8_t *)data + (line * bytes_per_line);
-        
-        // Copy/Blit palette data into current_dma_buf (CPU work)
-        //memcpy(current_dma_buf, (const uint8_t *)data + (line * bytes_per_line), chunk_bytes);
-
-        // Setup transaction descriptor
-        memset(&trans[active_buf_idx], 0, sizeof(spi_transaction_t));
-        trans[active_buf_idx].length = chunk_bytes << 3; // bits
-        trans[active_buf_idx].tx_buffer = src_ptr;        // Direct pointer pass-through
-        // Queue DMA transaction (non-blocking)
-        esp_err_t ret = spi_device_queue_trans(spi_handle, &trans[active_buf_idx], portMAX_DELAY);
-        if (ret == ESP_OK) {
-            trans_in_flight = true;
-        }
-
-        // Swap active buffer index for the next chunk
-        active_buf_idx ^= 1;
     }
 
-    // Drain the final chunk's DMA transfer before exiting pushImage
-    if (trans_in_flight) {
-        spi_transaction_t *rtrans;
-        spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-    }
-}
+#else
 
-#else //async
+    #if ASYNC_MODE && !DOWNSCALE
+    // Two small DMA-capable chunk buffers (e.g., 256 x 48 x 2 bytes = 24.5 KB each)
+    uint16_t *chunk_buf_A = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA);
+    uint16_t *chunk_buf_B = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA);
 
-    #if ROLLING_CHUNKS
-        void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
-            uint32_t bytes_per_line = w << 1;
+    uint16_t *dma_buffers[2] = { chunk_buf_A, chunk_buf_B };
+    int active_buf_idx = 0;
+
+    void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
+        uint32_t bytes_per_line = w << 1;
+        bool trans_in_flight = false;
+
+        #if ROLLING_CHUNKS
             #if FIVE_CHUNKS_3ON_2OFF
             uint8_t c1 = phase % 5;
             uint8_t c2 = (phase + 1) % 5;
@@ -462,56 +419,135 @@ void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped
                 int line = chunk * 60;
                 int current_lines = 60;
             #endif
-
-                uint32_t chunk_bytes = current_lines * bytes_per_line;
-
-                setAddrWindow(x + NES_SCREEN_XOFFSET, y + line, w, current_lines);
-
-                CS_LOW();
-                DC_HIGH();
-
-                spi_transaction_t t = {0};
-                t.length = chunk_bytes << 3;
-                t.rxlength = 0;
-                t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
-
-                spi_device_polling_transmit(spi_handle, &t);
-
-                CS_HIGH();
-            }
-        }
-    #else //else not ROLLING
-        void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
-
-        uint32_t bytes_per_line = w << 1;
-
-        #if BYPASS_ALTERNATING_CHUNKS
-            // Push the full frame height sequentially in chunks without skipping
-            for (int line = 0; line < h; line += LINES_PER_CHUNK) {
         #else
-            // Original alternating chunk stride
-            for (int line = alternateChunk * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
-        #endif
+            #if BYPASS_ALTERNATING_CHUNKS || DOWNSCALE
+                // Push the full frame height sequentially in chunks without skipping
+                for (int line = 0; line < h; line += LINES_PER_CHUNK) {
+            #else
+                // Original alternating chunk stride
+                for (int line = phase * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
+            #endif
                 int current_lines = min((int)LINES_PER_CHUNK, h - line);
-                uint32_t chunk_bytes = current_lines * bytes_per_line;
+        #endif
+            uint32_t chunk_bytes = current_lines * bytes_per_line;
 
-                // Set the hardware address window specifically for THIS chunk's Y position
-                setAddrWindow(x + NES_SCREEN_XOFFSET, y + line, w, current_lines);
-
-                CS_LOW();
-                DC_HIGH();
-
-                spi_transaction_t t = {};
-                t.length = chunk_bytes << 3;
-                t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
-
-                spi_device_polling_transmit(spi_handle, &t);
-
-                CS_HIGH(); // De-assert CS after each distinct chunk window
+            // If a previous DMA transaction is using this buffer index,
+            // wait ONLY now to ensure the hardware is finished reading it.
+            if (trans_in_flight) {
+                spi_transaction_t *rtrans;
+                spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+                trans_in_flight = false;
             }
+
+            // Set the hardware window for this chunk
+            setAddrWindow(x , y + line, w, current_lines);
+            
+            DC_HIGH();
+
+            // Prepare the active buffer descriptor
+            //uint16_t *current_dma_buf = dma_buffers[active_buf_idx];
+            const uint8_t *src_ptr = (const uint8_t *)data + (line * bytes_per_line);
+            
+            // Copy/Blit palette data into current_dma_buf (CPU work)
+            //memcpy(current_dma_buf, (const uint8_t *)data + (line * bytes_per_line), chunk_bytes);
+
+            // Setup transaction descriptor
+            memset(&trans[active_buf_idx], 0, sizeof(spi_transaction_t));
+            trans[active_buf_idx].length = chunk_bytes << 3; // bits
+            trans[active_buf_idx].tx_buffer = src_ptr;        // Direct pointer pass-through
+            // Queue DMA transaction (non-blocking)
+            esp_err_t ret = spi_device_queue_trans(spi_handle, &trans[active_buf_idx], portMAX_DELAY);
+            if (ret == ESP_OK) {
+                trans_in_flight = true;
+            }
+
+            // Swap active buffer index for the next chunk
+            active_buf_idx ^= 1;
         }
-    #endif//rolling
-#endif//async
+
+        // Drain the final chunk's DMA transfer before exiting pushImage
+        if (trans_in_flight) {
+            spi_transaction_t *rtrans;
+            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+        }
+    }
+
+    #else //async
+
+        #if ROLLING_CHUNKS && !DOWNSCALE && !BYPASS_ALTERNATING_CHUNKS
+            void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
+                uint32_t bytes_per_line = w << 1;
+                #if FIVE_CHUNKS_3ON_2OFF
+                uint8_t c1 = phase % 5;
+                uint8_t c2 = (phase + 1) % 5;
+                uint8_t c3 = (phase + 2) % 5;
+
+                for (int chunk = 0; chunk < 5; chunk++) {
+                    if (chunk != c1 && chunk != c2 && chunk != c3) continue;
+
+                    int line = chunk * 48;
+                    int current_lines = 48;
+                #else
+                uint8_t c1 = phase % 4;
+                uint8_t c2 = (phase + 1) % 4;
+
+                for (int chunk = 0; chunk < 4; chunk++) {
+                    if (chunk != c1 && chunk != c2) continue;
+
+                    int line = chunk * 60;
+                    int current_lines = 60;
+                #endif
+
+                    uint32_t chunk_bytes = current_lines * bytes_per_line;
+
+                    setAddrWindow(x, y + line, w, current_lines);
+
+                    CS_LOW();
+                    DC_HIGH();
+
+                    spi_transaction_t t = {0};
+                    t.length = chunk_bytes << 3;
+                    t.rxlength = 0;
+                    t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
+
+                    spi_device_polling_transmit(spi_handle, &t);
+
+                    CS_HIGH();
+                }
+            }
+        #else //else not ROLLING
+            void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
+
+            uint32_t bytes_per_line = w << 1;
+
+            #if BYPASS_ALTERNATING_CHUNKS || DOWNSCALE
+                // Push the full frame height sequentially in chunks without skipping
+                for (int line = 0; line < h; line += LINES_PER_CHUNK) {
+            #else
+                // Original alternating chunk stride
+                for (int line = alternateChunk * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
+            #endif
+                    int current_lines = min((int)LINES_PER_CHUNK, h - line);
+                    uint32_t chunk_bytes = current_lines * bytes_per_line;
+
+                    // Set the hardware address window specifically for THIS chunk's Y position
+                    setAddrWindow(x + NES_SCREEN_XOFFSET, y + line, w, current_lines);
+
+                    CS_LOW();
+                    DC_HIGH();
+
+                    spi_transaction_t t = {};
+                    t.length = chunk_bytes << 3;
+                    t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
+
+                    spi_device_polling_transmit(spi_handle, &t);
+
+                    CS_HIGH(); // De-assert CS after each distinct chunk window
+                }
+            }
+        #endif//rolling
+    #endif//async
+#endif //downscale
     void pushImageBarebones(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
 
         uint32_t bytes_per_line = w << 1;

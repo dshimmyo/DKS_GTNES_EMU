@@ -3,9 +3,8 @@
 
 #define NES_SCREEN_WIDTH 256
 #define NES_SCREEN_HEIGHT 240
-#define NES_SCREEN_XOFFSET 0
 
-#define DEBUG 0
+#define DEBUG 1
 
 #define ENABLE_SOUND 1
 // i2s audio
@@ -38,12 +37,13 @@
 //to test overall performance bypass alternating chunks 1 disable rolling chunks
 //for best performance do not bypass alternating chunks, can turn on rolling chunks
 #define ENABLE_FRAME_SKIP true
+#define DOWNSCALE_BLIT false //half res
 #define LINES_PER_CHUNK 60 //rolling has hard-coded chunks
-#define BYPASS_ALTERNATING_CHUNKS 0 //when not rolling
-#define ASYNC_MODE 1 //now supports rolling chunks
+#define BYPASS_ALTERNATING_CHUNKS 1 //relies on frame-skipping
+#define ASYNC_MODE 1 //now supports rolling chunks and non-rolling chunks, and bypass
 
-#define ROLLING_CHUNKS 1//theoretically better for animation
-#define FIVE_CHUNKS_3ON_2OFF 1//more work, theoretically smoother
+#define ROLLING_CHUNKS 0//theoretically better for animation
+#define FIVE_CHUNKS_3ON_2OFF 0//more work, theoretically smoother
 
 //paddle settings
 #define DEBUG_PADDLE 0

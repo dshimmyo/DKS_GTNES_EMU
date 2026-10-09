@@ -731,9 +731,39 @@ extern "C" bool vid_preload_rom(const char *path) {
   Serial.println("[ROM] ROM loaded successfully!");
   return true;
 }
-
 static uint8_t alternateChunk = 0;
-static uint8_t scanline_field = 0;
+
+#if DOWNSCALE_BLIT
+void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
+    if (!bmp || !frame_buffer) return;
+    // for (int y = 0; y < 240; y += 2) {
+    //     uint8_t *src_row = bmp->line[y];
+
+    //     // Destination pointers for two adjacent scanlines (Line Doubling)
+    //     uint16_t *dst_row1 = &frame_buffer[y * 256];
+    //     uint16_t *dst_row2 = &frame_buffer[(y + 1) * 256];
+
+    //     for (int x = 0; x < 256; x += 2) {
+    //         uint16_t color = myPalette565_swapped[src_row[x]];
+
+    //         // Write 2x2 pixel block (Pixel & Line Doubling)
+    //         int dst_x = x; 
+    //         dst_row1[dst_x]     = color;
+    //         dst_row1[dst_x + 1] = color;
+    //         dst_row2[dst_x]     = color;
+    //         dst_row2[dst_x + 1] = color;
+    //     }
+    // }
+    for (int y = 0; y < 240; y += 2) {
+        uint8_t *src_row = bmp->line[y];
+        uint16_t *dst_row = &frame_buffer[(y >> 1) * 128];
+
+        for (int x = 0; x < 256; x += 2) {
+            dst_row[x >> 1] = myPalette565_swapped[src_row[x]];
+        }
+    }
+}
+#else
 
 #if ROLLING_CHUNKS
 inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase) {
@@ -811,6 +841,7 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
     }
   }
 #endif
+#endif DOWNSCALE
 
 #if ENABLE_SOUND && !USE_ANALOG_AUDIO
 void osd_getsamples(int16_t *buffer, int count) {
