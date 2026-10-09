@@ -509,92 +509,61 @@ INLINE int draw_oamtile(uint8 *surface, uint8 attrib, uint8 pat1,
                         uint8 pat2, const uint8 *col_tbl, bool check_strike)
 {
    int strike_pixel = -1;
-   uint32 color = ((pat2 & 0xAA) << 8) | ((pat2 & 0x55) << 1)
-                  | ((pat1 & 0xAA) << 7) | (pat1 & 0x55);
- 
-   if (color)
+
+   if ((pat1 | pat2) == 0)
+      return -1;
+
+   int x_start = 0;
+   int x_step = 1;
+   if (attrib & OAMF_HFLIP)
    {
-      uint8 colors[8]; 
-      if (0 == (attrib & OAMF_HFLIP))
+      x_start = 7;
+      x_step = -1;
+   }
+
+   // 1. Sprite 0 Hit Evaluation
+   if (check_strike)
+   {
+      int px = x_start;
+      for (int i = 0; i < 8; i++, px += x_step)
       {
-         colors[0] = (color >> 14) & 3;
-         colors[1] = (color >> 6) & 3;
-         colors[2] = (color >> 12) & 3;
-         colors[3] = (color >> 4) & 3;
-         colors[4] = (color >> 10) & 3;
-         colors[5] = (color >> 2) & 3;
-         colors[6] = (color >> 8) & 3;
-         colors[7] = color & 3;
+         uint8 bit_idx = 7 - i;
+         uint8 c = (((pat2 >> bit_idx) & 1) << 1) | ((pat1 >> bit_idx) & 1);
+
+         if (c && BG_SOLID(surface[px]))
+         {
+            strike_pixel = px;
+            break;
+         }
       }
-      else
+   }
+
+   // 2. Pixel Drawing
+   int px = x_start;
+   if (attrib & OAMF_BEHIND)
+   {
+      for (int i = 0; i < 8; i++, px += x_step)
       {
-         colors[7] = (color >> 14) & 3;
-         colors[6] = (color >> 6) & 3;
-         colors[5] = (color >> 12) & 3;
-         colors[4] = (color >> 4) & 3;
-         colors[3] = (color >> 10) & 3;
-         colors[2] = (color >> 2) & 3;
-         colors[1] = (color >> 8) & 3;
-         colors[0] = color & 3;
+         uint8 bit_idx = 7 - i;
+         uint8 c = (((pat2 >> bit_idx) & 1) << 1) | ((pat1 >> bit_idx) & 1);
+
+         if (c)
+         {
+            surface[px] = SP_PIXEL | (BG_CLEAR(surface[px]) ? col_tbl[c] : surface[px]);
+         }
       }
- 
-      if (check_strike)
+   }
+   else
+   {
+      for (int i = 0; i < 8; i++, px += x_step)
       {
-         if (colors[0] && BG_SOLID(surface[0]))
-            strike_pixel = 0;
-         else if (colors[1] && BG_SOLID(surface[1]))
-            strike_pixel = 1;
-         else if (colors[2] && BG_SOLID(surface[2]))
-            strike_pixel = 2;
-         else if (colors[3] && BG_SOLID(surface[3]))
-            strike_pixel = 3;
-         else if (colors[4] && BG_SOLID(surface[4]))
-            strike_pixel = 4;
-         else if (colors[5] && BG_SOLID(surface[5]))
-            strike_pixel = 5;
-         else if (colors[6] && BG_SOLID(surface[6]))
-            strike_pixel = 6;
-         else if (colors[7] && BG_SOLID(surface[7]))
-            strike_pixel = 7;
-      }
- 
-      if (attrib & OAMF_BEHIND)
-      {
-         if (colors[0])
-            surface[0] = SP_PIXEL | (BG_CLEAR(surface[0]) ? col_tbl[colors[0]] : surface[0]);
-         if (colors[1])
-            surface[1] = SP_PIXEL | (BG_CLEAR(surface[1]) ? col_tbl[colors[1]] : surface[1]);
-         if (colors[2])
-            surface[2] = SP_PIXEL | (BG_CLEAR(surface[2]) ? col_tbl[colors[2]] : surface[2]);
-         if (colors[3])
-            surface[3] = SP_PIXEL | (BG_CLEAR(surface[3]) ? col_tbl[colors[3]] : surface[3]);
-         if (colors[4])
-            surface[4] = SP_PIXEL | (BG_CLEAR(surface[4]) ? col_tbl[colors[4]] : surface[4]);
-         if (colors[5])
-            surface[5] = SP_PIXEL | (BG_CLEAR(surface[5]) ? col_tbl[colors[5]] : surface[5]);
-         if (colors[6])
-            surface[6] = SP_PIXEL | (BG_CLEAR(surface[6]) ? col_tbl[colors[6]] : surface[6]);
-         if (colors[7])
-            surface[7] = SP_PIXEL | (BG_CLEAR(surface[7]) ? col_tbl[colors[7]] : surface[7]);
-      }
-      else
-      {
-         if (colors[0] && SP_CLEAR(surface[0]))
-            surface[0] = SP_PIXEL | col_tbl[colors[0]];
-         if (colors[1] && SP_CLEAR(surface[1]))
-            surface[1] = SP_PIXEL | col_tbl[colors[1]];
-         if (colors[2] && SP_CLEAR(surface[2]))
-            surface[2] = SP_PIXEL | col_tbl[colors[2]];
-         if (colors[3] && SP_CLEAR(surface[3]))
-            surface[3] = SP_PIXEL | col_tbl[colors[3]];
-         if (colors[4] && SP_CLEAR(surface[4]))
-            surface[4] = SP_PIXEL | col_tbl[colors[4]];
-         if (colors[5] && SP_CLEAR(surface[5]))
-            surface[5] = SP_PIXEL | col_tbl[colors[5]];
-         if (colors[6] && SP_CLEAR(surface[6]))
-            surface[6] = SP_PIXEL | col_tbl[colors[6]];
-         if (colors[7] && SP_CLEAR(surface[7]))
-            surface[7] = SP_PIXEL | col_tbl[colors[7]];
+         uint8 bit_idx = 7 - i;
+         uint8 c = (((pat2 >> bit_idx) & 1) << 1) | ((pat1 >> bit_idx) & 1);
+
+         if (c && SP_CLEAR(surface[px]))
+         {
+            surface[px] = SP_PIXEL | col_tbl[c];
+         }
       }
    }
 
@@ -681,7 +650,9 @@ typedef struct obj_s
    uint8 x_loc;
 } obj_t;
  
-static void ppu_renderoam(uint8 *vidbuf, int scanline)
+
+#if BYPASS_SPRITE_LIMIT_CHECKING
+IRAM_ATTR static void ppu_renderoam(uint8 *vidbuf, int scanline)
 {
    if (!ppu.obj_on)
       return;
@@ -699,69 +670,52 @@ static void ppu_renderoam(uint8 *vidbuf, int scanline)
    const uint32 vram_offset = ppu.obj_base;
    const bool is_16px = (sprite_height == 16);
    const uint8 *palette_base = ppu.palette + 16;
+   const int max_offset = is_16px ? 23 : 7;
    
-   int spritecount = 0;
    obj_t *sprite_ptr = (obj_t *) ppu.oam;
-
-   // Pre-evaluate if Sprite 0 hit check is needed on this scanline
    bool can_strike = !ppu.strikeflag;
 
    for (int sprite_num = 0; sprite_num < 64; sprite_num++, sprite_ptr++)
    {
-      uint8 sprite_y = sprite_ptr->y_loc + 1;
-
-      // Fast unsigned range check: eliminates 4 comparisons
-      uint8 y_diff = (uint8)(scanline - sprite_y);
+      // Fast unsigned subtraction for scanline range check
+      uint8 y_diff = (uint8)(scanline - (sprite_ptr->y_loc + 1));
       if (y_diff >= sprite_height)
          continue;
 
-      uint8 sprite_x = sprite_ptr->x_loc;
       uint8 tile_index = sprite_ptr->tile;
       uint8 attrib = sprite_ptr->atr;
 
       if (ppu.latchfunc)
          ppu.latchfunc(vram_offset, tile_index);
 
-      uint32 vram_adr;
-      if (is_16px)
-         vram_adr = ((tile_index & 1) << 12) | ((tile_index & 0xFE) << 4);
-      else
-         vram_adr = vram_offset + (tile_index << 4);
+      // Calculate VRAM pattern address
+      uint32 vram_adr = is_16px ? (((tile_index & 1) << 12) | ((tile_index & 0xFE) << 4))
+                                : (vram_offset + (tile_index << 4));
 
       uint8 *data_ptr = &PPU_MEM(vram_adr);
 
-      int y_offset = y_diff;
-      if (y_offset > 7)
-         y_offset += 8;
+      // Handle 8x16 tile Y offset adjustment
+      int y_offset = y_diff + ((y_diff > 7) ? 8 : 0);
 
+      // Handle Vertical Flip
       if (attrib & OAMF_VFLIP)
-      {
-         int max_offset = is_16px ? 23 : 7;
          data_ptr += (max_offset - y_offset);
-      }
       else
-      {
          data_ptr += y_offset;
-      }
 
       bool check_strike = (sprite_num == 0) && can_strike;
-      
       uint8 *pal = palette_base + ((attrib & 3) << 2);
-      uint8 *bmp_ptr = buf_ptr + sprite_x;
+      uint8 *bmp_ptr = buf_ptr + sprite_ptr->x_loc;
 
       int strike_pixel = draw_oamtile(bmp_ptr, attrib, data_ptr[0], data_ptr[8], pal, check_strike);
       
       if (check_strike && strike_pixel >= 0)
       {
          ppu_setstrike(strike_pixel);
-         can_strike = false; // Disable further strike checks for remainder of frame
+         can_strike = false;
       }
-
-      if (++spritecount == PPU_MAXSPRITE)
-      {
-         ppu.stat |= PPU_STATF_MAXSPRITE;
-         break;
-      }
+      
+      // Removed: spritecount increment, PPU_MAXSPRITE check, and PPU_STATF_MAXSPRITE flag set
    }
 
    if (ppu.obj_mask)
@@ -770,6 +724,97 @@ static void ppu_renderoam(uint8 *vidbuf, int scanline)
       ((uint32 *) buf_ptr)[1] = savecol[1];
    }
 }
+#else
+   static void ppu_renderoam(uint8 *vidbuf, int scanline)
+   {
+      if (!ppu.obj_on)
+         return;
+
+      uint8 *buf_ptr = vidbuf;
+      uint32 savecol[2];
+
+      if (ppu.obj_mask)
+      {
+         savecol[0] = ((uint32 *) buf_ptr)[0];
+         savecol[1] = ((uint32 *) buf_ptr)[1];
+      }
+
+      const uint8 sprite_height = ppu.obj_height;
+      const uint32 vram_offset = ppu.obj_base;
+      const bool is_16px = (sprite_height == 16);
+      const uint8 *palette_base = ppu.palette + 16;
+      
+      int spritecount = 0;
+      obj_t *sprite_ptr = (obj_t *) ppu.oam;
+
+      // Pre-evaluate if Sprite 0 hit check is needed on this scanline
+      bool can_strike = !ppu.strikeflag;
+
+      for (int sprite_num = 0; sprite_num < 64; sprite_num++, sprite_ptr++)
+      {
+         uint8 sprite_y = sprite_ptr->y_loc + 1;
+
+         // Fast unsigned range check: eliminates 4 comparisons
+         uint8 y_diff = (uint8)(scanline - sprite_y);
+         if (y_diff >= sprite_height)
+            continue;
+
+         uint8 sprite_x = sprite_ptr->x_loc;
+         uint8 tile_index = sprite_ptr->tile;
+         uint8 attrib = sprite_ptr->atr;
+
+         if (ppu.latchfunc)
+            ppu.latchfunc(vram_offset, tile_index);
+
+         uint32 vram_adr;
+         if (is_16px)
+            vram_adr = ((tile_index & 1) << 12) | ((tile_index & 0xFE) << 4);
+         else
+            vram_adr = vram_offset + (tile_index << 4);
+
+         uint8 *data_ptr = &PPU_MEM(vram_adr);
+
+         int y_offset = y_diff;
+         if (y_offset > 7)
+            y_offset += 8;
+
+         if (attrib & OAMF_VFLIP)
+         {
+            int max_offset = is_16px ? 23 : 7;
+            data_ptr += (max_offset - y_offset);
+         }
+         else
+         {
+            data_ptr += y_offset;
+         }
+
+         bool check_strike = (sprite_num == 0) && can_strike;
+         
+         uint8 *pal = palette_base + ((attrib & 3) << 2);
+         uint8 *bmp_ptr = buf_ptr + sprite_x;
+
+         int strike_pixel = draw_oamtile(bmp_ptr, attrib, data_ptr[0], data_ptr[8], pal, check_strike);
+         
+         if (check_strike && strike_pixel >= 0)
+         {
+            ppu_setstrike(strike_pixel);
+            can_strike = false; // Disable further strike checks for remainder of frame
+         }
+
+         if (++spritecount == PPU_MAXSPRITE)
+         {
+            ppu.stat |= PPU_STATF_MAXSPRITE;
+            break;
+         }
+      }
+
+      if (ppu.obj_mask)
+      {
+         ((uint32 *) buf_ptr)[0] = savecol[0];
+         ((uint32 *) buf_ptr)[1] = savecol[1];
+      }
+   }
+#endif
  
 static void ppu_fakeoam(int scanline)
 {

@@ -41,6 +41,7 @@
 #define DOWNSCALE_BLIT false //half res
 #define LINES_PER_CHUNK 60//54//56//60 //rolling has hard-coded chunks
 #define BYPASS_ALTERNATING_CHUNKS 1//should bypass all partial frame rendering, relies on frame skipping
+#define BYPASS_SPRITE_LIMIT_CHECKING true
 //#define ASYNC_MODE 1 //now supports rolling chunks and non-rolling chunks, and bypass
 
 #define ROLLING_CHUNKS 0//theoretically better for animation
