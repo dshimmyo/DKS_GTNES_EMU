@@ -31,6 +31,9 @@
 
 #define  NES_SKIP_LIMIT       (NES_REFRESH_RATE / 5)  
 
+extern void osd_flush_sound(void);
+
+
 static nes_t nes;
  
 int nes_isourfile(const char *filename)
@@ -304,15 +307,13 @@ static void nes_renderframe(bool draw_flag)
 
 static void system_video(bool draw)
 { 
+   osd_flush_sound();
+
    if (false == draw)
    {
       gui_frame(false);
       return;
-   }
- 
-//   vid_blit(nes.vidbuf, 0, (NES_SCREEN_HEIGHT - NES_VISIBLE_HEIGHT) / 2,
-//            0, 0, NES_SCREEN_WIDTH, NES_VISIBLE_HEIGHT);
- 
+   } 
    gui_frame(true); 
    vid_flush(); 
    osd_getinput();

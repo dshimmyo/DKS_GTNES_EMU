@@ -830,11 +830,7 @@ void osd_getsamples(int16_t *buffer, int count) {
 }
 #endif
 
-extern "C" void vid_flush() {
-  static unsigned long last_display_update = 0;
-  static bool tried_frame_buffer_alloc = false;
-  static uint16_t line_buffer[NES_SCREEN_WIDTH];
-
+extern "C" void osd_flush_sound(){
   #if ENABLE_SOUND
   int samples_needed = AUDIO_SAMPLE_RATE / 60;
     #if !USE_ANALOG_AUDIO
@@ -856,6 +852,14 @@ extern "C" void vid_flush() {
       }
     #endif
   #endif //enable sound
+}
+
+extern "C" void vid_flush() {
+  static unsigned long last_display_update = 0;
+  static bool tried_frame_buffer_alloc = false;
+  static uint16_t line_buffer[NES_SCREEN_WIDTH];
+
+  //osd_flush_sound();
 
 // Memory allocation check (runs once)
   if (!tried_frame_buffer_alloc && !frame_buffer) {

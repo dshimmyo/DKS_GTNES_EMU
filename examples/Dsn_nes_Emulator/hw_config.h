@@ -14,10 +14,10 @@
 //4 512 also sucks
 //8 128 sounds like going thru a fan
 //4 256 should be ideal
-#define AUDIO_SAMPLE_RATE 22050 //16000
+#define AUDIO_SAMPLE_RATE 22050 //44100//22050 //16000
 #define AUDIO_VOLUME 200 //up to 200
-#define DMA_BUFFER_COUNT 4//4
-#define DMA_BUFFER_LENGTH 256//256
+#define DMA_BUFFER_COUNT 8//4
+#define DMA_BUFFER_LENGTH 512//256
 // experimental analog pwm audio
 #define USE_ANALOG_AUDIO 0
 
@@ -43,7 +43,7 @@
 #define ASYNC_MODE 1 //now supports rolling chunks
 
 #define ROLLING_CHUNKS 1//theoretically better for animation
-#define FIVE_CHUNKS_3ON_2OFF 1
+#define FIVE_CHUNKS_3ON_2OFF 1//more work, theoretically smoother
 
 //paddle settings
 #define DEBUG_PADDLE 0
