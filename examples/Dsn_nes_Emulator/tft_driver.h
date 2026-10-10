@@ -272,7 +272,14 @@ private:
         delay(50);
         
         spi_write_cmd(TFT_COLMOD);
-        spi_write_byte(0x55);  
+        #if USE_12BIT
+            // 0x03 = 12-bit/pixel (RGB444)
+            // (Default was 0x55 for 16-bit/pixel RGB565)
+            spi_write_byte(0x03);
+        #else
+            spi_write_byte(0x55);
+        #endif
+
         delay(5);
         
         spi_write_cmd(TFT_MADCTL);

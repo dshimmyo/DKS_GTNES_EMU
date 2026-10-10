@@ -1,8 +1,14 @@
 #include <Arduino.h>
 #include <SPI.h>
-#include <SD_MMC.h>
-#include <FS.h>
 #include "hw_config.h"
+
+#if USE_SD_MMC
+#include <SD_MMC.h>
+#else
+#include <SD.h>
+#endif
+
+#include <FS.h>
 #include "tft_driver.h"
 #include "turning.h"
 
@@ -196,11 +202,19 @@ bool menu_brightness = true;
  
 void scan_games() {
   // Use SD_MMC instead of SD to match your mounted card slot
+  #if USE_SD_MMC
   File root = SD_MMC.open("/");
+  #else
+  File root = SD.open("/");
+  #endif
   game_list.count = 0;
   
   if (!root) {
+    #if USE_SD_MMC
     Serial.println("[MENU] Failed to open root directory on SD_MMC!");
+    #else
+    Serial.println("[MENU] Failed to open root directory on SD!");
+    #endif
     return;
   }
   
@@ -689,7 +703,11 @@ extern "C" bool vid_preload_rom(const char *path) {
   
   File file;
   try {
+#if USE_SD_MMC
     file = SD_MMC.open(path, FILE_READ);
+#else
+    file = SD.open(path, FILE_READ);
+#endif
   } catch (...) {
     Serial.println("[ROM] EXCEPTION during SD.open()!");
     return false;
@@ -731,6 +749,23 @@ extern "C" bool vid_preload_rom(const char *path) {
   Serial.println("[ROM] ROM loaded successfully!");
   return true;
 }
+
+#if USE_12BIT
+uint16_t myPalette444[64];
+
+void init_rgb444_palette(void) {
+    for (int i = 0; i < 64; i++) {
+        // Read 8-bit RGB values from NES system palette
+        uint8_t r = nes_palette_rgb[i].r >> 4; // Scale 8-bit to 4-bit
+        uint8_t g = nes_palette_rgb[i].g >> 4;
+        uint8_t b = nes_palette_rgb[i].b >> 4;
+
+        // Pack into 12-bit RGB444 word: 0x0RGB
+        myPalette444[i] = ((r & 0x0F) << 8) | ((g & 0x0F) << 4) | (b & 0x0F);
+    }
+}
+#endif
+
 static uint8_t alternateChunk = 0;
 
 #if DOWNSCALE_BLIT
@@ -978,7 +1013,11 @@ extern "C" int osd_rom_open(const char *path) {
   }
 
   Serial.printf("[ROM] Streaming open: %s\n", path ? path : "(null)");
-  rom_stream_file = SD_MMC.open(path, FILE_READ);
+  #if USE_SD_MMC
+    rom_stream_file = SD_MMC.open(path, FILE_READ);
+  #else
+    rom_stream_file = SD.open(path, FILE_READ);
+  #endif
   if (!rom_stream_file) {
     Serial.println("[ROM] Streaming open failed");
     return -1;

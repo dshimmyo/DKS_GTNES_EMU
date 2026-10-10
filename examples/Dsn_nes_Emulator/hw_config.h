@@ -43,6 +43,7 @@
 #define BYPASS_ALTERNATING_CHUNKS 1//should bypass all partial frame rendering, relies on frame skipping
 #define BYPASS_SPRITE_LIMIT_CHECKING true
 //#define ASYNC_MODE 1 //now supports rolling chunks and non-rolling chunks, and bypass
+#define USE_12BIT false
 
 #define ROLLING_CHUNKS 0//theoretically better for animation
 //#define FIVE_CHUNKS_3ON_2OFF 0//more work, theoretically smoother
@@ -55,13 +56,24 @@
 #define PADDLE_OUTMIN 0x62
 #define PADDLE_OUTMAX 0xF0
 
-//pin assignments:
 
-// Onboard SD Card Pins for ESP32-S3-CAM 
-#define SD_CS   42//41
-#define SD_SCK  39//42
-#define SD_MOSI 38//2
-#define SD_MISO 40//1 //make sure it has a pullup
+#define ESP32S3_ZERO 0
+#define USE_SD_MMC 1 //don't use with esp32s3_zero
+
+//pin assignments:
+#if ESP32S3_ZERO
+
+  #define SD_CS   42//41
+  #define SD_SCK  14//42
+  #define SD_MOSI 15//2 //CMD need pullup
+  #define SD_MISO 16//1 //D0 //need pullup
+#else
+  // Onboard SD Card Pins for ESP32-S3-CAM 
+  #define SD_CS   42//41
+  #define SD_SCK  39//42
+  #define SD_MOSI 38//2 //CMD need pullup
+  #define SD_MISO 40//1 //D0 //need pullup
+#endif
 
 // I2S Audio Pins (MAX98357A or similar DAC)
 #define I2S_DO 4   // DIN on MAX98357A
