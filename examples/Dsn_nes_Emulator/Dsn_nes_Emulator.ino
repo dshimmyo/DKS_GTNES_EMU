@@ -65,36 +65,30 @@ void setup() {
   Serial.println("[2/4] Mounting SD card...");
  
 #if !USE_SD_MMC
-  SPIClass spiHS(SPI2_HOST);
-  spiHS.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
+  Serial.println("[2/4] Mounting SD card via SPI...");
 
-  if (!SD.begin(SD_CS, spiHS, 20000000)) {
+  static SPIClass spiHS(SPI2_HOST);
+
+  // 1. Force CS pin HIGH so card stays deselected during clock init
+  pinMode(SD_CS, OUTPUT);
+  digitalWrite(SD_CS, HIGH);
+
+  // 2. Pass -1 for CS so SD.h has exclusive software control of GPIO 42
+  spiHS.begin(SD_SCK, SD_MISO, SD_MOSI, -1);
+
+  // 3. Send 80 dummy clocks (10 bytes of 0xFF) to shift card into SPI mode
+  spiHS.beginTransaction(SPISettings(400000, MSBFIRST, SPI_MODE0));
+  for (uint8_t i = 0; i < 10; i++) {
+    spiHS.transfer(0xFF);
+  }
+  spiHS.endTransaction();
+
+  // 4. Mount SPI at 4 MHz for breadboard signal integrity
+  if (!SD.begin(SD_CS, spiHS, 4000000)) {
     Serial.println("     SD Mount failed - ROM won't be accessible");
   } else {
-    Serial.println("     ✓ SD Card mounted"); 
+    Serial.println("     ✓ SD Card mounted via SPI"); 
     File root = SD.open("/");
-
-#endif
-  // Replace your SD setup block with this:
-Serial.println("[2/4] Mounting SD card via SDMMC (1-bit mode)...");
-
-// Configure the CAM board's hardwired SD pins:
-// SD_SCK=39 (CLK), SD_MOSI=38 (CMD), SD_MISO=40 (D0)
-#if USE_SD_MMC
-SD_MMC.setPins(SD_SCK, SD_MOSI, SD_MISO);
-#endif
-
-// Mount using 1-bit mode (2nd parameter 'true' forces 1-bit mode)
-#if USE_SD_MMC
-  if (!SD_MMC.begin("/sdcard", true)) {
-    Serial.println("     SD Mount failed - ROM won't be accessible");
-  } else {
-    Serial.println("     SD Card mounted successfully!");
-
-      File root = SD_MMC.open("/");
-#endif
-
-
     if (root) {
       Serial.println("     Files on SD:");
       File file = root.openNextFile();
@@ -105,6 +99,28 @@ SD_MMC.setPins(SD_SCK, SD_MOSI, SD_MISO);
       root.close();
     }
   }
+#else
+  Serial.println("[2/4] Mounting SD card via SDMMC (1-bit mode)...");
+
+  SD_MMC.setPins(SD_SCK, SD_MOSI, SD_MISO);
+
+  if (!SD_MMC.begin("/sdcard", true)) {
+    Serial.println("     SD Mount failed - ROM won't be accessible");
+  } else {
+    Serial.println("     ✓ SD Card mounted via SDMMC!");
+    File root = SD_MMC.open("/");
+    if (root) {
+      Serial.println("     Files on SD:");
+      File file = root.openNextFile();
+      while (file && file.name()[0] != 0) {
+        Serial.printf("       - %s (%d bytes)\n", file.name(), file.size());
+        file = root.openNextFile();
+      }
+      root.close();
+    }
+  }
+#endif
+
   delay(200);
  
   Serial.println("[3/4] Initializing TFT display...");
