@@ -256,8 +256,11 @@ private:
         buscfg.sclk_io_num = HW_TFT_SCK;
         buscfg.quadwp_io_num = -1;
         buscfg.quadhd_io_num = -1;
+#if USE_12BIT
+        buscfg.max_transfer_sz = 65536; // Allows chunk transfers up to 64KB
+#else
         buscfg.max_transfer_sz = 320 * 240 * 2;
-
+#endif
         spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO);
 
         // Configure the ST7789 SPI Device
@@ -570,45 +573,52 @@ void clearFullPhysicalScreen(uint16_t color565) {
             CS_HIGH(); // De-assert CS after each distinct chunk window
         }
     }
-    // void pushImage12bpp(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t *data) {
+    
+    // void pushImage12bpp(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t *data, bool a=true, bool b=true) {
     //     if (!data) return;
 
-    //     // Set display hardware active window
     //     setAddrWindow(x, y, w, h);
 
-    //     // Calculate 12bpp byte size (1.5 bytes per pixel)
-    //     // 192 * 180 * 1.5 = 51,840 bytes
-    //     size_t total_bytes = (w * h * 3) / 2;
+    //     // 12bpp byte stride per row (1.5 bytes per pixel)
+    //     // 192px = 288 bytes, 256px = 384 bytes
+    //     size_t line_bytes = (w * 3) / 2;
 
-    //     // Stream raw payload directly over SPI
-    //     tft_send_data(data, total_bytes);
+    //     DC_HIGH();
+
+    //     for (uint16_t line = 0; line < h; line++) {
+    //         spi_transaction_t t = {};
+    //         t.flags = 0; // Prevent SPI_TRANS_USE_TXDATA
+    //         t.length = line_bytes * 8; // Bits
+    //         t.tx_buffer = data + (line * line_bytes);
+
+    //         spi_device_polling_transmit(spi_handle, &t);
+    //     }
     // }
-    // inline void pushImage12bpp(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t *data, bool placeholder=true, bool placeholder1=true) {
-    //     if (!data) return;
-    //     setAddrWindow(x, y, w, h);
-    //     size_t total_bytes = (w * h * 3) / 2;
-    //     tft_send_data(data, total_bytes);
-    // }
-void pushImage12bpp(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t *data, bool a=true, bool b=true) {
+    void pushImage12bpp(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t *data, bool a=true, bool b=true) {
     if (!data) return;
 
     setAddrWindow(x, y, w, h);
 
-    // 12bpp byte stride per row (1.5 bytes per pixel)
-    // 192px = 288 bytes, 256px = 384 bytes
+    // Stride per row: 192px = 288 bytes; 256px = 384 bytes
     size_t line_bytes = (w * 3) / 2;
+    const uint16_t chunk_lines = 60;
 
     DC_HIGH();
 
-    for (uint16_t line = 0; line < h; line++) {
+    for (uint16_t current_line = 0; current_line < h; current_line += chunk_lines) {
+        uint16_t lines_in_chunk = (h - current_line < chunk_lines) ? (h - current_line) : chunk_lines;
+        size_t current_chunk_bytes = line_bytes * lines_in_chunk;
+
         spi_transaction_t t = {};
-        t.flags = 0; // Prevent SPI_TRANS_USE_TXDATA
-        t.length = line_bytes * 8; // Bits
-        t.tx_buffer = data + (line * line_bytes);
+        t.flags = 0;                        // Explicitly 0: DO NOT set SPI_TRANS_USE_TXDATA
+        t.length = current_chunk_bytes * 8; // Length in bits
+        t.tx_buffer = data + (current_line * line_bytes);
 
         spi_device_polling_transmit(spi_handle, &t);
     }
 }
+
+
     void drawChar(int x, int y, char c, uint16_t fg, uint16_t bg, int scale = 1) {
         if (scale < 1) {
             scale = 1;
