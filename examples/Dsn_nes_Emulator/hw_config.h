@@ -38,13 +38,13 @@
 //to test overall performance bypass alternating chunks 1 disable rolling chunks
 //for best performance do not bypass alternating chunks, can turn on rolling chunks
 #define ENABLE_FRAME_SKIP true
-#define DOWNSCALE_BLIT false //half res
-#define DOWNSCALE_THREE_QUARTERS true
+#define DOWNSCALE_BLIT false //half res default
+#define DOWNSCALE_THREE_QUARTERS false
 #define LINES_PER_CHUNK 60//54//56//60 //rolling has hard-coded chunks
-#define BYPASS_ALTERNATING_CHUNKS 1//should bypass all partial frame rendering, relies on frame skipping
+#define BYPASS_ALTERNATING_CHUNKS 0//should bypass all partial frame rendering, relies on frame skipping
 #define BYPASS_SPRITE_LIMIT_CHECKING true
 //#define ASYNC_MODE 1 //now supports rolling chunks and non-rolling chunks, and bypass
-#define USE_12BIT false
+#define USE_12BIT true
 
 #define ROLLING_CHUNKS 0//theoretically better for animation
 //#define FIVE_CHUNKS_3ON_2OFF 0//more work, theoretically smoother
@@ -56,7 +56,6 @@
 #define PADDLE_INMAX 3072//2816//4096
 #define PADDLE_OUTMIN 0x62
 #define PADDLE_OUTMAX 0xF0
-
 
 #define ESP32S3_ZERO 1
 #define USE_SD_MMC 0 //don't use with esp32s3_zero

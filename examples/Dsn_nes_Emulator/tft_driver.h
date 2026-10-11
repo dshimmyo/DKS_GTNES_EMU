@@ -162,6 +162,7 @@ private:
         if (!data || len == 0) return;
         DC_HIGH();
         spi_transaction_t t = {};
+        t.flags = 0; // Explicitly disable SPI_TRANS_USE_TXDATA
         t.length = len * 8; // Length in bits
         t.tx_buffer = data;
         spi_device_polling_transmit(spi_handle, &t);
@@ -582,27 +583,32 @@ void clearFullPhysicalScreen(uint16_t color565) {
     //     // Stream raw payload directly over SPI
     //     tft_send_data(data, total_bytes);
     // }
-    void pushImage12bpp(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t *data) {
-        if (!data) return;
+    // inline void pushImage12bpp(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t *data, bool placeholder=true, bool placeholder1=true) {
+    //     if (!data) return;
+    //     setAddrWindow(x, y, w, h);
+    //     size_t total_bytes = (w * h * 3) / 2;
+    //     tft_send_data(data, total_bytes);
+    // }
+void pushImage12bpp(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t *data, bool a=true, bool b=true) {
+    if (!data) return;
 
-        setAddrWindow(x, y, w, h);
+    setAddrWindow(x, y, w, h);
 
-        // Bytes per line for 12bpp (1.5 bytes per pixel)
-        size_t line_bytes = (w * 3) / 2; 
+    // 12bpp byte stride per row (1.5 bytes per pixel)
+    // 192px = 288 bytes, 256px = 384 bytes
+    size_t line_bytes = (w * 3) / 2;
 
-        //gpio_set_level((gpio_num_t)GPIO_DC, 1); // Data mode
-        DC_HIGH();
+    DC_HIGH();
 
-        // Stream row-by-row to stay under max_transfer_sz limits
-        for (int line = 0; line < h; line++) {
-            spi_transaction_t t = {};
-            t.length = line_bytes * 8; // Length in bits
-            t.tx_buffer = data + (line * line_bytes);
+    for (uint16_t line = 0; line < h; line++) {
+        spi_transaction_t t = {};
+        t.flags = 0; // Prevent SPI_TRANS_USE_TXDATA
+        t.length = line_bytes * 8; // Bits
+        t.tx_buffer = data + (line * line_bytes);
 
-            spi_device_polling_transmit(this->spi_handle, &t);
-        }
+        spi_device_polling_transmit(spi_handle, &t);
     }
-
+}
     void drawChar(int x, int y, char c, uint16_t fg, uint16_t bg, int scale = 1) {
         if (scale < 1) {
             scale = 1;

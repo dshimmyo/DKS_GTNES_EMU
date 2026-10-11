@@ -146,7 +146,11 @@ static uint16_t myPalette565_swapped[256];
 
 static bitmap_t *game_bitmap = NULL;
 static bool video_ready = false;
+#if USE12BIT
+static uint8_t *frame_buffer = NULL;  
+#else
 static uint16_t *frame_buffer = NULL;  
+#endif
 static bool low_mem_video_mode = false;
  
 //unsigned long frame_start_time = 0;
@@ -782,6 +786,7 @@ static inline void pack_2pixels_rgb444(uint8_t *dst, uint16_t pA, uint16_t pB) {
 #endif
 
 static uint8_t alternateChunk = 0;
+#define NESSCREENWIDTH_12BIT (int)(NES_SCREEN_WIDTH * 3 / 2)
 
 #if DOWNSCALE_BLIT
   #if DOWNSCALE_THREE_QUARTERS
@@ -805,8 +810,9 @@ static uint8_t alternateChunk = 0;
       if (!ppu_dirty_lines[y]) continue;
       int src_y = (y * 4) / 3;
       uint8_t *src_row = bmp->line[src_y];
-      uint8_t *dst_ptr = (uint8_t *)frame_buffer[src_y * 384];
-
+      //uint8_t *dst_ptr = &frame_buffer[src_y * NESSCREENWIDTH_12BIT];
+      //uint8_t *dst_ptr = (uint8_t *)(frame_buffer + (src_y * NESSCREENWIDTH_12BIT));
+      uint8_t *dst_ptr = ((uint8_t *)frame_buffer) + (src_y * NESSCREENWIDTH_12BIT);
       for (int x = 0; x < 192; x += 2) {
           uint16_t pA = myPalette444[src_row[x]];
           uint16_t pB = myPalette444[src_row[x + 1]];
@@ -840,7 +846,9 @@ static uint8_t alternateChunk = 0;
           for (int y = 0; y < 240; y += 2) {//try 
               uint8_t *src_row = bmp->line[y];
               #if USE_12BIT
-              uint8_t *dst_ptr = (uint8_t *)frame_buffer[(y>>1) * 384];
+              //uint8_t *dst_ptr = &frame_buffer[(y>>1) * NESSCREENWIDTH_12BIT];
+              //uint8_t *dst_ptr = (uint8_t *)(frame_buffer + ((y>>1) * NESSCREENWIDTH_12BIT));
+              uint8_t *dst_ptr = ((uint8_t *)frame_buffer) + ((y>>1) * NESSCREENWIDTH_12BIT);
 
               for (int x = 0; x < 256; x += 2) {
                   uint16_t pA = myPalette444[src_row[x]];
@@ -895,8 +903,9 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
         uint8_t *src_row = bmp->line[y];
         if (!src_row) continue;
         #if USE_12BIT
-        uint8_t *dst_ptr = (uint8_t *)frame_buffer[y * 384];
-
+        //uint8_t *dst_ptr = &frame_buffer[y * NESSCREENWIDTH_12BIT];
+        //uint8_t *dst_ptr = (uint8_t *)(frame_buffer + (y * NESSCREENWIDTH_12BIT));
+        uint8_t *dst_ptr = ((uint8_t *)frame_buffer) + (y * NESSCREENWIDTH_12BIT);
         for (int x = 0; x < 256; x += 2) {
             uint16_t pA = myPalette444[src_row[x]];
             uint16_t pB = myPalette444[src_row[x + 1]];
@@ -922,7 +931,6 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
   }
 }
 #else //rolling
-
   void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
     if (!bmp || !frame_buffer) return;
 
@@ -935,11 +943,24 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
           if (!ppu_dirty_lines[y]) {
               continue; 
           }
+          if (y >= 240) {
+              Serial.printf("OUT OF BOUNDS: y=%d\n", y);
+              continue;
+          }
           uint8_t *src_row = bmp->line[y];
+          if (src_row == NULL) {
+              Serial.printf("NULL SRC ROW: y=%d\n", y);
+              continue;
+          }
           if (!src_row) continue;
           #if USE_12BIT
-          uint8_t *dst_ptr = (uint8_t *)frame_buffer[y * 384];
-
+          //uint8_t *dst_ptr = &((uint8_t *)frame_buffer)[y * 384]; //working syntax
+          //uint8_t *dst_ptr = (uint8_t *)(frame_buffer + (y * NESSCREENWIDTH_12BIT));
+          uint8_t *dst_ptr = ((uint8_t *)frame_buffer) + (y * NESSCREENWIDTH_12BIT);
+          if (dst_ptr == NULL) {
+              Serial.printf("NULL DST PTR: y=%d\n", y);
+              continue;
+          }
           for (int x = 0; x < 256; x += 2) {
               uint16_t pA = myPalette444[src_row[x]];
               uint16_t pB = myPalette444[src_row[x + 1]];
@@ -967,7 +988,7 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
       }
     }
   }
-#endif
+#endif //rolling
 #endif DOWNSCALE
 
 #if ENABLE_SOUND && !USE_ANALOG_AUDIO
@@ -1016,8 +1037,6 @@ extern "C" void vid_flush() {
   static unsigned long last_display_update = 0;
   static bool tried_frame_buffer_alloc = false;
   static uint16_t line_buffer[NES_SCREEN_WIDTH];
-
-  //osd_flush_sound();
 
 // Memory allocation check (runs once)
   if (!tried_frame_buffer_alloc && !frame_buffer) {
@@ -1075,6 +1094,20 @@ extern "C" void vid_flush() {
     
     if (frame_buffer) {
 #if USE_12BIT
+
+      #if DOWNSCALE_BLIT
+        #if !DOWNSCALE_THREE_QUARTERS
+        tft.pushImage12bpp( 0, 0, NES_SCREEN_WIDTH>>1, NES_SCREEN_HEIGHT>>1, (uint8_t *)frame_buffer, true);
+        #else
+        tft.pushImage12bpp( 0, 0, (NES_SCREEN_WIDTH*3)>>2, (NES_SCREEN_HEIGHT*3)>>2, (uint8_t *)frame_buffer, true);
+        #endif
+      #else
+        #if ROLLING_CHUNKS
+        tft.pushImage12bpp(x_offset, OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, (uint8_t *)frame_buffer,true,phase);
+        #else
+        tft.pushImage12bpp(x_offset, OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, (uint8_t *)frame_buffer, true,alternateChunk);
+        #endif
+      #endif
 #else
 
       #if DOWNSCALE_BLIT
