@@ -148,37 +148,45 @@ private:
     static constexpr int TFT_MOSI = HW_TFT_MOSI;//11;
     static constexpr int TFT_MISO = -1;
         
-    void spi_write_cmd(uint8_t cmd) {
-        CS_LOW();
+   // --- Core Primitives ---
+
+    void tft_send_cmd(uint8_t cmd) {
         DC_LOW();
         spi_transaction_t t = {};
         t.length = 8;
         t.tx_buffer = &cmd;
         spi_device_polling_transmit(spi_handle, &t);
+    }
+
+    void tft_send_data(const uint8_t *data, size_t len) {
+        if (!data || len == 0) return;
+        DC_HIGH();
+        spi_transaction_t t = {};
+        t.length = len * 8; // Length in bits
+        t.tx_buffer = data;
+        spi_device_polling_transmit(spi_handle, &t);
+    }
+
+    // --- CS-Toggling Helper Wrappers ---
+
+    void spi_write_cmd(uint8_t cmd) {
+        CS_LOW();
+        tft_send_cmd(cmd);
         CS_HIGH();
     }
 
     void spi_write_byte(uint8_t data) {
         CS_LOW();
-        DC_HIGH();
-        spi_transaction_t t = {};
-        t.length = 8;
-        t.tx_buffer = &data;
-        spi_device_polling_transmit(spi_handle, &t);
+        tft_send_data(&data, 1);
         CS_HIGH();
     }
 
     void spi_write_word(uint16_t data) {
-        CS_LOW();
-        DC_HIGH();
         uint16_t swapped = __builtin_bswap16(data);
-        spi_transaction_t t = {};
-        t.length = 16;
-        t.tx_buffer = &swapped;
-        spi_device_polling_transmit(spi_handle, &t);
+        CS_LOW();
+        tft_send_data((const uint8_t *)&swapped, 2);
         CS_HIGH();
     }
-
     // High-speed combined address set routine (Keeps CS LOW throughout)
     inline void setAddrWindow(int x, int y, int w, int h) {
         uint16_t x_start = __builtin_bswap16(x + ST7789_COL_OFFSET);
@@ -336,6 +344,46 @@ private:
         // CS_HIGH();//digitalWrite(TFT_CS, HIGH);
     }
 
+#if USE_12BIT
+void clearFullPhysicalScreen(uint16_t color565) {
+    // Convert incoming RGB565 color to 12-bit 0x0RGB format
+    uint16_t r4 = ((color565 >> 11) & 0x1F) >> 1; // 5-bit -> 4-bit Red
+    uint16_t g4 = ((color565 >> 5)  & 0x3F) >> 2; // 6-bit -> 4-bit Green
+    uint16_t b4 = (color565 & 0x1F) >> 1;        // 5-bit -> 4-bit Blue
+    uint16_t color444 = (r4 << 8) | (g4 << 4) | b4;
+
+    // Set hardware address window across entire physical panel
+    setAddrWindow(HW_TFT_DISPLAY_XOFFSET, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+
+    // Prepare 384-byte tile (256 pixels packed at 12bpp / 1.5 bytes per pixel)
+    static uint8_t tile[384];
+
+    uint8_t b0 = (color444 >> 4) & 0xFF;                             // R (4b) | G (4b)
+    uint8_t b1 = ((color444 & 0x0F) << 4) | ((color444 >> 8) & 0x0F);    // B (4b) | R (4b)
+    uint8_t b2 = color444 & 0xFF;                                    // G (4b) | B (4b)
+
+    for (int i = 0; i < 384; i += 3) {
+        tile[i]     = b0;
+        tile[i + 1] = b1;
+        tile[i + 2] = b2;
+    }
+
+    DC_HIGH();
+
+    // 4. Stream pixel payload in 384-byte chunks
+    uint32_t total_pixels = DISPLAY_WIDTH * DISPLAY_HEIGHT;
+    spi_transaction_t t = {};
+    t.tx_buffer = tile;
+
+    for (uint32_t i = 0; i < total_pixels; i += 256) {
+        uint32_t chunk_pixels = (total_pixels - i > 256) ? 256 : (total_pixels - i);
+        uint32_t chunk_bytes = (chunk_pixels * 3) / 2; // 1.5 bytes per pixel
+
+        t.length = chunk_bytes * 8; // Length in bits
+        spi_device_polling_transmit(spi_handle, &t);
+    }
+}
+#else
     
  void clearFullPhysicalScreen(uint16_t color) {
     // Set the window over the entire physical panel (0 to DISPLAY_WIDTH / DISPLAY_HEIGHT)
@@ -361,6 +409,7 @@ private:
         spi_device_polling_transmit(spi_handle, &t);
     }
 }
+#endif
 /*
 // Fast macros provided by ESP-IDF
 #if DOWNSCALE_BLIT//DOWNSCALE 128 x 120
@@ -518,6 +567,39 @@ private:
             spi_device_polling_transmit(spi_handle, &t);
 
             CS_HIGH(); // De-assert CS after each distinct chunk window
+        }
+    }
+    // void pushImage12bpp(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t *data) {
+    //     if (!data) return;
+
+    //     // Set display hardware active window
+    //     setAddrWindow(x, y, w, h);
+
+    //     // Calculate 12bpp byte size (1.5 bytes per pixel)
+    //     // 192 * 180 * 1.5 = 51,840 bytes
+    //     size_t total_bytes = (w * h * 3) / 2;
+
+    //     // Stream raw payload directly over SPI
+    //     tft_send_data(data, total_bytes);
+    // }
+    void pushImage12bpp(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t *data) {
+        if (!data) return;
+
+        setAddrWindow(x, y, w, h);
+
+        // Bytes per line for 12bpp (1.5 bytes per pixel)
+        size_t line_bytes = (w * 3) / 2; 
+
+        //gpio_set_level((gpio_num_t)GPIO_DC, 1); // Data mode
+        DC_HIGH();
+
+        // Stream row-by-row to stay under max_transfer_sz limits
+        for (int line = 0; line < h; line++) {
+            spi_transaction_t t = {};
+            t.length = line_bytes * 8; // Length in bits
+            t.tx_buffer = data + (line * line_bytes);
+
+            spi_device_polling_transmit(this->spi_handle, &t);
         }
     }
 

@@ -136,10 +136,13 @@ static int16_t stereo_buffer[1024];
 static int16_t mono_buffer[512];
 static void (*emulator_audio_callback)(void *buffer, int length) = NULL;
  
+//#if USE_12BIT
+static uint16_t myPalette444[256];
+
+//#else
 static uint16_t myPalette565[256];
 static uint16_t myPalette565_swapped[256];
-static uint16_t myPalette444[64];
-static uint16_t myPalette444_swapped[64];
+//#endif
 
 static bitmap_t *game_bitmap = NULL;
 static bool video_ready = false;
@@ -587,19 +590,19 @@ extern "C" void osd_shutdownvideo() {}
 
 extern "C" void osd_setscreen(int x, int y, int width, int height) {}
 
-void init_palette_444(const uint8_t nes_rgb888_palette[64][3]) {
-    for (int i = 0; i < 64; i++) {
-        uint8_t r4 = nes_rgb888_palette[i][0] >> 4; // Scale 8-bit to 4-bit
-        uint8_t g4 = nes_rgb888_palette[i][1] >> 4;
-        uint8_t b4 = nes_rgb888_palette[i][2] >> 4;
+void init_palette_444(rgb_t *pal) {
+if (!pal) return;
+  for (int i = 0; i < 256; i++) {
+    int nes_idx = i & 0x3F; 
 
-        uint16_t c = (r4 << 8) | (g4 << 4) | b4;
+    // Extract upper 4 bits for each channel (0-255 -> 0-15)
+    uint8_t r4 = pal[nes_idx].r >> 4;
+    uint8_t g4 = pal[nes_idx].g >> 4;
+    uint8_t b4 = pal[nes_idx].b >> 4;
 
-        // Store as 0x0RGB
-        myPalette444[i] = (r4 << 8) | (g4 << 4) | b4;
-        myPalette444_swapped[i] = __builtin_bswap16(c);
-
-    }
+    // Store as 0x0RGB
+    myPalette444[i] = ((uint16_t)r4 << 8) | ((uint16_t)g4 << 4) | b4;
+  }
 }
 
 extern "C" void osd_setpalette(rgb_t *pal) {
@@ -769,24 +772,16 @@ extern "C" bool vid_preload_rom(const char *path) {
 }
 
 #if USE_12BIT
-uint16_t myPalette444[64];
 
-void init_rgb444_palette(void) {
-    for (int i = 0; i < 64; i++) {
-        // Read 8-bit RGB values from NES system palette
-        uint8_t r = nes_palette_rgb[i].r >> 4; // Scale 8-bit to 4-bit
-        uint8_t g = nes_palette_rgb[i].g >> 4;
-        uint8_t b = nes_palette_rgb[i].b >> 4;
-
-        // Pack into 12-bit RGB444 word: 0x0RGB
-        myPalette444[i] = ((r & 0x0F) << 8) | ((g & 0x0F) << 4) | (b & 0x0F);
-    }
+// Packs two 12-bit 0x0RGB palette entries into 3 sequential SPI bytes
+static inline void pack_2pixels_rgb444(uint8_t *dst, uint16_t pA, uint16_t pB) {
+    dst[0] = (pA >> 4) & 0xFF;                         // R_A (4b) | G_A (4b)
+    dst[1] = ((pA & 0x0F) << 4) | ((pB >> 8) & 0x0F);  // B_A (4b) | R_B (4b)
+    dst[2] = pB & 0xFF;                                // G_B (4b) | B_B (4b)
 }
 #endif
 
 static uint8_t alternateChunk = 0;
-
-
 
 #if DOWNSCALE_BLIT
   #if DOWNSCALE_THREE_QUARTERS
@@ -805,15 +800,26 @@ static uint8_t alternateChunk = 0;
         lut_init = true;
     }
 
+#if USE_12BIT
+  for (int y = 0; y < 180; y++) {
+      if (!ppu_dirty_lines[y]) continue;
+      int src_y = (y * 4) / 3;
+      uint8_t *src_row = bmp->line[src_y];
+      uint8_t *dst_ptr = (uint8_t *)frame_buffer[src_y * 384];
+
+      for (int x = 0; x < 192; x += 2) {
+          uint16_t pA = myPalette444[src_row[x]];
+          uint16_t pB = myPalette444[src_row[x + 1]];
+
+          pack_2pixels_rgb444(dst_ptr, pA, pB);
+          dst_ptr += 3;
+      }
+      ppu_dirty_lines[y] = 0;
+  }
+#else
     for (int y = 0; y < 180; y++) {
         int src_y = (y * 4) / 3;
         uint8_t *src_row = bmp->line[src_y];
-        //uint16_t *dst_row = &frame_buffer[y * 192];
-
-        // for (int x = 0; x < 192; x++) {
-        //     dst_row[x] = myPalette565_swapped[src_row[lut_x[x]]];
-        // }
-
         uint32_t *dst32 = (uint32_t *)(frame_buffer + (y * 192));
 
         for (int x = 0; x < 192; x += 4) {
@@ -826,17 +832,30 @@ static uint8_t alternateChunk = 0;
             *dst32++ = p2 | (p3 << 16);
         }
     }  
+#endif
   }
   #else
     void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
         if (!bmp || !frame_buffer) return;
           for (int y = 0; y < 240; y += 2) {//try 
               uint8_t *src_row = bmp->line[y];
+              #if USE_12BIT
+              uint8_t *dst_ptr = (uint8_t *)frame_buffer[(y>>1) * 384];
+
+              for (int x = 0; x < 256; x += 2) {
+                  uint16_t pA = myPalette444[src_row[x]];
+                  uint16_t pB = myPalette444[src_row[x + 1]];
+
+                  pack_2pixels_rgb444(dst_ptr, pA, pB);
+                  dst_ptr += 3;
+              }
+              #else
               uint16_t *dst_row = &frame_buffer[(y >> 1) * 128];
 
               for (int x = 0; x < 256; x += 2) {
                   dst_row[x >> 1] = myPalette565_swapped[src_row[x]];
               }
+              #endif
           }
     }
   #endif //downscale 3/4
@@ -870,29 +889,39 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
 //#endif
 
     for (int y = start_y; y < end_y; y++) {
-        // Skip line if PPU made no changes to this scanline
         if (!ppu_dirty_lines[y]) {
             continue; 
         }
-        uint8_t *src = bmp->line[y];
-        if (!src) continue;
+        uint8_t *src_row = bmp->line[y];
+        if (!src_row) continue;
+        #if USE_12BIT
+        uint8_t *dst_ptr = (uint8_t *)frame_buffer[y * 384];
 
+        for (int x = 0; x < 256; x += 2) {
+            uint16_t pA = myPalette444[src_row[x]];
+            uint16_t pB = myPalette444[src_row[x + 1]];
+
+            pack_2pixels_rgb444(dst_ptr, pA, pB);
+            dst_ptr += 3;
+        }
+        #else
         uint32_t *dst32 = (uint32_t *)(frame_buffer + (y * NES_SCREEN_WIDTH));
 
         for (int x = 0; x < NES_SCREEN_WIDTH; x += 4) {
-            uint32_t p0 = myPalette565_swapped[src[x]];// & 0x3F];
-            uint32_t p1 = myPalette565_swapped[src[x + 1]];// & 0x3F];
-            uint32_t p2 = myPalette565_swapped[src[x + 2]];// & 0x3F];
-            uint32_t p3 = myPalette565_swapped[src[x + 3]];// & 0x3F];
+            uint32_t p0 = myPalette565_swapped[src_row[x]];// & 0x3F];
+            uint32_t p1 = myPalette565_swapped[src_row[x + 1]];// & 0x3F];
+            uint32_t p2 = myPalette565_swapped[src_row[x + 2]];// & 0x3F];
+            uint32_t p3 = myPalette565_swapped[src_row[x + 3]];// & 0x3F];
 
             *dst32++ = p0 | (p1 << 16);
             *dst32++ = p2 | (p3 << 16);
         }
+        #endif
       ppu_dirty_lines[y] = 0;
     }
   }
 }
-#else
+#else //rolling
 
   void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
     if (!bmp || !frame_buffer) return;
@@ -906,25 +935,31 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
           if (!ppu_dirty_lines[y]) {
               continue; 
           }
-          uint8_t *src = bmp->line[y];
-          if (!src) continue;
+          uint8_t *src_row = bmp->line[y];
+          if (!src_row) continue;
+          #if USE_12BIT
+          uint8_t *dst_ptr = (uint8_t *)frame_buffer[y * 384];
 
-          // uint16_t *dst = frame_buffer + (y * NES_SCREEN_WIDTH);
-          // for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-          //     *dst++ = myPalette565_swapped[src[x] & 0x3F];
-          // }
+          for (int x = 0; x < 256; x += 2) {
+              uint16_t pA = myPalette444[src_row[x]];
+              uint16_t pB = myPalette444[src_row[x + 1]];
 
+              pack_2pixels_rgb444(dst_ptr, pA, pB);
+              dst_ptr += 3;
+          }
+          #else
           uint32_t *dst32 = (uint32_t *)(frame_buffer + (y * NES_SCREEN_WIDTH));
 
           for (int x = 0; x < NES_SCREEN_WIDTH; x += 4) {
-              uint32_t p0 = myPalette565_swapped[src[x]];//     & 0x3F];
-              uint32_t p1 = myPalette565_swapped[src[x + 1]];// & 0x3F];
-              uint32_t p2 = myPalette565_swapped[src[x + 2]];// & 0x3F];
-              uint32_t p3 = myPalette565_swapped[src[x + 3]];// & 0x3F];
+              uint32_t p0 = myPalette565_swapped[src_row[x]];//     & 0x3F];
+              uint32_t p1 = myPalette565_swapped[src_row[x + 1]];// & 0x3F];
+              uint32_t p2 = myPalette565_swapped[src_row[x + 2]];// & 0x3F];
+              uint32_t p3 = myPalette565_swapped[src_row[x + 3]];// & 0x3F];
 
               *dst32++ = p0 | (p1 << 16);
               *dst32++ = p2 | (p3 << 16);
           }
+          #endif
           ppu_dirty_lines[y] = 0;
 
 
@@ -989,10 +1024,17 @@ extern "C" void vid_flush() {
     tried_frame_buffer_alloc = true;
   
     // Force allocation in internal DMA-capable SRAM instead of external PSRAM
+    #if USE12BIT
+    frame_buffer = (uint8_t *)heap_caps_malloc(
+        (NES_SCREEN_WIDTH * NES_SCREEN_HEIGHT * 3) / 2 * sizeof(uint8_t), 
+        MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA
+    );
+    #else
     frame_buffer = (uint16_t *)heap_caps_malloc(
         NES_SCREEN_WIDTH * NES_SCREEN_HEIGHT * sizeof(uint16_t), 
         MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA
     );
+    #endif
 
     if (frame_buffer) {
       if (esp_ptr_internal(frame_buffer)) {
@@ -1032,6 +1074,9 @@ extern "C" void vid_flush() {
     unsigned long t1 = micros();
     
     if (frame_buffer) {
+#if USE_12BIT
+#else
+
       #if DOWNSCALE_BLIT
         #if !DOWNSCALE_THREE_QUARTERS
         tft.pushImage( 0, 0, NES_SCREEN_WIDTH>>1, NES_SCREEN_HEIGHT>>1, frame_buffer, true);
@@ -1045,6 +1090,7 @@ extern "C" void vid_flush() {
         tft.pushImage(x_offset, OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, frame_buffer, true,alternateChunk);
         #endif
       #endif
+#endif
 
     } else if (low_mem_video_mode && game_bitmap && game_bitmap->line && game_bitmap->line[0]) {
       static bool lowmem_logged = false;
@@ -1132,7 +1178,11 @@ extern "C" int vid_setmode(int width, int height) {
 }
 
 extern "C" void vid_setpalette(rgb_t *pal) {
-  osd_setpalette(pal);
+  #if USE_12BIT
+    init_palette_444(pal);
+  #else
+    osd_setpalette(pal);
+  #endif
 }
 
 extern "C" bitmap_t *vid_getbuffer() {
