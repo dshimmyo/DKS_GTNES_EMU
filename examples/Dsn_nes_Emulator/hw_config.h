@@ -39,6 +39,7 @@
 //for best performance do not bypass alternating chunks, can turn on rolling chunks
 #define ENABLE_FRAME_SKIP true
 #define DOWNSCALE_BLIT false //half res
+#define DOWNSCALE_THREE_QUARTERS true
 #define LINES_PER_CHUNK 60//54//56//60 //rolling has hard-coded chunks
 #define BYPASS_ALTERNATING_CHUNKS 1//should bypass all partial frame rendering, relies on frame skipping
 #define BYPASS_SPRITE_LIMIT_CHECKING true
@@ -57,8 +58,8 @@
 #define PADDLE_OUTMAX 0xF0
 
 
-#define ESP32S3_ZERO 0
-#define USE_SD_MMC 1 //don't use with esp32s3_zero
+#define ESP32S3_ZERO 1
+#define USE_SD_MMC 0 //don't use with esp32s3_zero
 
 //pin assignments:
 #if ESP32S3_ZERO
