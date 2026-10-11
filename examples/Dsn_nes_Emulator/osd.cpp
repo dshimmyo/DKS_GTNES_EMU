@@ -768,19 +768,50 @@ void init_rgb444_palette(void) {
 
 static uint8_t alternateChunk = 0;
 
+
+
 #if DOWNSCALE_BLIT
+  #if DOWNSCALE_THREE_QUARTERS
+  
+  void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
+
+    // 3/4 scale scaling: 256x240 source -> 192x180 destination
+    static uint16_t lut_x[192];
+    static uint16_t lut_y[180];
+    static bool lut_init = false;
+
+    if (!lut_init) {
+        for (int x = 0; x < 192; x++) {
+            lut_x[x] = (x * 4) / 3;
+        }
+        lut_init = true;
+    }
+
+    for (int y = 0; y < 180; y++) {
+        int src_y = (y * 4) / 3;
+        uint8_t *src_row = bmp->line[src_y];
+        uint16_t *dst_row = &frame_buffer[y * 192];
+
+        for (int x = 0; x < 192; x++) {
+            dst_row[x] = myPalette565_swapped[src_row[lut_x[x]]];
+        }
+    }  
+  }
+  #else
+
 void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
     if (!bmp || !frame_buffer) return;
-    for (int y = 0; y < 240; y += 2) {
-        uint8_t *src_row = bmp->line[y];
-        uint16_t *dst_row = &frame_buffer[(y >> 1) * 128];
+      for (int y = 0; y < 240; y += 2) {//try 
+          uint8_t *src_row = bmp->line[y];
+          uint16_t *dst_row = &frame_buffer[(y >> 1) * 128];
 
-        for (int x = 0; x < 256; x += 2) {
-            dst_row[x >> 1] = myPalette565_swapped[src_row[x]];
-        }
-    }
+          for (int x = 0; x < 256; x += 2) {
+              dst_row[x >> 1] = myPalette565_swapped[src_row[x]];
+          }
+      }
 }
-#else
+  #endif //downscale 3/4
+#else //downscale_blit
 
 #if ROLLING_CHUNKS
 inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase) {
@@ -957,11 +988,20 @@ extern "C" void vid_flush() {
     unsigned long t1 = micros();
     
     if (frame_buffer) {
-      #if ROLLING_CHUNKS
-      tft.pushImage(x_offset, OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, frame_buffer,true,phase);
+      #if DOWNSCALE_BLIT
+        #if !DOWNSCALE_THREE_QUARTERS
+        tft.pushImage( 0, 0, NES_SCREEN_WIDTH>>1, NES_SCREEN_HEIGHT>>1, frame_buffer, true);
+        #else
+        tft.pushImage( 0, 0, (NES_SCREEN_WIDTH*3)>>2, (NES_SCREEN_HEIGHT*3)>>2, frame_buffer, true);
+        #endif
       #else
-      tft.pushImage(x_offset, OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, frame_buffer, true,alternateChunk);
+        #if ROLLING_CHUNKS
+        tft.pushImage(x_offset, OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, frame_buffer,true,phase);
+        #else
+        tft.pushImage(x_offset, OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, frame_buffer, true,alternateChunk);
+        #endif
       #endif
+
     } else if (low_mem_video_mode && game_bitmap && game_bitmap->line && game_bitmap->line[0]) {
       static bool lowmem_logged = false;
       if (!lowmem_logged) {
