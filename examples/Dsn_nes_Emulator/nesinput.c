@@ -107,13 +107,13 @@ static inline uint8_t get_filtered_paddle_pos(void)
     // Map raw 12-bit ADC directly to target Vaus byte (0x62 .. 0xF0)
     uint8_t target_pos = map_range(osd_paddle_adc, PADDLE_INMIN, PADDLE_INMAX, PADDLE_OUTMIN, PADDLE_OUTMAX);
 
+/*
     // Initialize fixed-point accumulator on first run
     if (adc_ema == 0) {
         adc_ema = target_pos;
     }
 
     // Ultra-fast EMA (50/50 blend): Zero lag, removes 1-bit ADC jitter
-    //adc_ema = (adc_ema * 3 + target_pos) >> 2;// smoother more laggy
     adc_ema = (adc_ema + target_pos) >> 1;// light smoothing
     uint8_t filtered_pos = (uint8_t)adc_ema;
 
@@ -122,6 +122,8 @@ static inline uint8_t get_filtered_paddle_pos(void)
     if (diff > 1 || diff < -1 || target_pos == PADDLE_OUTMIN || target_pos == PADDLE_OUTMAX) {
         current_raw_pos = filtered_pos;
     }
+    */
+   current_raw_pos = target_pos;//filtered_pos;
 
     return current_raw_pos;
 }
