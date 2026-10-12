@@ -28,12 +28,6 @@ extern "C" {
 #include "event.h"
 #include "nofconfig.h"
 }
-
-// #define NES_SCREEN_WIDTH 256
-// #define NES_SCREEN_HEIGHT 240
- 
-// #define DISPLAY_WIDTH 280
-// #define DISPLAY_HEIGHT 240
  
 #define AUDIO_GAIN 100  
 #define TARGET_FRAME_MICROS 16666   
@@ -66,32 +60,21 @@ static void output_pwm_sample(int16_t raw_sample) {
   ledcWrite(AUDIO_PWM_PIN, pwm_duty);
 }
 
-// static uint16_t scale_color_565(uint16_t color, uint8_t alpha) {
-//   uint8_t r = (color >> 11) & 0x1F;
-//   uint8_t g = (color >> 5) & 0x3F;
-//   uint8_t b = color & 0x1F;
-
-//   r = (r * alpha) / 255;
-//   g = (g * alpha) / 255;
-//   b = (b * alpha) / 255;
-
-//   return (uint16_t)((r << 11) | (g << 5) | b);
-// }
 static inline uint16_t scale_color_565(uint16_t color565, uint8_t alpha) {
-    // 1. Extract raw 5-6-5 channels
+    // Extract raw 5-6-5 channels
     uint32_t r = (color565 >> 11) & 0x1F;
     uint32_t g = (color565 >> 5)  & 0x3F;
     uint32_t b =  color565        & 0x1F;
 
-    // 2. Scale channels by alpha (0-255)
+    // Scale channels by alpha (0-255)
     r = (r * alpha) >> 8;
     g = (g * alpha) >> 8;
     b = (b * alpha) >> 8;
 
-    // 3. Recombine into RGB565
+    // Recombine into RGB565
     uint16_t scaled = (uint16_t)((r << 11) | (g << 5) | b);
 
-    // 4. Swap bytes to Big-Endian for ST7789 SPI input
+    // Swap bytes to Big-Endian for ST7789 SPI input
     return __builtin_bswap16(scaled);
 }
 static inline uint16_t scale_color_444(uint16_t color565, uint8_t alpha) {
@@ -188,8 +171,8 @@ static void show_magic() {
   tft.fillScreen(0x0000);
 }
  
-static int16_t stereo_buffer[1024];
-static int16_t mono_buffer[512];
+static int16_t stereo_buffer[2048];
+static int16_t mono_buffer[1024];
 static void (*emulator_audio_callback)(void *buffer, int length) = NULL;
  
 //#if USE_12BIT
@@ -963,6 +946,7 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
         if (!ppu_dirty_lines[y]) {
             continue; 
         }
+        if ((y<OVER_SCAN_BORDER) || (y>NES_SCREEN_WIDTH-OVER_SCAN_BORDER) ) continue;
         uint8_t *src_row = bmp->line[y];
         if (!src_row) continue;
         #if USE_12BIT
@@ -1006,6 +990,7 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
           if (!ppu_dirty_lines[y]) {
               continue; 
           }
+          if ((y<OVER_SCAN_BORDER) || (y>NES_SCREEN_WIDTH-OVER_SCAN_BORDER) ) continue;
           if (y >= 240) {
               Serial.printf("OUT OF BOUNDS: y=%d\n", y);
               continue;
@@ -1045,9 +1030,6 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
           }
           #endif
           ppu_dirty_lines[y] = 0;
-
-
-
       }
     }
   }
@@ -1057,7 +1039,9 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
 #if ENABLE_SOUND && !USE_ANALOG_AUDIO
 void osd_getsamples(int16_t *buffer, int count) {
   if (count <= 0 || buffer == NULL) return;
-
+// #if DEBUG
+//   Serial.printf("before audio: %lu\n", last_print);
+// #endif
   // Process volume scaling and clamping
   for (int i = 0; i < count; i++) {
     int32_t sample = (buffer[i] * master_volume) >> 7;
@@ -1069,6 +1053,10 @@ void osd_getsamples(int16_t *buffer, int count) {
   size_t bytes_written = 0;
   // Blocking write: This turns the I2S hardware DAC into the master clock governor
   i2s_write(I2S_NUM_0, (const char *)buffer, count * sizeof(int16_t), &bytes_written, portMAX_DELAY);
+// #if DEBUG
+//   Serial.printf("after audio: %lu\n", last_print);
+// #endif
+
 }
 #endif
 
@@ -1194,13 +1182,6 @@ extern "C" void vid_flush() {
         Serial.println("Display mode: low-memory line render (FPS will be lower)");
         lowmem_logged = true;
       }
-      // for (int y = 0; y < NES_SCREEN_HEIGHT; y++) {
-      //   uint8_t *src = game_bitmap->line[y];
-      //   for (int x = 0; x < NES_SCREEN_WIDTH; x++) {
-      //     line_buffer[x] = myPalette565_swapped[src[x]];
-      //   }
-      //   tft.pushImage(x_offset, y, NES_SCREEN_WIDTH, 1, line_buffer, true,alternateChunk);
-      // }
     }
     alternateChunk ^= 1; // Alternate chunk phase (0 or 1)
 

@@ -13,10 +13,10 @@
 //4 512 also sucks
 //8 128 sounds like going thru a fan
 //4 256 should be ideal
-#define AUDIO_SAMPLE_RATE 22050 //44100//22050 //16000
+#define AUDIO_SAMPLE_RATE 44100 //44100//22050 //16000
 #define AUDIO_VOLUME 200 //up to 200
 #define DMA_BUFFER_COUNT 8//4
-#define DMA_BUFFER_LENGTH 512//256
+#define DMA_BUFFER_LENGTH 799//512//256
 // experimental analog pwm audio
 #define USE_ANALOG_AUDIO 0
 
@@ -25,7 +25,6 @@
 #define HW_TFT_DISPLAY_WIDTH 320 //280
 #define HW_TFT_DISPLAY_HEIGHT 240
 #define HW_TFT_DISPLAY_XOFFSET 0//-20
-#define OVER_SCAN_BORDER 0//8,12, experimental, not supported with rolling, 
 
 // Common ST7789 MADCTL Orientation Values (assuming standard RGB color order)
 #define MADCTL_PORTRAIT        0x00 // Standard 0° (240x320)
@@ -40,6 +39,7 @@
 #define ENABLE_FRAME_SKIP true
 #define USE_12BIT true //doesn't use alternating chunks
 #define BYPASS_SPRITE_LIMIT_CHECKING true
+#define OVER_SCAN_BORDER 8//8,12, experimental, not supported with rolling, 
 
 #define LINES_PER_CHUNK 60//54//56//60 //rolling has hard-coded chunks
 #define BYPASS_ALTERNATING_CHUNKS 1//should bypass all partial frame rendering, relies on frame skipping
