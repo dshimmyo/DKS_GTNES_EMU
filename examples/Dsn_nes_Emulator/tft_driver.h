@@ -618,27 +618,59 @@ void clearFullPhysicalScreen(uint16_t color565) {
     }
 }
 
+void drawFilledRect_12bit(int x, int y, int w, int h, uint16_t color) {
+    if (w <= 0 || h <= 0) return;
 
-    void drawChar(int x, int y, char c, uint16_t fg, uint16_t bg, int scale = 1) {
-        if (scale < 1) {
-            scale = 1;
-        }
+    int x0 = max(0, x);
+    int y0 = max(0, y);
+    int x1 = min(DISPLAY_WIDTH - 1, x + w - 1);
+    int y1 = min(DISPLAY_HEIGHT - 1, y + h - 1);
 
-        uint8_t idx = (c >= 0x20 && c <= 0x7F) ? static_cast<uint8_t>(c - 0x20) : static_cast<uint8_t>('?' - 0x20);
-        const uint8_t *glyph = &font_5x7[idx * 5];
+    if (x1 < x0 || y1 < y0) return;
 
-        for (int cy = 0; cy < 7; cy++) {
-            for (int cx = 0; cx < 5; cx++) {
-                uint8_t line = pgm_read_byte(&glyph[cx]);
-                if (line & (1 << cy)) {
-                    drawFilledRect(x + cx * scale, y + cy * scale, scale, scale, fg);
-                } else {
-                    drawFilledRect(x + cx * scale, y + cy * scale, scale, scale, bg);
-                }
-            }
-        }
+    int clipped_w = x1 - x0 + 1;
+    int clipped_h = y1 - y0 + 1;
+
+    setAddrWindow(x0, y0, clipped_w, clipped_h);
+
+    // Convert RGB565 to 12-bit 0x0RGB format
+    uint16_t r4 = ((color >> 11) & 0x1F) >> 1; // 5-bit -> 4-bit Red
+    uint16_t g4 = ((color >> 5)  & 0x3F) >> 2; // 6-bit -> 4-bit Green
+    uint16_t b4 = (color & 0x1F) >> 1;        // 5-bit -> 4-bit Blue
+    uint16_t color444 = (r4 << 8) | (g4 << 4) | b4;
+
+    // Pack 256 pixels into 384 bytes (1.5 bytes per pixel)
+    static uint8_t block[384];
+
+    uint8_t b0 = (color444 >> 4) & 0xFF;                             // R1 (4b) | G1 (4b)
+    uint8_t b1 = ((color444 & 0x0F) << 4) | ((color444 >> 8) & 0x0F);    // B1 (4b) | R2 (4b)
+    uint8_t b2 = color444 & 0xFF;                                    // G2 (4b) | B2 (4b)
+
+    for (int i = 0; i < 384; i += 3) {
+        block[i]     = b0;
+        block[i + 1] = b1;
+        block[i + 2] = b2;
     }
-      
+
+    CS_LOW();
+    DC_HIGH();
+
+    uint32_t total_pixels = (uint32_t)clipped_w * clipped_h;
+
+    for (uint32_t i = 0; i < total_pixels; i += 256) {
+        uint32_t chunk_pixels = (total_pixels - i > 256) ? 256 : (total_pixels - i);
+        uint32_t chunk_bytes = (chunk_pixels * 3) / 2; // 12bpp byte sizing
+
+        spi_transaction_t t = {};
+        t.flags = 0;
+        t.tx_buffer = block;
+        t.length = chunk_bytes * 8; // Length in bits
+
+        spi_device_polling_transmit(spi_handle, &t);
+    }
+
+    CS_HIGH();
+}      
     void drawFilledRect(int x, int y, int w, int h, uint16_t color) {
         if (w <= 0 || h <= 0) return;
 
@@ -674,47 +706,97 @@ void clearFullPhysicalScreen(uint16_t color565) {
 
         CS_HIGH();
     }
-
-    // void drawFilledRect(int x, int y, int w, int h, uint16_t color) {
-    //     if (w <= 0 || h <= 0) {
-    //         return;
-    //     }
-
-    //     int x0 = max(0, x);
-    //     int y0 = max(0, y);
-    //     int x1 = min(DISPLAY_WIDTH - 1, x + w - 1);
-    //     int y1 = min(DISPLAY_HEIGHT - 1, y + h - 1);
-
-    //     if (x1 < x0 || y1 < y0) {
-    //         return;
-    //     }
-
-    //     int clipped_w = x1 - x0 + 1;
-    //     int clipped_h = y1 - y0 + 1;
-         
-    //     spi_write_cmd(TFT_CASET);
-    //     spi_write_word(x0 + ST7789_COL_OFFSET);
-    //     spi_write_word(x1 + ST7789_COL_OFFSET);
-         
-    //     spi_write_cmd(TFT_RASET);
-         
-    //     spi_write_word(y0);
-    //     spi_write_word(y1);
-         
-    //     spi_write_cmd(TFT_RAMWR);
-         
-    //     CS_LOW();//digitalWrite(TFT_CS, LOW);
-    //     DC_HIGH();//digitalWrite(TFT_DC, HIGH);
-         
-    //     uint32_t pixels = (uint32_t)clipped_w * clipped_h;
-         
-    //     for (uint32_t i = 0; i < pixels; i++) {
-    //          SPI.write16(color);
-    //     }
-         
-    //      CS_HIGH();//digitalWrite(TFT_CS, HIGH);
-    // }
       
+void drawChar(int x, int y, char c, uint16_t fg565, uint16_t bg565, int scale = 1) {
+    if (scale < 1) scale = 1;
+
+    // Fix index lookup typo
+    uint8_t idx = (c >= 0x20 && c <= 0x7F) ? static_cast<uint8_t>(c - 0x20) : static_cast<uint8_t>('?' - 0x20);
+    const uint8_t *glyph = &font_5x7[idx * 5];
+
+    int char_w = 5 * scale;
+    int char_h = 7 * scale;
+
+    // Screen bounds check
+    if (x >= DISPLAY_WIDTH || y >= DISPLAY_HEIGHT || (x + char_w) <= 0 || (y + char_h) <= 0) return;
+
+#if USE_12BIT
+    // 1. Convert RGB565 to 12-bit 0x0RGB format once
+    auto to12bit = [](uint16_t color) -> uint16_t {
+        uint16_t r4 = ((color >> 11) & 0x1F) >> 1;
+        uint16_t g4 = ((color >> 5)  & 0x3F) >> 2;
+        uint16_t b4 = (color & 0x1F) >> 1;
+        return (r4 << 8) | (g4 << 4) | b4;
+    };
+
+    uint16_t fg12 = to12bit(fg565);
+    uint16_t bg12 = to12bit(bg565);
+
+    // 2. Set hardware window for the entire character bounding box
+    setAddrWindow(x, y, char_w, char_h);
+
+    // 3. Render character matrix into a packed 12bpp buffer
+    // Total pixels = char_w * char_h; Buffer size = ceil(total_pixels * 1.5)
+    int total_pixels = char_w * char_h;
+    size_t buf_bytes = (total_pixels * 3 + 1) / 2;
+    uint8_t *buf = (uint8_t *)alloca(buf_bytes);
+
+    int pixel_count = 0;
+    int buf_idx = 0;
+    uint16_t pending_color = 0;
+    bool has_pending = false;
+
+    for (int cy = 0; cy < 7; cy++) {
+        for (int sy = 0; sy < scale; sy++) {
+            for (int cx = 0; cx < 5; cx++) {
+                uint8_t line = pgm_read_byte(&glyph[cx]);
+                uint16_t color = (line & (1 << cy)) ? fg12 : bg12;
+
+                for (int sx = 0; sx < scale; sx++) {
+                    if (!has_pending) {
+                        pending_color = color;
+                        has_pending = true;
+                    } else {
+                        // Pack 2 pixels into 3 bytes
+                        buf[buf_idx++] = (pending_color >> 4) & 0xFF;
+                        buf[buf_idx++] = ((pending_color & 0x0F) << 4) | ((color >> 8) & 0x0F);
+                        buf[buf_idx++] = color & 0xFF;
+                        has_pending = false;
+                    }
+                }
+            }
+        }
+    }
+
+    // Flush remaining odd pixel if character has odd total pixel count
+    if (has_pending) {
+        buf[buf_idx++] = (pending_color >> 4) & 0xFF;
+        buf[buf_idx++] = (pending_color & 0x0F) << 4;
+    }
+
+    // 4. Stream character buffer in a single transaction
+    CS_LOW();
+    DC_HIGH();
+
+    spi_transaction_t t = {};
+    t.flags = 0;
+    t.length = buf_idx * 8;
+    t.tx_buffer = buf;
+    spi_device_polling_transmit(spi_handle, &t);
+
+    CS_HIGH();
+
+#else
+    // Legacy 16-bit fallback
+    for (int cy = 0; cy < 7; cy++) {
+        for (int cx = 0; cx < 5; cx++) {
+            uint8_t line = pgm_read_byte(&glyph[cx]);
+            uint16_t color = (line & (1 << cy)) ? fg565 : bg565;
+            drawFilledRect(x + cx * scale, y + cy * scale, scale, scale, color);
+        }
+    }
+#endif
+}
     void drawNumber(int x, int y, int num, uint16_t fg, uint16_t bg, int scale = 1) {
         if (num < 0) num = 0;
         char buf[10];

@@ -66,38 +66,94 @@ static void output_pwm_sample(int16_t raw_sample) {
   ledcWrite(AUDIO_PWM_PIN, pwm_duty);
 }
 
-static uint16_t scale_color_565(uint16_t color, uint8_t alpha) {
-  uint8_t r = (color >> 11) & 0x1F;
-  uint8_t g = (color >> 5) & 0x3F;
-  uint8_t b = color & 0x1F;
+// static uint16_t scale_color_565(uint16_t color, uint8_t alpha) {
+//   uint8_t r = (color >> 11) & 0x1F;
+//   uint8_t g = (color >> 5) & 0x3F;
+//   uint8_t b = color & 0x1F;
 
-  r = (r * alpha) / 255;
-  g = (g * alpha) / 255;
-  b = (b * alpha) / 255;
+//   r = (r * alpha) / 255;
+//   g = (g * alpha) / 255;
+//   b = (b * alpha) / 255;
 
-  return (uint16_t)((r << 11) | (g << 5) | b);
+//   return (uint16_t)((r << 11) | (g << 5) | b);
+// }
+static inline uint16_t scale_color_565(uint16_t color565, uint8_t alpha) {
+    // 1. Extract raw 5-6-5 channels
+    uint32_t r = (color565 >> 11) & 0x1F;
+    uint32_t g = (color565 >> 5)  & 0x3F;
+    uint32_t b =  color565        & 0x1F;
+
+    // 2. Scale channels by alpha (0-255)
+    r = (r * alpha) >> 8;
+    g = (g * alpha) >> 8;
+    b = (b * alpha) >> 8;
+
+    // 3. Recombine into RGB565
+    uint16_t scaled = (uint16_t)((r << 11) | (g << 5) | b);
+
+    // 4. Swap bytes to Big-Endian for ST7789 SPI input
+    return __builtin_bswap16(scaled);
 }
+static inline uint16_t scale_color_444(uint16_t color565, uint8_t alpha) {
+    uint32_t r = (((color565 >> 11) & 0x1F) * alpha) >> 8; // 5-bit Red scaled
+    uint32_t g = (((color565 >> 5)  & 0x3F) * alpha) >> 8; // 6-bit Green scaled
+    uint32_t b = (( color565        & 0x1F) * alpha) >> 8; // 5-bit Blue scaled
 
+    // Shift down to 4 bits per channel and construct 0x0RGB
+    return (((r >> 1) & 0x0F) << 8) | (((g >> 2) & 0x0F) << 4) | ((b >> 1) & 0x0F);
+}
 static uint16_t swap_rb_565(uint16_t color) {
   uint16_t r = (color >> 11) & 0x1F;
   uint16_t g = (color >> 5) & 0x3F;
   uint16_t b = color & 0x1F;
   return (uint16_t)((b << 11) | (g << 5) | r);
 }
+static uint16_t swap_rb_444(uint16_t color) {
+  uint16_t r = (color >> 11) & 0x1F;
+  uint16_t g = (color >> 5) & 0x3F;
+  uint16_t b = color & 0x1F;
+  uint16_t color444 = (r << 8) | (g << 4) | b;
+  return color444;//(uint16_t)((b << 11) | (g << 5) | r);
+}
 static int phase = 0;
 
 static void draw_magic(uint8_t alpha) {
-  static uint16_t line[hakki_W];
+#if USE_12BIT
+  // 12bpp requires 1.5 bytes per pixel (e.g., 256px -> 384 bytes)
+  static uint8_t line[(hakki_W * 3) / 2];
 
+  for (int y = 0; y < hakki_H; y++) {
+    int row = y * hakki_W;
+    int dst_idx = 0;
+
+    for (int x = 0; x < hakki_W; x += 2) {
+      uint16_t cA = pgm_read_word(&hakki[row + x]);
+      uint16_t cB = pgm_read_word(&hakki[row + x + 1]);
+
+      // scale_color_444 returns 12-bit color formatted as 0x0RGB
+      uint16_t pA = scale_color_444(cA, alpha);
+      uint16_t pB = scale_color_444(cB, alpha);
+
+      // Pack 2 pixels (pA, pB) into 3 sequential SPI bytes
+      line[dst_idx++] = (pA >> 4) & 0xFF;                          // R1 | G1
+      line[dst_idx++] = ((pA & 0x0F) << 4) | ((pB >> 8) & 0x0F);   // B1 | R2
+      line[dst_idx++] = pB & 0xFF;                                 // G2 | B2
+    }
+
+    tft.pushImage12bpp(0, y, hakki_W, 1, line, true);
+  }
+  #else
+  static uint16_t line[hakki_W];
   for (int y = 0; y < hakki_H; y++) {
     int row = y * hakki_W;
     for (int x = 0; x < hakki_W; x++) {
       uint16_t c = pgm_read_word(&hakki[row + x]);
-      c = swap_rb_565(c);
+      //c = swap_rb_565(c);
       line[x] = scale_color_565(c, alpha);
     }
     tft.pushImageBarebones(0, y, hakki_W, 1, line, true);
   }
+  #endif
 }
 
 static void show_magic() {
@@ -278,7 +334,11 @@ void draw_menu() {
   }
   
   Serial.println("[MENU] Drawing controls...");
+  #if USE_12BIT
+  tft.drawString(10, 220, "UP/DOWN:Select  A:Play  SELECT:Settings", myPalette444[0xFFFF], 0x0000, 1);
+  #else
   tft.drawString(10, 220, "UP/DOWN:Select  A:Play  SELECT:Settings", 0xFFFF, 0x0000, 1);
+  #endif
   delay(100);
 }
 
@@ -331,8 +391,11 @@ extern "C" int show_menu() {
     display_name[31] = '\0';
     char *dot = strchr(display_name, '.');
     if (dot) *dot = '\0';
-
+    #if USE_12BIT
+    tft.drawFilledRect_12bit(0, y_pos - 5, DISPLAY_WIDTH, 35, bg);
+    #else
     tft.drawFilledRect(0, y_pos - 5, DISPLAY_WIDTH, 35, bg);
+    #endif
     tft.drawString(20, y_pos, display_name, fg, bg, 1);
   };
   

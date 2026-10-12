@@ -38,16 +38,17 @@
 //to test overall performance bypass alternating chunks 1 disable rolling chunks
 //for best performance do not bypass alternating chunks, can turn on rolling chunks
 #define ENABLE_FRAME_SKIP true
-#define DOWNSCALE_BLIT false //half res default
-#define DOWNSCALE_THREE_QUARTERS false
-#define LINES_PER_CHUNK 60//54//56//60 //rolling has hard-coded chunks
-#define BYPASS_ALTERNATING_CHUNKS 0//should bypass all partial frame rendering, relies on frame skipping
+#define USE_12BIT true //doesn't use alternating chunks
 #define BYPASS_SPRITE_LIMIT_CHECKING true
-//#define ASYNC_MODE 1 //now supports rolling chunks and non-rolling chunks, and bypass
-#define USE_12BIT true
 
+#define LINES_PER_CHUNK 60//54//56//60 //rolling has hard-coded chunks
+#define BYPASS_ALTERNATING_CHUNKS 1//should bypass all partial frame rendering, relies on frame skipping
 #define ROLLING_CHUNKS 0//theoretically better for animation
 //#define FIVE_CHUNKS_3ON_2OFF 0//more work, theoretically smoother
+
+#define DOWNSCALE_BLIT false //half res default
+#define DOWNSCALE_THREE_QUARTERS false
+
 
 //paddle settings
 #define DEBUG_PADDLE 0
