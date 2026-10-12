@@ -784,17 +784,17 @@ void apu_process(void *buffer, int num_samples)
          if (apu.ext && (apu.mix_enable & 0x20))
             accum += apu.ext->process();
 
-         // 1. Master Volume Scaling (Attenuate ~25% for digital headroom)
+         // Master Volume Scaling (Attenuate ~25% for digital headroom)
          accum = (accum * 190) >> 8;
 
-         // 2. High-Pass Filter (Removes DC bias & sub-bass < 100Hz)
+         // High-Pass Filter (Removes DC bias & sub-bass < 100Hz)
          int32 hpf_in = accum;
          int32 hpf_out = hpf_in - hpf_prev_in + ((hpf_prev_out * 252) >> 8);
          hpf_prev_in = hpf_in;
          hpf_prev_out = hpf_out;
          accum = hpf_out;
 
-         // 3. Existing Lowpass Filtering
+         // Existing Lowpass Filtering
          if (APU_FILTER_NONE != apu.filter_type)
          {
             next_sample = accum;
@@ -810,7 +810,7 @@ void apu_process(void *buffer, int num_samples)
             prev_sample = next_sample;
          }
  
-         // 4. Safe Hard Clamp to 16-bit limits
+         // Safe Hard Clamp to 16-bit limits
          CLIP_OUTPUT16(accum);
  
          if (16 == apu.sample_bits)
