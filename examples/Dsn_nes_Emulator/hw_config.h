@@ -13,10 +13,11 @@
 //4 512 also sucks
 //8 128 sounds like going thru a fan
 //4 256 should be ideal
+// 44100 Hz / 60 FPS = 735 samples. Add margin for timing jitter.
 #define AUDIO_SAMPLE_RATE 44100 //44100//22050 //16000
 #define AUDIO_VOLUME 200 //up to 200
 #define DMA_BUFFER_COUNT 8//4
-#define DMA_BUFFER_LENGTH 799//512//256
+#define DMA_BUFFER_LENGTH (AUDIO_SAMPLE_RATE/60) + 128 //799//512//256
 // experimental analog pwm audio
 #define USE_ANALOG_AUDIO 0
 
@@ -52,11 +53,19 @@
 
 //paddle settings
 #define DEBUG_PADDLE 0
-//#define PADDLE_VAUS_OFFSET 0x52
-#define PADDLE_INMIN 1024//1280//0
-#define PADDLE_INMAX 3072//2816//4096
-#define PADDLE_OUTMIN 0x62
-#define PADDLE_OUTMAX 0xF0
+
+//90 degrees
+// #define PADDLE_INMIN 1433//1024//1280//0
+// #define PADDLE_INMAX 2662//3072//2816//4096
+//180 degrees maybe
+// #define PADDLE_INMIN 1024//1280//0
+// #define PADDLE_INMAX 3072//2816//4096
+
+#define PADDLE_INMIN 0
+#define PADDLE_INMAX 4096
+
+#define PADDLE_OUTMIN 0x00//0x62
+#define PADDLE_OUTMAX 0xFF//0xF0
 
 #define ESP32S3_ZERO 1
 #define USE_SD_MMC 0 //don't use with esp32s3_zero
@@ -106,15 +115,6 @@
 // Analog Input
 #define PADDLE_ADC_PIN 7
 
-// Controller/Button Pins (Active LOW with internal pullup)
-// //None of these are used. They have been moved to a NES style shift register circuit
-// #define BTN_UP 2//13
-// #define BTN_DOWN 3//14
-// #define BTN_LEFT 13//8
-// #define BTN_RIGHT 1//17
-// #define BTN_A 45
-// #define BTN_B 17//21
-// #define BTN_START 18//47
-// #define BTN_SELECT 14//7 //or 16   // Remapped from 39 to resolve SD_SCK conflict
+
 
 #endif
