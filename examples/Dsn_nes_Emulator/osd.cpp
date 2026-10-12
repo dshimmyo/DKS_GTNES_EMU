@@ -101,6 +101,7 @@ static uint16_t swap_rb_444(uint16_t color) {
 static int phase = 0;
 
 static void draw_magic(uint8_t alpha) {
+  int x_offset = (HW_TFT_DISPLAY_WIDTH - hakki_W)>>1;// 20;
 #if USE_12BIT
   // 12bpp requires 1.5 bytes per pixel (e.g., 256px -> 384 bytes)
   static uint8_t line[(hakki_W * 3) / 2];
@@ -123,7 +124,7 @@ static void draw_magic(uint8_t alpha) {
       line[dst_idx++] = pB & 0xFF;                                 // G2 | B2
     }
 
-    tft.pushImage12bpp(0, y, hakki_W, 1, line, true);
+    tft.pushImage12bpp(x_offset, y, hakki_W, 1, line, true);
   }
   #else
   static uint16_t line[hakki_W];
@@ -134,7 +135,7 @@ static void draw_magic(uint8_t alpha) {
       //c = swap_rb_565(c);
       line[x] = scale_color_565(c, alpha);
     }
-    tft.pushImageBarebones(0, y, hakki_W, 1, line, true);
+    tft.pushImageBarebones(x_offset, y, hakki_W, 1, line, true);
   }
   #endif
 }
@@ -292,14 +293,17 @@ void scan_games() {
 }
  
 void draw_menu() {
+  int x_offset = 0;
+  if (tft.is_gmt028) x_offset = 20;
+
   tft.fillScreen(0x0000);  
   delay(100);
    
-  tft.drawFilledRect(0, 0, DISPLAY_WIDTH, 50, 0xF800);  
+  tft.drawFilledRect(x_offset, 0, DISPLAY_WIDTH, 50, 0xF800);  
   delay(50);
    
   Serial.println("[MENU] Drawing title...");
-  tft.drawString(20, 10, "NES EMULATOR", 0xFFFF, 0xF800, 2);
+  tft.drawString(20 + x_offset, 10, "NES EMULATOR", 0xFFFF, 0xF800, 2);
    
   Serial.println("[MENU] Drawing game list...");
   int start_y = 70;
@@ -313,34 +317,40 @@ void draw_menu() {
     if (dot) *dot = '\0';
     
     Serial.printf("  [%d] %s\n", i, display_name);
-    tft.drawString(20, start_y + (i * 30), display_name, color, 0x0000, 1);
+    tft.drawString(20 + x_offset, start_y + (i * 30), display_name, color, 0x0000, 1);
   }
   
   Serial.println("[MENU] Drawing controls...");
   #if USE_12BIT
-  tft.drawString(10, 220, "UP/DOWN:Select  A:Play  SELECT:Settings", myPalette444[0xFFFF], 0x0000, 1);
+  tft.drawString(10 + x_offset, 220, "UP/DOWN:Select  A:Play  SELECT:Settings", myPalette444[0xFFFF], 0x0000, 1);
   #else
-  tft.drawString(10, 220, "UP/DOWN:Select  A:Play  SELECT:Settings", 0xFFFF, 0x0000, 1);
+  tft.drawString(10 + x_offset, 220, "UP/DOWN:Select  A:Play  SELECT:Settings", 0xFFFF, 0x0000, 1);
   #endif
   delay(100);
 }
 
 void draw_settings() {
+  int x_offset = 0;
+  if (tft.is_gmt028) x_offset = 20;
+
   tft.fillScreen(0x0000);
   delay(50);
    
-  tft.drawFilledRect(0, 0, DISPLAY_WIDTH, 50, 0x001F); 
+  tft.drawFilledRect(x_offset, 0, DISPLAY_WIDTH, 50, 0x001F); 
   
-  tft.drawString(20, 10, "SETTINGS", 0xFFFF, 0x001F, 2);
+  tft.drawString(20 + x_offset, 10, "SETTINGS", 0xFFFF, 0x001F, 2);
   
-  tft.drawString(20, 80, "Volume: ", 0xFFFF, 0x0000, 1);
+  tft.drawString(20 + x_offset, 80, "Volume: ", 0xFFFF, 0x0000, 1);
   char vol_str[10];
-  snprintf(vol_str, 10, "%d%%", menu_volume);
-  tft.drawString(100, 80, vol_str, 0x07E0, 0x0000, 1);
+  snprintf(vol_str, 10 + x_offset, "%d%%", menu_volume);
+  tft.drawString(100 + x_offset, 80, vol_str, 0x07E0, 0x0000, 1);
   
-  tft.drawString(10, 220, "UP/DOWN:Volume  A:Save  B:Back", 0xFFFF, 0x0000, 1);
+  tft.drawString(10 + x_offset, 220, "UP/DOWN:Volume  A:Save  B:Back", 0xFFFF, 0x0000, 1);
 }
 extern "C" int show_menu() {
+  int x_offset = 0;
+  if (tft.is_gmt028) x_offset = 20;
+
   Serial.println("\n[MENU] Starting menu system...");
 
  show_magic();
@@ -368,6 +378,8 @@ extern "C" int show_menu() {
     int y_pos = 50 + (screen_idx * 40);
     uint16_t bg = selected ? 0xF800 : 0x0000;
     uint16_t fg = 0xFFFF;
+    int x_offset = 0;
+    if (tft.is_gmt028) x_offset = 20;
     
     char display_name[32];
     strncpy(display_name, game_list.names[game_idx], 31);
@@ -375,31 +387,31 @@ extern "C" int show_menu() {
     char *dot = strchr(display_name, '.');
     if (dot) *dot = '\0';
     #if USE_12BIT
-    tft.drawFilledRect_12bit(0, y_pos - 5, DISPLAY_WIDTH, 35, bg);
+    tft.drawFilledRect_12bit(x_offset, y_pos - 5, DISPLAY_WIDTH, 35, bg);
     #else
-    tft.drawFilledRect(0, y_pos - 5, DISPLAY_WIDTH, 35, bg);
+    tft.drawFilledRect(x_offset, y_pos - 5, DISPLAY_WIDTH, 35, bg);
     #endif
-    tft.drawString(20, y_pos, display_name, fg, bg, 1);
+    tft.drawString(20 + x_offset, y_pos, display_name, fg, bg, 1);
   };
   
   while (in_menu) {
     if (needs_full_redraw) {
       tft.fillScreen(0x0000); 
-      tft.drawString(10, 10, "GAME MENU", 0xFFFF, 0x0000, 2);
+      tft.drawString(10 + x_offset, 10, "GAME MENU", 0xFFFF, 0x0000, 2);
       
       for (int i = 0; i < 4 && (top_index + i) < game_list.count; i++) {
         draw_menu_item(i, top_index + i, (top_index + i) == game_list.selected);
       }
       
-      tft.drawString(10, DISPLAY_HEIGHT - 40, "UP/DN: Select", 0x07E0, 0x0000, 1);
-      tft.drawString(10, DISPLAY_HEIGHT - 20, "A: Play  SEL: Settings", 0x07E0, 0x0000, 1);
+      tft.drawString(10 + x_offset, DISPLAY_HEIGHT - 40, "UP/DN: Select", 0x07E0, 0x0000, 1);
+      tft.drawString(10 + x_offset, DISPLAY_HEIGHT - 20, "A: Play  SEL: Settings", 0x07E0, 0x0000, 1);
       
       last_selected = game_list.selected;
       needs_full_redraw = false;
       needs_list_redraw = false;
     } 
     else if (needs_list_redraw) {
-      tft.drawFilledRect(0, 45, DISPLAY_WIDTH, 155, 0x0000); 
+      tft.drawFilledRect(x_offset, 45, DISPLAY_WIDTH, 155, 0x0000); 
       
       for (int i = 0; i < 4 && (top_index + i) < game_list.count; i++) {
         draw_menu_item(i, top_index + i, (top_index + i) == game_list.selected);

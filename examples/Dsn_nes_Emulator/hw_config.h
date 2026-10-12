@@ -33,6 +33,7 @@
 #define MADCTL_PORTRAIT_FLIP   0xC0 // Rotated 180° (240x320)
 #define MADCTL_LANDSCAPE_FLIP  0xA0 // Rotated 270° clockwise (320x240)
 #define MADCTL_ORIENTATION MADCTL_LANDSCAPE
+#define DISPLAY_AUTODETECT true
 
 //video optimization
 //to test overall performance bypass alternating chunks 1 disable rolling chunks
@@ -84,6 +85,7 @@
   #define SD_MOSI 38//2 //CMD need pullup
   #define SD_MISO 40//1 //D0 //need pullup
 #endif
+#define BLK_PIN 13 // Your backlight GPIO pin
 
 // I2S Audio Pins (MAX98357A or similar DAC)
 #define I2S_DO 4   // DIN on MAX98357A

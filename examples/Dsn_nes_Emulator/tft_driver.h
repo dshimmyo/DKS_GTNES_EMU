@@ -147,7 +147,6 @@ private:
     static constexpr int TFT_SCK = HW_TFT_SCK;//12;
     static constexpr int TFT_MOSI = HW_TFT_MOSI;//11;
     static constexpr int TFT_MISO = -1;
-        
    // --- Core Primitives ---
 
     void tft_send_cmd(uint8_t cmd) {
@@ -218,6 +217,8 @@ private:
     }
   public:
     TFTDriver() {}
+    bool is_gmt028 = false;
+
     // Pre-transfer callback that automatically sets DC high for pixel data
     static void IRAM_ATTR lcd_spi_pre_transfer_callback(spi_transaction_t *t) {
         // Assert DC pin HIGH for data transmission
@@ -229,7 +230,24 @@ private:
             GPIO.out1_w1ts.val = (1UL << (HW_TFT_DC - 32));
         #endif
     }
+
+    void detect_gmt028_display() {
+        // Configure as input with weak internal pull-up (~45k ohm)
+        pinMode(BLK_PIN, INPUT_PULLUP);
+        delay(10); // Allow line voltage to settle
+        
+        // The transistor on the GMT028 BLK pin pulls the weak internal pull-up LOW.
+        // An unconnected or un-pulled pin will stay HIGH.
+        bool _is_gmt028 = (digitalRead(BLK_PIN) == LOW);
+
+        // Reconfigure pin for output to drive the backlight
+        pinMode(BLK_PIN, OUTPUT);
+        digitalWrite(BLK_PIN, HIGH);
+        is_gmt028 = _is_gmt028;
+        //return is_gmt028;
+    }
     void init() {
+        if (DISPLAY_AUTODETECT) detect_gmt028_display();
         pinMode(TFT_DC, OUTPUT);
         pinMode(TFT_RST, OUTPUT);
         pinMode(TFT_CS, OUTPUT);
@@ -308,7 +326,7 @@ private:
         spi_write_cmd(TFT_DISPON);
         delay(50);
 
-        if (HW_TFT_INVERT) spi_write_cmd(TFT_INVOFF);
+        if (HW_TFT_INVERT && !is_gmt028) spi_write_cmd(TFT_INVOFF);
         else spi_write_cmd(TFT_INVON);
         delay(10);
 
