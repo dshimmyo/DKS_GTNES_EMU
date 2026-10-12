@@ -85,7 +85,7 @@
   #define SD_MOSI 38//2 //CMD need pullup
   #define SD_MISO 40//1 //D0 //need pullup
 #endif
-#define BLK_PIN 13 // Your backlight GPIO pin
+#define BLK_PIN 44//44rx //13 // Your backlight GPIO pin
 
 // I2S Audio Pins (MAX98357A or similar DAC)
 #define I2S_DO 4   // DIN on MAX98357A
