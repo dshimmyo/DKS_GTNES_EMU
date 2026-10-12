@@ -577,13 +577,20 @@ extern "C" void osd_release_romdata(void) {
     global_rom_size = 0;
   }
 }
-
+ void setup_analog_audio_timer();
 extern "C" int osd_init_sound(void) {
   if (!runtime_sound_enabled) {
     Serial.println("Audio disabled by runtime config (-sound not set)");
     return 0;
   }
-#if ENABLE_SOUND && !USE_ANALOG_AUDIO
+#if ENABLE_SOUND
+  #if USE_ANALOG_AUDIO
+    setup_analog_audio_timer();
+    ledcAttach(AUDIO_PWM_PIN, 100000, 8);
+
+    Serial.println("Sound disabled in configuration");
+  return 0;
+  #else
   Serial.println("Initializing I2S audio...");
 i2s_config_t i2s_config = {
     .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
@@ -617,12 +624,9 @@ i2s_config_t i2s_config = {
   Serial.println("I2S audio initialized successfully");
 
   return 0;
-#else
-  if (ENABLE_SOUND && USE_ANALOG_AUDIO) ledcAttach(AUDIO_PWM_PIN, 100000, 8);
+  #endif //analog
 
-  Serial.println("Sound disabled in configuration");
-  return 0;
-#endif
+#endif//enable sound
 }
 
 extern "C" void osd_getsoundinfo(sndinfo_t *info) {
@@ -1048,52 +1052,84 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
 #endif //rolling
 #endif DOWNSCALE
 
-#if ENABLE_SOUND && !USE_ANALOG_AUDIO
-void osd_getsamples(int16_t *buffer, int count) {
-  if (count <= 0 || buffer == NULL) return;
-// #if DEBUG
-//   Serial.printf("before audio: %lu\n", last_print);
-// #endif
-  // Process volume scaling and clamping
-  for (int i = 0; i < count; i++) {
-    int32_t sample = (buffer[i] * master_volume) >> 7;
-    if (sample > 32767) sample = 32767;
-    else if (sample < -32768) sample = -32768;
-    buffer[i] = (int16_t)sample;
+#if ENABLE_SOUND
+  #if USE_ANALOG_AUDIO
+  #include <Arduino.h>
+
+  #define RING_BUF_SIZE 2048
+  static uint8_t pwm_ring_buffer[RING_BUF_SIZE];
+  static volatile uint16_t rb_head = 0;
+  static volatile uint16_t rb_tail = 0;
+
+  hw_timer_t *audio_timer = NULL;
+
+  // 44.1 kHz Interrupt Handler: Pops 1 sample and updates PWM
+  void IRAM_ATTR onAudioTimer() {
+    if (rb_head != rb_tail) {
+      uint8_t sample = pwm_ring_buffer[rb_tail];
+      rb_tail = (rb_tail + 1) % RING_BUF_SIZE;
+      ledcWrite(0, sample);
+    } else {
+      // Underflow guard: Hold output at center DC midpoint (1.65V)
+      ledcWrite(0, 128); 
+    }
   }
 
-  size_t bytes_written = 0;
-  // Blocking write: This turns the I2S hardware DAC into the master clock governor
-  i2s_write(I2S_NUM_0, (const char *)buffer, count * sizeof(int16_t), &bytes_written, portMAX_DELAY);
-// #if DEBUG
-//   Serial.printf("after audio: %lu\n", last_print);
-// #endif
-
+void setup_analog_audio_timer() {
+  // Configures timer base clock to exactly 44,100 Hz
+  audio_timer = timerBegin(AUDIO_SAMPLE_RATE); 
+  
+  timerAttachInterrupt(audio_timer, &onAudioTimer);
+  
+  // Trigger alarm on every 1 tick (exactly 44,100 Hz)
+  timerAlarm(audio_timer, 1, true, 0); 
 }
-#endif
+  #else //analog
+    void osd_getsamples(int16_t *buffer, int count) {
+      if (count <= 0 || buffer == NULL) return;
 
-extern "C" void osd_flush_sound(){
+      // Process volume scaling and clamping
+      for (int i = 0; i < count; i++) {
+        int32_t sample = (buffer[i] * master_volume) >> 7;
+        if (sample > 32767) sample = 32767;
+        else if (sample < -32768) sample = -32768;
+        buffer[i] = (int16_t)sample;
+      }
+
+      size_t bytes_written = 0;
+      // Blocking write: This turns the I2S hardware DAC into the master clock governor
+      i2s_write(I2S_NUM_0, (const char *)buffer, count * sizeof(int16_t), &bytes_written, portMAX_DELAY);
+
+    }
+  #endif //analog
+#endif //enable sound
+
+
+
+extern "C" void osd_flush_sound() {
   #if ENABLE_SOUND
   int samples_needed = AUDIO_SAMPLE_RATE / 60;
-    #if !USE_ANALOG_AUDIO
-      //if (runtime_sound_enabled && emulator_audio_callback) {
-      if (samples_needed < 1) samples_needed = 1;
+  if (samples_needed < 1) samples_needed = 1;
 
-      //memset(mono_buffer, 0, samples_needed * 2);
-      emulator_audio_callback(mono_buffer, samples_needed);
+  if (emulator_audio_callback) {
+    emulator_audio_callback(mono_buffer, samples_needed);
+  }
 
-
-      //}
-      osd_getsamples(mono_buffer, samples_needed);
-    #else
-      int sample_count = samples_needed;
-
-      for (int i = 0; i < sample_count; i++) {
-        // Write duty cycle directly to hardware PWM register (non-blocking)
-        output_pwm_sample(mono_buffer[i]);
+  #if !USE_ANALOG_AUDIO
+    osd_getsamples(mono_buffer, samples_needed);
+  #else
+    // Push fresh samples to the non-blocking ring buffer
+    for (int i = 0; i < samples_needed; i++) {
+      uint8_t pwm_val = (uint8_t)((mono_buffer[i] + 32768) >> 8);
+      
+      uint16_t next_head = (rb_head + 1) % RING_BUF_SIZE;
+      if (next_head != rb_tail) { // Avoid overflow if buffer is full
+        pwm_ring_buffer[rb_head] = pwm_val;
+        rb_head = next_head;
       }
-    #endif
-  #endif //enable sound
+    }
+  #endif
+  #endif
 }
 
 extern "C" void vid_flush() {
