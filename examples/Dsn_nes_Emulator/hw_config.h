@@ -7,6 +7,8 @@
 #define DEBUG 1
 
 #define ENABLE_SOUND 1
+#define USE_ANALOG_AUDIO 0
+
 // i2s audio
 // for normal use: use 8 buffers, 256 length for 60fps
 //12 512 made it much worse
@@ -18,8 +20,7 @@
 #define AUDIO_VOLUME 200 //up to 200
 #define DMA_BUFFER_COUNT 8//4
 #define DMA_BUFFER_LENGTH (AUDIO_SAMPLE_RATE/60) + 128 //799//512//256
-// experimental analog pwm audio
-#define USE_ANALOG_AUDIO 0
+// experimental analog pwm audio - don't use this, the fps was tanking and the audio was inaudible
 
 //display settings
 #define HW_TFT_INVERT 1     // depends on the screen
@@ -72,20 +73,24 @@
 #define USE_SD_MMC 0 //don't use with esp32s3_zero
 
 //pin assignments:
-#if ESP32S3_ZERO
+#if ESP32S3_ZERO //plan on moving pins
+  #define SD_CS   42// switch to pin 13 //cs supposedly needs a pullup ***
+  #define SD_MOSI 15// //CMD , shared, unnecessary can switch over to 11 ***
+  #define SD_SCK  14// //shared, unnecessary can switch over to 12 ***
+  #define SD_MISO 16////D0 , not actually shared because tft don't need inputs switch to pin gpio 43 (TX)
+  // #define SD_CS   13// pin 13 is available now that Analog Audio is out
+  // #define SD_MOSI 11// //CMD , shared with tft to free up pad 15
+  // #define SD_SCK  12// shared with tft to free up pad 14
+  // #define SD_MISO 43// switch to TX pin to free up pad 16
 
-  #define SD_CS   42//41
-  #define SD_SCK  14//42
-  #define SD_MOSI 15//2 //CMD need pullup
-  #define SD_MISO 16//1 //D0 //need pullup
 #else
   // Onboard SD Card Pins for ESP32-S3-CAM 
-  #define SD_CS   42//41
-  #define SD_SCK  39//42
-  #define SD_MOSI 38//2 //CMD need pullup
-  #define SD_MISO 40//1 //D0 //need pullup
+  #define SD_CS   42//
+  #define SD_MOSI 38// //CMD //shared
+  #define SD_SCK  39// shared
+  #define SD_MISO 40// //D0 //shared
 #endif
-#define BLK_PIN 44//44rx //13 // Your backlight GPIO pin
+#define BLK_PIN 44//44 RX PIN!// Your backlight GPIO pin
 
 // I2S Audio Pins (MAX98357A or similar DAC)
 #define I2S_DO 4   // DIN on MAX98357A
@@ -100,10 +105,10 @@
 // #define SD_CS   14
 
 // Analog Audio (PWM replacing I2S)
-#define AUDIO_PWM_PIN    13   // Single GPIO pin to passive RC filter & LM358
+//#define AUDIO_PWM_PIN    13   // Single GPIO pin to passive RC filter & LM358
 
 // TFT Display Pins (ST7789)
-#define HW_TFT_MOSI 11   // Data In
+#define HW_TFT_MOSI 11   // Data In (no mosi)
 #define HW_TFT_SCK 12    // Clock
 #define HW_TFT_CS 10     // Chip Select
 #define HW_TFT_DC 3//8//15     // Data/Command
@@ -115,7 +120,7 @@
 #define GPAD_SHIFT_REG_CLOCK  8//3//42  // CD4021 Pin 10 (CLK)
 
 // Analog Input
-#define PADDLE_ADC_PIN 7
+#define PADDLE_ADC_PIN 7 //will be made redundant by adc shift register update
 
 
 
