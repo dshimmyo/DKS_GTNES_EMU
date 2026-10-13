@@ -7,7 +7,7 @@
 #define DEBUG 1
 
 #define ENABLE_SOUND 1
-#define USE_ANALOG_AUDIO 0
+//#define USE_ANALOG_AUDIO 0 //never again!
 
 // i2s audio
 // for normal use: use 8 buffers, 256 length for 60fps
@@ -23,7 +23,7 @@
 // experimental analog pwm audio - don't use this, the fps was tanking and the audio was inaudible
 
 //display settings
-#define HW_TFT_INVERT 1     // depends on the screen
+#define HW_TFT_INVERT 1 // gmt028 needs invert , ST7789V3 does not
 #define HW_TFT_DISPLAY_WIDTH 320 //280
 #define HW_TFT_DISPLAY_HEIGHT 240
 #define HW_TFT_DISPLAY_XOFFSET 0//-20
@@ -34,7 +34,8 @@
 #define MADCTL_PORTRAIT_FLIP   0xC0 // Rotated 180° (240x320)
 #define MADCTL_LANDSCAPE_FLIP  0xA0 // Rotated 270° clockwise (320x240)
 #define MADCTL_ORIENTATION MADCTL_LANDSCAPE
-#define DISPLAY_AUTODETECT true
+//#define DISPLAY_AUTODETECT false //no longer useful if I'm going to add a BLK pin to the gmt028
+#define IS_GMT028 false //overrides invert and offset
 
 //video optimization
 //to test overall performance bypass alternating chunks 1 disable rolling chunks
@@ -63,6 +64,7 @@
 // #define PADDLE_INMIN 1024//1280//0
 // #define PADDLE_INMAX 3072//2816//4096
 
+//just go wide open and trust arkanoid's mapping
 #define PADDLE_INMIN 0
 #define PADDLE_INMAX 4096
 
@@ -70,7 +72,7 @@
 #define PADDLE_OUTMAX 0xFF//0xF0
 
 #define ESP32S3_ZERO 1
-#define USE_SD_MMC 0 //don't use with esp32s3_zero
+#define USE_SD_MMC 0 //doesn't work with esp32s3_zero
 
 //pin assignments:
 #if ESP32S3_ZERO //plan on moving pins
@@ -90,7 +92,7 @@
   #define SD_SCK  39// shared
   #define SD_MISO 40// //D0 //shared
 #endif
-#define BLK_PIN 44//44 RX PIN!// Your backlight GPIO pin
+#define TFT_BLK_PIN 44//44 RX PIN!// Your backlight GPIO pin
 
 // I2S Audio Pins (MAX98357A or similar DAC)
 #define I2S_DO 4   // DIN on MAX98357A

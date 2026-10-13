@@ -10,9 +10,13 @@
 
 #include <FS.h>
 #include "tft_driver.h"
-#include "turning.h"
+//#include "turning.h"
+#include "SplashScreen.h"
 
-#if ENABLE_SOUND && !USE_ANALOG_AUDIO
+#define SplashScreen_W 280
+#define SplashScreen_H 240
+
+#if ENABLE_SOUND
   #include <driver/i2s.h>
 #endif
 
@@ -42,23 +46,23 @@ extern "C" int nes_get_gamepad_state();
 // static uint8_t interlace_field = 0;
 static unsigned long last_print = 0;
 
-// Helper function sitting at file scope
-static void output_pwm_sample(int16_t raw_sample) {
-  int32_t sample = raw_sample;
+// // Helper function sitting at file scope
+// static void output_pwm_sample(int16_t raw_sample) {
+//   int32_t sample = raw_sample;
 
-  // Apply volume / attenuation math
-  sample = (sample * master_volume) / 100;
+//   // Apply volume / attenuation math
+//   sample = (sample * master_volume) / 100;
 
-  // Clamp 16-bit signed limits
-  if (sample > 32767) sample = 32767;
-  if (sample < -32768) sample = -32768;
+//   // Clamp 16-bit signed limits
+//   if (sample > 32767) sample = 32767;
+//   if (sample < -32768) sample = -32768;
 
-  // Convert 16-bit signed (-32768..32767) to 8-bit unsigned (0..255)
-  uint8_t pwm_duty = (uint8_t)(((sample + 32768) >> 8) & 0xFF);
+//   // Convert 16-bit signed (-32768..32767) to 8-bit unsigned (0..255)
+//   uint8_t pwm_duty = (uint8_t)(((sample + 32768) >> 8) & 0xFF);
 
-  // Write duty cycle to hardware timer on GPIO 13
-  ledcWrite(AUDIO_PWM_PIN, pwm_duty);
-}
+//   // Write duty cycle to hardware timer on GPIO 13
+//   ledcWrite(AUDIO_PWM_PIN, pwm_duty);
+// }
 
 static inline uint16_t scale_color_565(uint16_t color565, uint8_t alpha) {
     // Extract raw 5-6-5 channels
@@ -98,21 +102,22 @@ static uint16_t swap_rb_444(uint16_t color) {
   uint16_t color444 = (r << 8) | (g << 4) | b;
   return color444;//(uint16_t)((b << 11) | (g << 5) | r);
 }
+
 static int phase = 0;
 
 static void draw_magic(uint8_t alpha) {
-  int x_offset = (HW_TFT_DISPLAY_WIDTH - hakki_W)>>1;// 20;
+  int x_offset = (HW_TFT_DISPLAY_WIDTH - SplashScreen_W)>>1;// 20;
 #if USE_12BIT
   // 12bpp requires 1.5 bytes per pixel (e.g., 256px -> 384 bytes)
-  static uint8_t line[(hakki_W * 3) / 2];
+  static uint8_t line[(SplashScreen_W * 3) / 2];
 
-  for (int y = 0; y < hakki_H; y++) {
-    int row = y * hakki_W;
+  for (int y = 0; y < SplashScreen_H; y++) {
+    int row = y * SplashScreen_W;
     int dst_idx = 0;
 
-    for (int x = 0; x < hakki_W; x += 2) {
-      uint16_t cA = pgm_read_word(&hakki[row + x]);
-      uint16_t cB = pgm_read_word(&hakki[row + x + 1]);
+    for (int x = 0; x < SplashScreen_W; x += 2) {
+      uint16_t cA = pgm_read_word(&SplashScreen[row + x]);
+      uint16_t cB = pgm_read_word(&SplashScreen[row + x + 1]);
 
       // scale_color_444 returns 12-bit color formatted as 0x0RGB
       uint16_t pA = scale_color_444(cA, alpha);
@@ -124,18 +129,18 @@ static void draw_magic(uint8_t alpha) {
       line[dst_idx++] = pB & 0xFF;                                 // G2 | B2
     }
 
-    tft.pushImage12bpp(x_offset, y, hakki_W, 1, line, true);
+    tft.pushImage12bpp(x_offset, y, SplashScreen_W, 1, line, true);
   }
   #else
-  static uint16_t line[hakki_W];
-  for (int y = 0; y < hakki_H; y++) {
-    int row = y * hakki_W;
-    for (int x = 0; x < hakki_W; x++) {
-      uint16_t c = pgm_read_word(&hakki[row + x]);
+  static uint16_t line[SplashScreen_W];
+  for (int y = 0; y < SplashScreen_H; y++) {
+    int row = y * SplashScreen_W;
+    for (int x = 0; x < SplashScreen_W; x++) {
+      uint16_t c = pgm_read_word(&SplashScreen[row + x]);
       //c = swap_rb_565(c);
       line[x] = scale_color_565(c, alpha);
     }
-    tft.pushImageBarebones(x_offset, y, hakki_W, 1, line, true);
+    tft.pushImageBarebones(x_offset, y, SplashScreen_W, 1, line, true);
   }
   #endif
 }
@@ -352,8 +357,9 @@ extern "C" int show_menu() {
   if (tft.is_gmt028) x_offset = 20;
 
   Serial.println("\n[MENU] Starting menu system...");
+  digitalWrite(TFT_BLK_PIN, LOW);
 
- show_magic();
+  show_magic();
   
   scan_games();
   Serial.printf("[MENU] Found %d games\n", game_list.count);
@@ -577,33 +583,27 @@ extern "C" void osd_release_romdata(void) {
     global_rom_size = 0;
   }
 }
- void setup_analog_audio_timer();
+// void setup_analog_audio_timer();
 extern "C" int osd_init_sound(void) {
   if (!runtime_sound_enabled) {
     Serial.println("Audio disabled by runtime config (-sound not set)");
     return 0;
   }
 #if ENABLE_SOUND
-  #if USE_ANALOG_AUDIO
-    setup_analog_audio_timer();
-    ledcAttach(AUDIO_PWM_PIN, 100000, 8);
 
-    Serial.println("Sound disabled in configuration");
-  return 0;
-  #else
   Serial.println("Initializing I2S audio...");
-i2s_config_t i2s_config = {
-    .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
-    .sample_rate = AUDIO_SAMPLE_RATE,//22050, // Match your emulator core output rate (e.g. 22050 or 44100)
-    .bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT,
-    .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT, //I2S_CHANNEL_FMT_ONLY_LEFT, //
-    .communication_format = I2S_COMM_FORMAT_STAND_I2S,
-    .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
-    .dma_buf_count = DMA_BUFFER_COUNT,//12,//8,   // Increase from 2-4 to 8
-    .dma_buf_len = DMA_BUFFER_LENGTH,//256,//512,//256   // Increase buffer length (e.g., 256 to 512)
-    .use_apll = false,
-    .tx_desc_auto_clear = true // Automatically clear DMA descriptors on underrun to prevent loud buzz
-};
+  i2s_config_t i2s_config = {
+      .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
+      .sample_rate = AUDIO_SAMPLE_RATE,//22050, // Match your emulator core output rate (e.g. 22050 or 44100)
+      .bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT,
+      .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT, //I2S_CHANNEL_FMT_ONLY_LEFT, //
+      .communication_format = I2S_COMM_FORMAT_STAND_I2S,
+      .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
+      .dma_buf_count = DMA_BUFFER_COUNT,//12,//8,   // Increase from 2-4 to 8
+      .dma_buf_len = DMA_BUFFER_LENGTH,//256,//512,//256   // Increase buffer length (e.g., 256 to 512)
+      .use_apll = false,
+      .tx_desc_auto_clear = true // Automatically clear DMA descriptors on underrun to prevent loud buzz
+  };
   i2s_pin_config_t pin_config = {
     .bck_io_num = I2S_BCK,
     .ws_io_num = I2S_WS,
@@ -624,7 +624,7 @@ i2s_config_t i2s_config = {
   Serial.println("I2S audio initialized successfully");
 
   return 0;
-  #endif //analog
+  //#endif //analog
 
 #endif//enable sound
 }
@@ -640,7 +640,7 @@ extern "C" void osd_setsound(void (*playfunc)(void *buffer, int length)) {
 
 extern "C" void osd_stopsound(void) {
   if (!runtime_sound_enabled) return;
-#if ENABLE_SOUND && !USE_ANALOG_AUDIO
+#if ENABLE_SOUND
   i2s_zero_dma_buffer(I2S_NUM_0);
 #endif
 }
@@ -1053,55 +1053,22 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
 #endif DOWNSCALE
 
 #if ENABLE_SOUND
-  #if USE_ANALOG_AUDIO
-  #include <Arduino.h>
+  void osd_getsamples(int16_t *buffer, int count) {
+    if (count <= 0 || buffer == NULL) return;
 
-  #define RING_BUF_SIZE 2048
-  static uint8_t pwm_ring_buffer[RING_BUF_SIZE];
-  static volatile uint16_t rb_head = 0;
-  static volatile uint16_t rb_tail = 0;
-
-  hw_timer_t *audio_timer = NULL;
-
-  // 44.1 kHz Interrupt Handler: Pops 1 sample and updates PWM
-  void IRAM_ATTR onAudioTimer() {
-    if (rb_head != rb_tail) {
-      uint8_t sample = pwm_ring_buffer[rb_tail];
-      rb_tail = (rb_tail + 1) % RING_BUF_SIZE;
-      ledcWrite(0, sample);
-    } else {
-      // Underflow guard: Hold output at center DC midpoint (1.65V)
-      ledcWrite(0, 128); 
+    // Process volume scaling and clamping
+    for (int i = 0; i < count; i++) {
+      int32_t sample = (buffer[i] * master_volume) >> 7;
+      if (sample > 32767) sample = 32767;
+      else if (sample < -32768) sample = -32768;
+      buffer[i] = (int16_t)sample;
     }
+
+    size_t bytes_written = 0;
+    // Blocking write: This turns the I2S hardware DAC into the master clock governor
+    i2s_write(I2S_NUM_0, (const char *)buffer, count * sizeof(int16_t), &bytes_written, portMAX_DELAY);
+
   }
-
-void setup_analog_audio_timer() {
-  // Configures timer base clock to exactly 44,100 Hz
-  audio_timer = timerBegin(AUDIO_SAMPLE_RATE); 
-  
-  timerAttachInterrupt(audio_timer, &onAudioTimer);
-  
-  // Trigger alarm on every 1 tick (exactly 44,100 Hz)
-  timerAlarm(audio_timer, 1, true, 0); 
-}
-  #else //analog
-    void osd_getsamples(int16_t *buffer, int count) {
-      if (count <= 0 || buffer == NULL) return;
-
-      // Process volume scaling and clamping
-      for (int i = 0; i < count; i++) {
-        int32_t sample = (buffer[i] * master_volume) >> 7;
-        if (sample > 32767) sample = 32767;
-        else if (sample < -32768) sample = -32768;
-        buffer[i] = (int16_t)sample;
-      }
-
-      size_t bytes_written = 0;
-      // Blocking write: This turns the I2S hardware DAC into the master clock governor
-      i2s_write(I2S_NUM_0, (const char *)buffer, count * sizeof(int16_t), &bytes_written, portMAX_DELAY);
-
-    }
-  #endif //analog
 #endif //enable sound
 
 
@@ -1115,20 +1082,7 @@ extern "C" void osd_flush_sound() {
     emulator_audio_callback(mono_buffer, samples_needed);
   }
 
-  #if !USE_ANALOG_AUDIO
-    osd_getsamples(mono_buffer, samples_needed);
-  #else
-    // Push fresh samples to the non-blocking ring buffer
-    for (int i = 0; i < samples_needed; i++) {
-      uint8_t pwm_val = (uint8_t)((mono_buffer[i] + 32768) >> 8);
-      
-      uint16_t next_head = (rb_head + 1) % RING_BUF_SIZE;
-      if (next_head != rb_tail) { // Avoid overflow if buffer is full
-        pwm_ring_buffer[rb_head] = pwm_val;
-        rb_head = next_head;
-      }
-    }
-  #endif
+  osd_getsamples(mono_buffer, samples_needed);
   #endif
 }
 

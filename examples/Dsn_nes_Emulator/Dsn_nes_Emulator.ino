@@ -52,24 +52,11 @@ void emulator_task(void *pvParameters) {
   vTaskDelete(NULL);
 }
 
-void detect_gmt028_display() {
-  // Configure as input with weak internal pull-up (~45k ohm)
-  pinMode(BLK_PIN, INPUT_PULLUP);
-  delay(10); // Allow line voltage to settle
-  
-  // The transistor on the GMT028 BLK pin pulls the weak internal pull-up LOW.
-  // An unconnected or un-pulled pin will stay HIGH.
-  bool is_gmt028 = (digitalRead(BLK_PIN) == LOW);
-
-  // Reconfigure pin for output to drive the backlight
-  pinMode(BLK_PIN, OUTPUT);
-  digitalWrite(BLK_PIN, HIGH);
-  tft.is_gmt028 = is_gmt028;
-  //return is_gmt028;
-}
-
 void setup() {
   Serial.begin(115200);
+  // Force backlight/power OFF immediately
+  pinMode(TFT_BLK_PIN, OUTPUT);
+  digitalWrite(TFT_BLK_PIN, HIGH);
   delay(100); 
   Serial.println("\n\n====================================");
   Serial.println("Starting DKS NES Emulator Setup");
@@ -168,8 +155,6 @@ void setup() {
   Serial.println("====================================\n");
   delay(100);
   Serial.flush();
-
-
   int selected = show_menu();
   if (selected < 0) {
     Serial.println("No game selected!");

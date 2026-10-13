@@ -217,7 +217,7 @@ private:
     }
   public:
     TFTDriver() {}
-    bool is_gmt028 = false;
+    bool is_gmt028 = IS_GMT028;
 
     // Pre-transfer callback that automatically sets DC high for pixel data
     static void IRAM_ATTR lcd_spi_pre_transfer_callback(spi_transaction_t *t) {
@@ -231,23 +231,23 @@ private:
         #endif
     }
 
-    void detect_gmt028_display() {
-        // Configure as input with weak internal pull-up (~45k ohm)
-        pinMode(BLK_PIN, INPUT_PULLUP);
-        delay(10); // Allow line voltage to settle
+    // void detect_gmt028_display() {
+    //     // Configure as input with weak internal pull-up (~45k ohm)
+    //     pinMode(BLK_PIN, INPUT_PULLUP);
+    //     delay(10); // Allow line voltage to settle
         
-        // The transistor on the GMT028 BLK pin pulls the weak internal pull-up LOW.
-        // An unconnected or un-pulled pin will stay HIGH.
-        bool _is_gmt028 = (digitalRead(BLK_PIN) == LOW);
+    //     // The transistor on the GMT028 BLK pin pulls the weak internal pull-up LOW.
+    //     // An unconnected or un-pulled pin will stay HIGH.
+    //     bool _is_gmt028 = (digitalRead(BLK_PIN) == LOW);
 
-        // Reconfigure pin for output to drive the backlight
-        pinMode(BLK_PIN, OUTPUT);
-        digitalWrite(BLK_PIN, HIGH);
-        is_gmt028 = _is_gmt028;
-        //return is_gmt028;
-    }
+    //     // Reconfigure pin for output to drive the backlight
+    //     pinMode(BLK_PIN, OUTPUT);
+    //     digitalWrite(BLK_PIN, HIGH);
+    //     is_gmt028 = _is_gmt028;
+    //     //return is_gmt028;
+    // }
     void init() {
-        if (DISPLAY_AUTODETECT) detect_gmt028_display();
+        //if (DISPLAY_AUTODETECT) detect_gmt028_display();
         pinMode(TFT_DC, OUTPUT);
         pinMode(TFT_RST, OUTPUT);
         pinMode(TFT_CS, OUTPUT);
