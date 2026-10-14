@@ -43,7 +43,6 @@ static bool runtime_sound_enabled = false;
 
 extern TFTDriver tft;
 extern "C" int nes_get_gamepad_state();
-// static uint8_t interlace_field = 0;
 static unsigned long last_print = 0;
 
 // // Helper function sitting at file scope
@@ -244,6 +243,7 @@ extern "C" {
     uint8_t g_is_arkanoid_game = 0;
     uint8_t g_paddle_debug_print = 0;
     uint8_t ppu_dirty_lines[240];
+    uint8_t field_parity = 0;
 }
 #define MAX_GAMES 50
 struct {
@@ -850,92 +850,90 @@ static inline void pack_2pixels_rgb444(uint8_t *dst, uint16_t pA, uint16_t pB) {
 static uint8_t alternateChunk = 0;
 #define NESSCREENWIDTH_12BIT (int)(NES_SCREEN_WIDTH * 3 / 2)
 
-#if DOWNSCALE_BLIT
-  #if DOWNSCALE_THREE_QUARTERS
+// #if DOWNSCALE_BLIT
+//   #if DOWNSCALE_THREE_QUARTERS //downscale
   
-  void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
+//   void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
 
-    // 3/4 scale scaling: 256x240 source -> 192x180 destination
-    static uint16_t lut_x[192];
-    static uint16_t lut_y[180];
-    static bool lut_init = false;
+//     // 3/4 scale scaling: 256x240 source -> 192x180 destination
+//     static uint16_t lut_x[192];
+//     static uint16_t lut_y[180];
+//     static bool lut_init = false;
 
-    if (!lut_init) {
-        for (int x = 0; x < 192; x++) {
-            lut_x[x] = (x * 4) / 3;
-        }
-        lut_init = true;
-    }
+//     if (!lut_init) {
+//         for (int x = 0; x < 192; x++) {
+//             lut_x[x] = (x * 4) / 3;
+//         }
+//         lut_init = true;
+//     }
 
-#if USE_12BIT
-  for (int y = 0; y < 180; y++) {
-      if (!ppu_dirty_lines[y]) continue;
-      int src_y = (y * 4) / 3;
-      uint8_t *src_row = bmp->line[src_y];
-      //uint8_t *dst_ptr = &frame_buffer[src_y * NESSCREENWIDTH_12BIT];
-      //uint8_t *dst_ptr = (uint8_t *)(frame_buffer + (src_y * NESSCREENWIDTH_12BIT));
-      uint8_t *dst_ptr = ((uint8_t *)frame_buffer) + (src_y * NESSCREENWIDTH_12BIT);
-      for (int x = 0; x < 192; x += 2) {
-          uint16_t pA = myPalette444[src_row[x]];
-          uint16_t pB = myPalette444[src_row[x + 1]];
+//     #if USE_12BIT //downscaleblit downscale3/4
+//   for (int y = 0; y < 180; y++) {
+//       if (!ppu_dirty_lines[y]) continue;
+//       int src_y = (y * 4) / 3;
+//       uint8_t *src_row = bmp->line[src_y];
+//       //uint8_t *dst_ptr = &frame_buffer[src_y * NESSCREENWIDTH_12BIT];
+//       //uint8_t *dst_ptr = (uint8_t *)(frame_buffer + (src_y * NESSCREENWIDTH_12BIT));
+//       uint8_t *dst_ptr = ((uint8_t *)frame_buffer) + (src_y * NESSCREENWIDTH_12BIT);
+//       for (int x = 0; x < 192; x += 2) {
+//           uint16_t pA = myPalette444[src_row[x]];
+//           uint16_t pB = myPalette444[src_row[x + 1]];
 
-          pack_2pixels_rgb444(dst_ptr, pA, pB);
-          dst_ptr += 3;
-      }
-      ppu_dirty_lines[y] = 0;
-  }
-#else
-    for (int y = 0; y < 180; y++) {
-        int src_y = (y * 4) / 3;
-        uint8_t *src_row = bmp->line[src_y];
-        uint32_t *dst32 = (uint32_t *)(frame_buffer + (y * 192));
+//           pack_2pixels_rgb444(dst_ptr, pA, pB);
+//           dst_ptr += 3;
+//       }
+//       ppu_dirty_lines[y] = 0;
+//   }
+//     #else //downscale blit downscale3/4
+//     for (int y = 0; y < 180; y++) {
+//         int src_y = (y * 4) / 3;
+//         uint8_t *src_row = bmp->line[src_y];
+//         uint32_t *dst32 = (uint32_t *)(frame_buffer + (y * 192));
 
-        for (int x = 0; x < 192; x += 4) {
-            uint32_t p0 = myPalette565_swapped[src_row[lut_x[x]]];
-            uint32_t p1 = myPalette565_swapped[src_row[lut_x[x+1]]];
-            uint32_t p2 = myPalette565_swapped[src_row[lut_x[x+2]]];
-            uint32_t p3 = myPalette565_swapped[src_row[lut_x[x+3]]];
+//         for (int x = 0; x < 192; x += 4) {
+//             uint32_t p0 = myPalette565_swapped[src_row[lut_x[x]]];
+//             uint32_t p1 = myPalette565_swapped[src_row[lut_x[x+1]]];
+//             uint32_t p2 = myPalette565_swapped[src_row[lut_x[x+2]]];
+//             uint32_t p3 = myPalette565_swapped[src_row[lut_x[x+3]]];
 
-            *dst32++ = p0 | (p1 << 16);
-            *dst32++ = p2 | (p3 << 16);
-        }
-    }  
-#endif
-  }
-  #else
-    void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
-        if (!bmp || !frame_buffer) return;
-          for (int y = 0; y < 240; y += 2) {//try 
-              uint8_t *src_row = bmp->line[y];
-              #if USE_12BIT
-              //uint8_t *dst_ptr = &frame_buffer[(y>>1) * NESSCREENWIDTH_12BIT];
-              //uint8_t *dst_ptr = (uint8_t *)(frame_buffer + ((y>>1) * NESSCREENWIDTH_12BIT));
-              uint8_t *dst_ptr = ((uint8_t *)frame_buffer) + ((y>>1) * NESSCREENWIDTH_12BIT);
+//             *dst32++ = p0 | (p1 << 16);
+//             *dst32++ = p2 | (p3 << 16);
+//         }
+//     }  
+//       #endif //downscale downscale3/4 12bit
+//   }
+//   #else //downcale downscale3/4
+//     void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
+//         if (!bmp || !frame_buffer) return;
+//           for (int y = 0; y < 240; y += 2) {//try 
+//               uint8_t *src_row = bmp->line[y];
+//               #if USE_12BIT
+//               //uint8_t *dst_ptr = &frame_buffer[(y>>1) * NESSCREENWIDTH_12BIT];
+//               //uint8_t *dst_ptr = (uint8_t *)(frame_buffer + ((y>>1) * NESSCREENWIDTH_12BIT));
+//               uint8_t *dst_ptr = ((uint8_t *)frame_buffer) + ((y>>1) * NESSCREENWIDTH_12BIT);
 
-              for (int x = 0; x < 256; x += 2) {
-                  uint16_t pA = myPalette444[src_row[x]];
-                  uint16_t pB = myPalette444[src_row[x + 1]];
+//               for (int x = 0; x < 256; x += 2) {
+//                   uint16_t pA = myPalette444[src_row[x]];
+//                   uint16_t pB = myPalette444[src_row[x + 1]];
 
-                  pack_2pixels_rgb444(dst_ptr, pA, pB);
-                  dst_ptr += 3;
-              }
-              #else
-              uint16_t *dst_row = &frame_buffer[(y >> 1) * 128];
+//                   pack_2pixels_rgb444(dst_ptr, pA, pB);
+//                   dst_ptr += 3;
+//               }
+//               #else
+//               uint16_t *dst_row = &frame_buffer[(y >> 1) * 128];
 
-              for (int x = 0; x < 256; x += 2) {
-                  dst_row[x >> 1] = myPalette565_swapped[src_row[x]];
-              }
-              #endif
-          }
-    }
-  #endif //downscale 3/4
-#else //downscale_blit
+//               for (int x = 0; x < 256; x += 2) {
+//                   dst_row[x >> 1] = myPalette565_swapped[src_row[x]];
+//               }
+//               #endif
+//           }
+//     }
+//   #endif //downscale 3/4
+// #else //downscale_blit
 
 #if ROLLING_CHUNKS
 inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase) {
     if (!bmp || !frame_buffer) return;
-    // Toggle field parity per frame (0 = even lines, 1 = odd lines)
-    uint8_t field_parity = 0;
 // #if FIVE_CHUNKS_3ON_2OFF
 //     // Active chunks for the current phase (rolling window of 3 contiguous chunks)
 //     uint8_t c1 = phase % 5;
@@ -962,7 +960,7 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
         if (!ppu_dirty_lines[y]) {
             continue; 
         }
-        if ((y<OVER_SCAN_BORDER) || (y>NES_SCREEN_WIDTH-OVER_SCAN_BORDER) ) continue;
+        if ((y<OVER_SCAN_BORDER) || (y>NES_SCREEN_HEIGHT-OVER_SCAN_BORDER) ) continue;
         uint8_t *src_row = bmp->line[y];
         if (!src_row) continue;
         #if USE_12BIT
@@ -994,14 +992,19 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
   }
 }
 #else //rolling
+//normal mode 
   void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
     if (!bmp || !frame_buffer) return;
 
     for (int chunk = chunk_phase; chunk < 4; chunk += 2) {
-      int start_y = chunk * LINES_PER_CHUNK;
-      int end_y = start_y + LINES_PER_CHUNK;
+      int start_y = 0;//chunk * LINES_PER_CHUNK;
+      int end_y = NES_SCREEN_HEIGHT;//start_y + LINES_PER_CHUNK;
 
+   #if BLIT_SCANLINES
+       for (int y = start_y + field_parity; y < end_y; y += 2) {
+   #else
       for (int y = start_y; y < end_y; y++) {
+   #endif
           // Skip line if PPU made no changes to this scanline
           if (!ppu_dirty_lines[y]) {
               continue; 
@@ -1047,10 +1050,10 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
           #endif
           ppu_dirty_lines[y] = 0;
       }
-    }
+    }//chunk
   }
 #endif //rolling
-#endif DOWNSCALE
+//#endif DOWNSCALE
 
 #if ENABLE_SOUND
   void osd_getsamples(int16_t *buffer, int count) {
@@ -1186,6 +1189,7 @@ extern "C" void vid_flush() {
       }
     }
     alternateChunk ^= 1; // Alternate chunk phase (0 or 1)
+    //field_parity ^= 1; //controlled by nes.c
 
     unsigned long push_t = micros() - t1;
     last_display_update = now;

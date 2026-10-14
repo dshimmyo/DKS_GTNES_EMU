@@ -4,7 +4,7 @@
 #define NES_SCREEN_WIDTH 256
 #define NES_SCREEN_HEIGHT 240
 
-#define DEBUG 0
+#define DEBUG 1
 
 #define ENABLE_SOUND 1
 //#define USE_ANALOG_AUDIO 0 //never again!
@@ -49,6 +49,7 @@
 
 #define DOWNSCALE_BLIT false //half res default
 #define DOWNSCALE_THREE_QUARTERS false
+#define BLIT_SCANLINES true
 
 
 //paddle settings

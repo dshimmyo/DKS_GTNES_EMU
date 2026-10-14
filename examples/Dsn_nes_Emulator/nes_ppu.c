@@ -12,6 +12,8 @@
 #include <vid_drv.h>
 #include <nes_pal.h>
 #include <nesinput.h>
+#include "hw_config.h"
+
 
 #pragma GCC optimize("O3")
 #pragma GCC optimize("unroll-loops")
@@ -654,7 +656,7 @@ typedef struct obj_s
    uint8 x_loc;
 } obj_t;
  
-
+#include "esp_attr.h"
 #if BYPASS_SPRITE_LIMIT_CHECKING
 IRAM_ATTR static void ppu_renderoam(uint8 *vidbuf, int scanline)
 {

@@ -32,7 +32,8 @@
 #define  NES_SKIP_LIMIT       (NES_REFRESH_RATE / 5)  
 
 extern void osd_flush_sound(void);
-
+extern uint8 field_parity;
+static uint32 frame_count = 0;
 
 static nes_t nes;
  
@@ -274,8 +275,17 @@ static void nes_renderframe(bool draw_flag)
 
    while (262 != nes.scanline)
    {
-//      ppu_scanline(nes.vidbuf, nes.scanline, draw_flag);
-		ppu_scanline(vid_getbuffer(), nes.scanline, draw_flag);
+      #if BLIT_SCANLINES
+      // Only render pixels for lines matching the current frame's field parity
+      bool line_draw = draw_flag;
+      if (nes.scanline < 240)
+      {
+         line_draw = draw_flag && ((nes.scanline & 1) == field_parity);
+      }
+         ppu_scanline(vid_getbuffer(), nes.scanline, line_draw);
+      #else
+      	ppu_scanline(vid_getbuffer(), nes.scanline, draw_flag);
+      #endif
 
       if (241 == nes.scanline)
       { 
@@ -303,6 +313,12 @@ static void nes_renderframe(bool draw_flag)
    }
 
    nes.scanline = 0;
+   #if BLIT_SCANLINES
+      field_parity ^= 1; // Advance field parity for the next frame
+
+      // frame_count++;
+      // field_parity = ((frame_count >> 1) ^ frame_count) & 1; //attempt to fix mario frame locking in smb
+   #endif
 }
 
 static void system_video(bool draw)
