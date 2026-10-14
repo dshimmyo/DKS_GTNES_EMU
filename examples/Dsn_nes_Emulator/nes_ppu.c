@@ -285,7 +285,8 @@ uint8 ppu_read(uint32 address)
 {
    uint8 value;
     
-   switch (address & 0x2007)
+   // Mirror $2000-$3FFF down to $2000-$2007 to match 16-bit macros (0x2002, 0x2007, etc.)
+   switch (0x2000 | (address & 0x0007))
    {
    case PPU_STAT:
       value = (ppu.stat & 0xE0) | (ppu.latch & 0x1F);
@@ -304,9 +305,12 @@ uint8 ppu_read(uint32 address)
       value = ppu.latch = ppu.vdata_latch; 
       if ((ppu.bg_on || ppu.obj_on) && !ppu.vram_accessible)
       {
+         nes6502_context cpu_ctx;
+         nes6502_getcontext(&cpu_ctx);
+
          ppu.vdata_latch = 0xFF;
-         log_printf("VRAM read at $%04X, scanline %d\n", 
-                    ppu.vaddr, nes_getcontextptr()->scanline);
+         log_printf("VRAM read at $%04X, scanline %d, PC=$%04X\n", 
+                    ppu.vaddr, nes_getcontextptr()->scanline, cpu_ctx.pc_reg);
       }
       else
       {
