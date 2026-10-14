@@ -4,16 +4,13 @@
 #define NES_SCREEN_WIDTH 256
 #define NES_SCREEN_HEIGHT 240
 
-#define DEBUG 1
+#define DEBUG 0
 
 #define ENABLE_SOUND 1
 //#define USE_ANALOG_AUDIO 0 //never again!
 
 // i2s audio
 // for normal use: use 8 buffers, 256 length for 60fps
-//12 512 made it much worse
-//4 512 also sucks
-//8 128 sounds like going thru a fan
 //4 256 should be ideal
 // 44100 Hz / 60 FPS = 735 samples. Add margin for timing jitter.
 #define AUDIO_SAMPLE_RATE 44100 //44100//22050 //16000
@@ -57,16 +54,21 @@
 //paddle settings
 #define DEBUG_PADDLE 0
 
-//90 degrees
-// #define PADDLE_INMIN 1433//1024//1280//0
-// #define PADDLE_INMAX 2662//3072//2816//4096
+// wide open and trust arkanoid's mapping
+// #define PADDLE_INMIN 0
+// #define PADDLE_INMAX 4096
+
+// minor adjustment
+#define PADDLE_INMIN 512 //0
+#define PADDLE_INMAX 3584 //4096
+
 //180 degrees maybe
 // #define PADDLE_INMIN 1024//1280//0
 // #define PADDLE_INMAX 3072//2816//4096
 
-//just go wide open and trust arkanoid's mapping
-#define PADDLE_INMIN 0
-#define PADDLE_INMAX 4096
+//90 degrees
+// #define PADDLE_INMIN 1433//1024//1280//0
+// #define PADDLE_INMAX 2662//3072//2816//4096
 
 #define PADDLE_OUTMIN 0x00//0x62
 #define PADDLE_OUTMAX 0xFF//0xF0
