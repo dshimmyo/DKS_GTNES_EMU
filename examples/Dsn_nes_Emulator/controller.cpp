@@ -74,14 +74,14 @@ extern "C" int IRAM_ATTR nes_get_gamepad_state() {
   // PI-7 (Pin 15) = Left   -> raw bit 6
   // PI-8 (Pin 1)  = Right  -> raw bit 7
 
-  if (buttons & (1 << 0)) state |= NES_A;
-  if (buttons & (1 << 1)) state |= NES_B;
-  if (buttons & (1 << 2)) state |= NES_SELECT;
-  if (buttons & (1 << 3)) state |= NES_START;
-  if (buttons & (1 << 4)) state |= NES_UP;
-  if (buttons & (1 << 5)) state |= NES_DOWN;
-  if (buttons & (1 << 6)) state |= NES_LEFT;
-  if (buttons & (1 << 7)) state |= NES_RIGHT;
+  if (buttons & (1 << 7)) state |= NES_A;
+  if (buttons & (1 << 6)) state |= NES_B;
+  if (buttons & (1 << 5)) state |= NES_SELECT;
+  if (buttons & (1 << 4)) state |= NES_START;
+  if (buttons & (1 << 3)) state |= NES_UP;
+  if (buttons & (1 << 2)) state |= NES_DOWN;
+  if (buttons & (1 << 1)) state |= NES_LEFT;
+  if (buttons & (1 << 0)) state |= NES_RIGHT;
 
   return state;
 }
