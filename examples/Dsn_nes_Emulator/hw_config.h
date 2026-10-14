@@ -55,24 +55,35 @@
 //paddle settings
 #define DEBUG_PADDLE 0
 
-// wide open and trust arkanoid's mapping
+//paddle ranges:
+
+//Target_Angle_degrees * 13.6533 = ADC Span
+//To keep it centered, subtract half the span from 2048 for INMIN, and add half to 2048 for INMAX.
+
+
+// wide open - native potentiometer values 300-ish degrees rotation
 // #define PADDLE_INMIN 0
 // #define PADDLE_INMAX 4096
 
-// minor adjustment
-#define PADDLE_INMIN 512 //0
-#define PADDLE_INMAX 3584 //4096
+// minor remapped adjustment 225 degrees
+// #define PADDLE_INMIN 512 //0
+// #define PADDLE_INMAX 3584 //4096
 
-//180 degrees maybe
+//180 degrees maybe 150
 // #define PADDLE_INMIN 1024//1280//0
 // #define PADDLE_INMAX 3072//2816//4096
+
+//112.5 degrees
+#define PADDLE_INMIN 1280//0
+#define PADDLE_INMAX 2816//4096
 
 //90 degrees
 // #define PADDLE_INMIN 1433//1024//1280//0
 // #define PADDLE_INMAX 2662//3072//2816//4096
 
-#define PADDLE_OUTMIN 0x00//0x62
-#define PADDLE_OUTMAX 0xFF//0xF0
+//arkanoid vaus values
+#define PADDLE_OUTMIN 0x62//0x00//0x62//
+#define PADDLE_OUTMAX 0xF0//0xFF//0xF0//
 
 #define ESP32S3_ZERO 1
 #define USE_SD_MMC 0 //doesn't work with esp32s3_zero

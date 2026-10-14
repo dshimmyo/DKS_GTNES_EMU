@@ -91,22 +91,24 @@ static uint8 get_vsdips1(void)
    return (retrieve_type(INP_VSDIPSW1));
 }
 
-// static inline uint8 map_range(uint32_t val, uint32_t in_min, uint32_t in_max, uint8 out_min, uint8 out_max)
-// {
-//    if (val <= in_min) return out_min;
-//    if (val >= in_max) return out_max;
-
-//    return out_min + (uint8)(((val - in_min) * (out_max - out_min)) / (in_max - in_min));
-// }
-static inline uint8 map_range(uint32_t val, uint32_t in_min, uint32_t in_max)
+static inline uint8 map_range(uint32_t val, uint32_t in_min, uint32_t in_max, uint8 out_min, uint8 out_max)
 {
-   if (val <= in_min) return 0x00;
-   if (val >= in_max) return 0xFF;
+   if (val <= in_min) return out_min;
+   if (val >= in_max) return out_max;
 
-   return (uint8)(((val - in_min) * 0xFF) / (in_max - in_min));
+   return out_min + (uint8)(((val - in_min) * (out_max - out_min)) / (in_max - in_min));
 }
+// static inline uint8 map_range(uint32_t val, uint32_t in_min, uint32_t in_max)
+// {
+//    if (val <= in_min) return 0x00;
+//    if (val >= in_max) return 0xFF;
+
+//    //return (uint8)(((val - in_min) * 0xFF) / (in_max - in_min));
+//    return (uint8)(((int64_t)(val - in_min) * 255) / (in_max - in_min));
+// }
 
 static uint8 latched_pos = 0;
+//uint8 previous_pos = 0;
 static uint8 get_arkanoid(void)
 {
    
@@ -115,8 +117,9 @@ static uint8 get_arkanoid(void)
    if (ark_readcount == 0) {
       // Scale ADC (0..4095) to valid Vaus range (0x62 to 0xF0)
       
-      uint8 raw_pos = map_range(osd_paddle_adc, PADDLE_INMIN, PADDLE_INMAX );// get_filtered_paddle_pos();//map_range(osd_paddle_adc, PADDLE_INMIN, PADDLE_INMAX, PADDLE_OUTMIN, PADDLE_OUTMAX);
-      
+      uint8 raw_pos = map_range(osd_paddle_adc, PADDLE_INMIN, PADDLE_INMAX, PADDLE_OUTMIN, PADDLE_OUTMAX );
+      //if (raw_pos != previous_pos) printf("raw: %d, mapped: %d\n", osd_paddle_adc, raw_pos);
+      //previous_pos = raw_pos;
       // Invert bits for the ROM's EOR #$FF instruction
       latched_pos = raw_pos ^ 0xFF;
    }
