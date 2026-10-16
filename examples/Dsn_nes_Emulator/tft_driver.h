@@ -461,30 +461,28 @@ void clearFullPhysicalScreen(uint16_t color565) {
             uint32_t chunk_bytes = current_lines * bytes_per_line;
             const uint8_t *src_ptr = (const uint8_t *)data + (line * bytes_per_line);
 
-            // CPU prep runs concurrently while previous chunk SPI DMA transfer is in flight
-            memcpy(dma_buf[buf_idx], src_ptr, chunk_bytes);
-
-            // Wait ONLY now for the previous transaction to finish before queueing the new one
+            // Wait ONLY for the previously queued transaction to complete
+            // before re-using the transaction descriptor slot
             if (trans_in_flight) {
                 spi_transaction_t *rtrans;
                 spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
                 trans_in_flight = false;
             }
 
-            // Queue current DMA transfer from the active ping-pong buffer
+            // Zero-Copy: Pass src_ptr directly to hardware DMA
             memset(&trans[buf_idx], 0, sizeof(spi_transaction_t));
             trans[buf_idx].length = chunk_bytes * 8; // Bits
-            trans[buf_idx].tx_buffer = dma_buf[buf_idx];
+            trans[buf_idx].tx_buffer = src_ptr;      // Direct pointer pass-through
 
             if (spi_device_queue_trans(spi_handle, &trans[buf_idx], portMAX_DELAY) == ESP_OK) {
                 trans_in_flight = true;
             }
 
-            // Swap ping-pong buffer index
+            // Toggle descriptor slot (0 or 1)
             buf_idx ^= 1;
         }
 
-        // 6. Drain final chunk transaction before returning
+        // Drain the final chunk's DMA transfer before exiting
         if (trans_in_flight) {
             spi_transaction_t *rtrans;
             spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
