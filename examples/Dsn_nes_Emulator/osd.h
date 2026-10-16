@@ -72,6 +72,7 @@ extern void wait_for_dma_buffer_complete(int buf_idx);
 extern void osd_start_frame(void);
 extern void osd_finish_frame(void);
 extern void osd_init_dma_buffers(void);
+extern void osd_mark_frame_ready(void);
 #endif  
 
 #endif

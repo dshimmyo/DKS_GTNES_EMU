@@ -949,6 +949,14 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
 #endif //rolling
 
 #if PINGPONG_BUFFERS_ENABLED
+
+// Volatile flag to synchronize PPU frame completion with OSD blit
+volatile bool frame_ready = false;
+
+extern "C" void osd_mark_frame_ready(void) {
+    frame_ready = true;
+}
+
 // DMA buffers and SPI transaction structs owned strictly by osd.cpp
 #if USE_12BIT
   #define NES_BYTES_PER_LINE 384 // 256 pixels * 1.5 bytes
@@ -1001,35 +1009,18 @@ static inline void lcd_send_data(const void *data, size_t len_bytes) {
 extern "C" void osd_start_frame(void) {
     if (spi_handle == NULL) return;
 
-    frame_counter++;
-    int drained_this_frame = 0;
-
-    // Drain queued DMA transfers
-    while (in_flight_count > 0) {
-        spi_transaction_t *rtrans;
-        esp_err_t ret = spi_device_get_trans_result(spi_handle, &rtrans, 100 / portTICK_PERIOD_MS);
-        
-        if (ret == ESP_ERR_TIMEOUT) {
-            printf("[FRAME %lu ERR] DMA Get Trans Result TIMED OUT! In-flight was %d\n", 
-                   frame_counter, in_flight_count);
-            break;
-        } else if (ret != ESP_OK) {
-            printf("[FRAME %lu ERR] Get Trans Result Failed: 0x%X\n", frame_counter, ret);
-        } else {
-            in_flight_count--;
-            drained_this_frame++;
+    // Drain previous frame's DMA transfers from SPI queue
+    for (int i = 0; i < NUM_DMA_BUFFERS; i++) {
+        if (trans_in_flight[i]) {
+            spi_transaction_t *rtrans;
+            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+            trans_in_flight[i] = false;
         }
     }
 
-    // Warn if DC pin is about to be dropped LOW with orphaned transactions
-    if (in_flight_count > 0) {
-        printf("[FRAME %lu COLLISION] Pulling DC LOW for Commands with %d DMA trans still in flight!\n", 
-               frame_counter, in_flight_count);
-    }
-
-    // Issue ST7789 commands
-    static const uint8_t caset[4] = { 0, 32, 1, 31 }; 
-    static const uint8_t paset[4] = { 0, 0, 0, 239 }; 
+    // Reset ST7789 window address
+    static const uint8_t caset[4] = { 0, 32, 1, 31 }; // Cols 32..287
+    static const uint8_t paset[4] = { 0, 0, 0, 239 }; // Rows 0..239
 
     lcd_send_cmd(0x2A);
     lcd_send_data(caset, 4);
@@ -1111,21 +1102,21 @@ extern "C" void osd_blit_chunk(int chunk) {//wireframe test
 }
 #else
 extern "C" void osd_blit_chunk(int chunk) {
-    if (chunk < 0 || chunk > 3) return;
+  if (chunk < 0 || chunk >= NUM_DMA_BUFFERS) return;
 
-    uint8_t *dst_buf = dma_buf[chunk];
-    if (!dst_buf) return;
+  uint8_t *dst_buf = dma_buf[chunk];
+  if (!dst_buf) return;
 
-    bitmap_t *bmp = vid_getbuffer();
-    if (!bmp) {
-        memset(dst_buf, 0, NES_CHUNK_SIZE);
-        return;
-    }
+  bitmap_t *bmp = vid_getbuffer();
+  if (!bmp) {
+      memset(dst_buf, 0, NES_CHUNK_SIZE);
+      return;
+  }
 
-    int start_y = chunk * 60;
-    int end_y = start_y + 60;
+  int start_y = chunk * 60;
+  int end_y = start_y + 60;
 
-    for (int y = start_y; y < end_y; y++) {
+  for (int y = start_y; y < end_y; y++) {
         int local_y = y - start_y; // 0..59 offset inside current chunk
 
         #if USE_12BIT
@@ -1187,8 +1178,11 @@ extern "C" void osd_blit_chunk(int chunk) {
             *dst32++ = p2 | (p3 << 16);
         }
         #endif
-
         ppu_dirty_lines[y] = 0;
+    }
+    // Reset flag after last chunk processes
+    if (chunk == 3) {
+        frame_ready = false;
     }
 }
 // extern "C" void osd_blit_chunk(int chunk) {//test version

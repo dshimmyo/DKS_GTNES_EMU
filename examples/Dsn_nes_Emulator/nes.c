@@ -342,9 +342,10 @@ static void nes_renderframe(bool draw_flag)
    #if BLIT_SCANLINES
       field_parity ^= 1; // Advance field parity for the next frame
    #endif
-   // #if PINGPONG_BUFFERS_ENABLED
-   // osd_finish_frame();
-   // #endif
+   #if PINGPONG_BUFFERS_ENABLED
+   osd_mark_frame_ready();
+   //osd_finish_frame();
+   #endif
 }
 
 static void system_video(bool draw)
