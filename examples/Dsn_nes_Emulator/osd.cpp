@@ -837,6 +837,28 @@ extern "C" bool vid_preload_rom(const char *path) {
   return true;
 }
 
+#if USE_12BIT
+
+// Packs two 12-bit 0x0RGB palette entries into 3 sequential SPI bytes
+static inline void pack_2pixels_rgb444(uint8_t *dst, uint16_t pA, uint16_t pB) {
+    dst[0] = (pA >> 4) & 0xFF;                         // R_A (4b) | G_A (4b)
+    dst[1] = ((pA & 0x0F) << 4) | ((pB >> 8) & 0x0F);  // B_A (4b) | R_B (4b)
+    dst[2] = pB & 0xFF;                                // G_B (4b) | B_B (4b)
+}
+#endif
+
+static uint8_t alternateChunk = 0;
+#define NESSCREENWIDTH_12BIT (int)(NES_SCREEN_WIDTH * 3 / 2)
+
+
+
+static int in_flight_count = 0;
+
+// Pool of transaction structures to prevent overwriting queued DMA headers
+#define TRANS_POOL_SIZE 6
+static spi_transaction_t trans_pool[TRANS_POOL_SIZE];
+static int trans_pool_idx = 0;
+
 static inline void lcd_send_cmd(uint8_t cmd) {
     spi_transaction_t t = {};
     t.length = 8;
@@ -856,7 +878,7 @@ static inline void lcd_send_data(const void *data, size_t len_bytes) {
 extern "C" void osd_start_frame(void) {
     if (spi_handle == NULL) return;
 
-    // Centered 256 columns on 320x240 panel: Start col 32 (0x0020), End col 287 (0x011F)
+    // Centered 256 columns on 320x240 display (Cols 32..287, Rows 0..239)
     static const uint8_t caset[4] = { 0, 32, 1, 31 }; 
     static const uint8_t paset[4] = { 0, 0, 0, 239 }; 
 
@@ -868,63 +890,55 @@ extern "C" void osd_start_frame(void) {
 
     lcd_send_cmd(0x2C); // RAMWR
 
-    gpio_set_level((gpio_num_t)HW_TFT_DC, 1);
+    gpio_set_level((gpio_num_t)HW_TFT_DC, 1); // Set DC HIGH for DMA data chunks
 }
-
-
-#if USE_12BIT
-
-// Packs two 12-bit 0x0RGB palette entries into 3 sequential SPI bytes
-static inline void pack_2pixels_rgb444(uint8_t *dst, uint16_t pA, uint16_t pB) {
-    dst[0] = (pA >> 4) & 0xFF;                         // R_A (4b) | G_A (4b)
-    dst[1] = ((pA & 0x0F) << 4) | ((pB >> 8) & 0x0F);  // B_A (4b) | R_B (4b)
-    dst[2] = pB & 0xFF;                                // G_B (4b) | B_B (4b)
-}
-#endif
-
-static uint8_t alternateChunk = 0;
-#define NESSCREENWIDTH_12BIT (int)(NES_SCREEN_WIDTH * 3 / 2)
-
-static int in_flight_count = 0;
 
 extern "C" void wait_for_dma_buffer_complete(int buf_idx) {
     if (spi_handle == NULL) return;
 
-    // Only wait when the double-buffer queue is full (2 chunks in flight)
-    if (in_flight_count >= 2) {
+    // Wait if 2 or more transactions are in flight
+    while (in_flight_count >= 2) {
         spi_transaction_t *rtrans;
-        spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-        in_flight_count--;
+        esp_err_t ret = spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+        if (ret == ESP_OK) {
+            in_flight_count--;
+        }
     }
 }
 
 extern "C" void queue_spi_dma_chunk(uint8_t *buf, size_t len) {
     if (spi_handle == NULL || len == 0 || buf == NULL) return;
 
-    static spi_transaction_t trans[2];
-    static uint8_t trans_idx = 0;
+    // Get a clean transaction struct from the pool
+    spi_transaction_t *t = &trans_pool[trans_pool_idx];
+    memset(t, 0, sizeof(spi_transaction_t));
 
-    memset(&trans[trans_idx], 0, sizeof(spi_transaction_t));
-    trans[trans_idx].flags = 0;
-    trans[trans_idx].length = len * 8; // 23040 bytes * 8 = 184320 bits
-    trans[trans_idx].tx_buffer = buf;
+    t->flags = 0;
+    t->length = len * 8; // 23040 bytes * 8 = 184320 bits
+    t->tx_buffer = buf;
 
     gpio_set_level((gpio_num_t)HW_TFT_DC, 1);
 
-    spi_device_queue_trans(spi_handle, &trans[trans_idx], portMAX_DELAY);
-    in_flight_count++;
-
-    trans_idx ^= 1;
+    esp_err_t ret = spi_device_queue_trans(spi_handle, t, portMAX_DELAY);
+    if (ret == ESP_OK) {
+        in_flight_count++;
+        trans_pool_idx = (trans_pool_idx + 1) % TRANS_POOL_SIZE;
+    }
 }
 
 extern "C" void osd_finish_frame(void) {
-    // Flush remaining transactions at end of frame
+    if (spi_handle == NULL) return;
+
+    // Drain all remaining in-flight DMA transfers before starting the next frame
     while (in_flight_count > 0) {
         spi_transaction_t *rtrans;
-        spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-        in_flight_count--;
+        esp_err_t ret = spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+        if (ret == ESP_OK) {
+            in_flight_count--;
+        }
     }
 }
+
 
 
 #if ROLLING_CHUNKS
