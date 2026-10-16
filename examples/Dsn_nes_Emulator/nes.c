@@ -270,8 +270,6 @@ void nes_nmi(void)
 }
 
 // Allocate two 60-line buffers in DMA-capable RAM at startup
-uint8_t *dma_buf[2];
-bool triedAllocateDMABuf = false;
 
 static void nes_renderframe(bool draw_flag)
 {
@@ -282,18 +280,22 @@ static void nes_renderframe(bool draw_flag)
    size_t chunkSize = 0;
    #if PINGPONG_BUFFERS_ENABLED
       osd_start_frame();
-   if (!triedAllocateDMABuf){
-      triedAllocateDMABuf=true;
-    #if USE12BIT
-      chunkSize = (60 * NES_SCREEN_WIDTH * 3) / 2;
-      dma_buf[0] = (uint8_t *)heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-      dma_buf[1] = (uint8_t *)heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-    #else
-      chunkSize = 60 * NES_SCREEN_WIDTH * sizeof(uint16_t);
-      dma_buf[0] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-      dma_buf[1] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-    #endif
-   }
+   // if (!triedAllocateDMABuf){
+   //    triedAllocateDMABuf=true;
+   //  #if USE12BIT
+   //    chunkSize = (60 * NES_SCREEN_WIDTH * 3) / 2;
+   //    dma_buf[0] = (uint8_t *)heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+   //    dma_buf[1] = (uint8_t *)heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+   //    dma_buf[2] = (uint8_t *)heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+   //    dma_buf[3] = (uint8_t *)heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+   //  #else
+   //    chunkSize = 60 * NES_SCREEN_WIDTH * sizeof(uint16_t);
+   //    dma_buf[0] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+   //    dma_buf[1] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+   //    dma_buf[2] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+   //    dma_buf[3] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+   //  #endif
+   // }
    #endif
    while (262 != nes.scanline)
    {
@@ -319,9 +321,9 @@ static void nes_renderframe(bool draw_flag)
       {
          int chunk_index = nes.scanline / 60; // 0, 1, 2, or 3
 
-         wait_for_dma_buffer_complete(active_buf);
-         osd_blit_chunk(chunk_index, dma_buf[active_buf]);
-         queue_spi_dma_chunk(dma_buf[active_buf], (60 * 256 * 3) / 2); // 23040 bytes for 12-bit
+         //wait_for_dma_buffer_complete(active_buf);
+         osd_blit_chunk(chunk_index);
+         queue_spi_dma_chunk(chunk_index);
 
          active_buf ^= 1;
       }
@@ -357,9 +359,9 @@ static void nes_renderframe(bool draw_flag)
    #if BLIT_SCANLINES
       field_parity ^= 1; // Advance field parity for the next frame
    #endif
-   #if PINGPONG_BUFFERS_ENABLED
-   osd_finish_frame();
-   #endif
+   // #if PINGPONG_BUFFERS_ENABLED
+   // osd_finish_frame();
+   // #endif
 }
 
 static void system_video(bool draw)
@@ -548,6 +550,7 @@ nes_t *nes_create(void)
 //   machine->vidbuf = bmp_create(NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, 8);
 //   if (NULL == machine->vidbuf)
 //      goto _fail;
+   osd_init_dma_buffers();
 
    machine->autoframeskip = ENABLE_FRAME_SKIP; 
    machine->cpu = malloc(sizeof(nes6502_context));

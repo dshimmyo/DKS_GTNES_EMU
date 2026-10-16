@@ -442,7 +442,7 @@ void clearFullPhysicalScreen(uint16_t color565) {
     uint16_t *chunk_buf_A = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA);
     uint16_t *chunk_buf_B = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA);
 
-    uint16_t *dma_buffers[2] = { chunk_buf_A, chunk_buf_B };
+    uint16_t *dma_buffers[4] = { chunk_buf_A, chunk_buf_B };
     int active_buf_idx = 0;
 
     void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {

@@ -193,9 +193,6 @@ static uint8_t *frame_buffer = NULL;
 static uint16_t *frame_buffer = NULL;  
 #endif
 static bool low_mem_video_mode = false;
-#if PINGPONG_BUFFERS_ENABLED
-static uint8_t *dma_buf[2];
-#endif
  
 //unsigned long frame_start_time = 0;
 unsigned long frame_count = 0;
@@ -583,7 +580,7 @@ extern "C" void osd_release_romdata(void) {
     global_rom_size = 0;
   }
 }
-// void setup_analog_audio_timer();
+
 extern "C" int osd_init_sound(void) {
   if (!runtime_sound_enabled) {
     Serial.println("Audio disabled by runtime config (-sound not set)");
@@ -850,97 +847,6 @@ static inline void pack_2pixels_rgb444(uint8_t *dst, uint16_t pA, uint16_t pB) {
 static uint8_t alternateChunk = 0;
 #define NESSCREENWIDTH_12BIT (int)(NES_SCREEN_WIDTH * 3 / 2)
 
-
-
-static int in_flight_count = 0;
-
-// Pool of transaction structures to prevent overwriting queued DMA headers
-#define TRANS_POOL_SIZE 6
-static spi_transaction_t trans_pool[TRANS_POOL_SIZE];
-static int trans_pool_idx = 0;
-
-static inline void lcd_send_cmd(uint8_t cmd) {
-    spi_transaction_t t = {};
-    t.length = 8;
-    t.tx_buffer = &cmd;
-    gpio_set_level((gpio_num_t)HW_TFT_DC, 0);
-    spi_device_polling_transmit(spi_handle, &t);
-}
-
-static inline void lcd_send_data(const void *data, size_t len_bytes) {
-    spi_transaction_t t = {};
-    t.length = len_bytes * 8;
-    t.tx_buffer = data;
-    gpio_set_level((gpio_num_t)HW_TFT_DC, 1);
-    spi_device_polling_transmit(spi_handle, &t);
-}
-
-extern "C" void osd_start_frame(void) {
-    if (spi_handle == NULL) return;
-
-    // Centered 256 columns on 320x240 display (Cols 32..287, Rows 0..239)
-    static const uint8_t caset[4] = { 0, 32, 1, 31 }; 
-    static const uint8_t paset[4] = { 0, 0, 0, 239 }; 
-
-    lcd_send_cmd(0x2A); // CASET
-    lcd_send_data(caset, sizeof(caset));
-
-    lcd_send_cmd(0x2B); // PASET
-    lcd_send_data(paset, sizeof(paset));
-
-    lcd_send_cmd(0x2C); // RAMWR
-
-    gpio_set_level((gpio_num_t)HW_TFT_DC, 1); // Set DC HIGH for DMA data chunks
-}
-
-extern "C" void wait_for_dma_buffer_complete(int buf_idx) {
-    if (spi_handle == NULL) return;
-
-    // Wait if 2 or more transactions are in flight
-    while (in_flight_count >= 2) {
-        spi_transaction_t *rtrans;
-        esp_err_t ret = spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-        if (ret == ESP_OK) {
-            in_flight_count--;
-        }
-    }
-}
-
-extern "C" void queue_spi_dma_chunk(uint8_t *buf, size_t len) {
-    if (spi_handle == NULL || len == 0 || buf == NULL) return;
-
-    // Get a clean transaction struct from the pool
-    spi_transaction_t *t = &trans_pool[trans_pool_idx];
-    memset(t, 0, sizeof(spi_transaction_t));
-
-    t->flags = 0;
-    t->length = len * 8; // 23040 bytes * 8 = 184320 bits
-    t->tx_buffer = buf;
-
-    gpio_set_level((gpio_num_t)HW_TFT_DC, 1);
-
-    esp_err_t ret = spi_device_queue_trans(spi_handle, t, portMAX_DELAY);
-    if (ret == ESP_OK) {
-        in_flight_count++;
-        trans_pool_idx = (trans_pool_idx + 1) % TRANS_POOL_SIZE;
-    }
-}
-
-extern "C" void osd_finish_frame(void) {
-    if (spi_handle == NULL) return;
-
-    // Drain all remaining in-flight DMA transfers before starting the next frame
-    while (in_flight_count > 0) {
-        spi_transaction_t *rtrans;
-        esp_err_t ret = spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-        if (ret == ESP_OK) {
-            in_flight_count--;
-        }
-    }
-}
-
-
-
 #if ROLLING_CHUNKS
 inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase) {
     if (!bmp || !frame_buffer) return;
@@ -1053,72 +959,138 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
 #endif //rolling
 
 #if PINGPONG_BUFFERS_ENABLED
-extern "C" void osd_blit_chunk(int chunk_index, uint8_t *dst_dma_buf) {
+// DMA buffers and SPI transaction structs owned strictly by osd.cpp
+#if USE_12BIT
+  #define NESSCREENWIDTH 384                       // 256 pixels * 1.5 bytes
+#else
+  #define NESSCREENWIDTH 256
+#endif
+#define NES_CHUNK_SIZE       (60 * NESSCREENWIDTH) // 23040 bytes
+static uint8_t *dma_buf[4] = { NULL, NULL, NULL, NULL };
+static spi_transaction_t trans[4];
+static bool trans_in_flight[4] = { false, false, false, false };
+
+extern "C" void osd_init_dma_buffers(void) {
+    for (int i = 0; i < 4; i++) {
+        if (dma_buf[i] == NULL) {
+            dma_buf[i] = (uint8_t *)heap_caps_calloc(1, NES_CHUNK_SIZE, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        }
+    }
+}
+
+static inline void lcd_send_cmd(uint8_t cmd) {
+    spi_transaction_t t = {};
+    t.length = 8;
+    t.tx_buffer = &cmd;
+    gpio_set_level((gpio_num_t)HW_TFT_DC, 0);
+    spi_device_polling_transmit(spi_handle, &t);
+}
+
+static inline void lcd_send_data(const void *data, size_t len_bytes) {
+    spi_transaction_t t = {};
+    t.length = len_bytes * 8;
+    t.tx_buffer = data;
+    gpio_set_level((gpio_num_t)HW_TFT_DC, 1);
+    spi_device_polling_transmit(spi_handle, &t);
+}
+
+extern "C" void osd_start_frame(void) {
+    if (spi_handle == NULL) return;
+
+    // 1. Drain all 4 DMA transactions from previous frame before touch SPI commands
+    for (int i = 0; i < 4; i++) {
+        if (trans_in_flight[i]) {
+            spi_transaction_t *rtrans;
+            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+            trans_in_flight[i] = false;
+        }
+    }
+
+    // 2. Set window address (Cols 32..287, Rows 0..239)
+    static const uint8_t caset[4] = { 0, 32, 1, 31 }; 
+    static const uint8_t paset[4] = { 0, 0, 0, 239 }; 
+
+    lcd_send_cmd(0x2A);
+    lcd_send_data(caset, sizeof(caset));
+
+    lcd_send_cmd(0x2B);
+    lcd_send_data(paset, sizeof(paset));
+
+    lcd_send_cmd(0x2C);
+
+    gpio_set_level((gpio_num_t)HW_TFT_DC, 1);
+}
+
+extern "C" void osd_blit_chunk(int chunk_index) {
+    if (chunk_index < 0 || chunk_index > 3) return;
+    
+    uint8_t *dst_dma_buf = dma_buf[chunk_index];
+    if (!dst_dma_buf) return;
+
     bitmap_t *bmp = vid_getbuffer();
-    if (!bmp || !dst_dma_buf) return;
+    if (!bmp) {
+        memset(dst_dma_buf, 0, NES_CHUNK_SIZE);
+        return;
+    }
 
     int start_y = chunk_index * 60;
     int end_y = start_y + 60;
 
     for (int y = start_y; y < end_y; y++) {
         int local_y = y - start_y;
-
-        #if USE_12BIT
         uint8_t *dst_ptr = dst_dma_buf + (local_y * NESSCREENWIDTH_12BIT);
-        #else
-        uint32_t *dst32 = (uint32_t *)(dst_dma_buf + (local_y * NES_SCREEN_WIDTH * 2));
-        #endif
 
         #if BLIT_SCANLINES
-        // Clear skipped scanline memory to black to prevent ping-pong buffer noise
         if ((y & 1) != field_parity) {
-            #if USE_12BIT
             memset(dst_ptr, 0, NESSCREENWIDTH_12BIT);
-            #else
-            memset(dst32, 0, NES_SCREEN_WIDTH * 2);
-            #endif
             ppu_dirty_lines[y] = 0;
             continue;
         }
         #endif
 
-        // Clear overscan lines to black
         if ((y < OVER_SCAN_BORDER) || (y >= NES_SCREEN_HEIGHT - OVER_SCAN_BORDER)) {
-            #if USE_12BIT
             memset(dst_ptr, 0, NESSCREENWIDTH_12BIT);
-            #else
-            memset(dst32, 0, NES_SCREEN_WIDTH * 2);
-            #endif
             ppu_dirty_lines[y] = 0;
             continue;
         }
 
         uint8_t *src_row = bmp->line[y];
-        if (!src_row) continue;
+        if (!src_row) {
+            memset(dst_ptr, 0, NESSCREENWIDTH_12BIT);
+            continue;
+        }
 
-        #if USE_12BIT
         for (int x = 0; x < 256; x += 2) {
             uint16_t pA = myPalette444[src_row[x]];
             uint16_t pB = myPalette444[src_row[x + 1]];
 
-            // Direct inline nibble packing: [R0 G0] [B0 R1] [G1 B1]
             *dst_ptr++ = (uint8_t)((pA >> 4) & 0xFF);
             *dst_ptr++ = (uint8_t)(((pA & 0x0F) << 4) | ((pB >> 8) & 0x0F));
             *dst_ptr++ = (uint8_t)(pB & 0xFF);
         }
-        #else
-        for (int x = 0; x < NES_SCREEN_WIDTH; x += 4) {
-            uint32_t p0 = myPalette565_swapped[src_row[x]];
-            uint32_t p1 = myPalette565_swapped[src_row[x + 1]];
-            uint32_t p2 = myPalette565_swapped[src_row[x + 2]];
-            uint32_t p3 = myPalette565_swapped[src_row[x + 3]];
-
-            *dst32++ = p0 | (p1 << 16);
-            *dst32++ = p2 | (p3 << 16);
-        }
-        #endif
 
         ppu_dirty_lines[y] = 0;
+    }
+}
+
+extern "C" void queue_spi_dma_chunk(int chunk_idx) {
+    if (spi_handle == NULL || chunk_idx < 0 || chunk_idx > 3) return;
+
+    uint8_t *buf = dma_buf[chunk_idx];
+    if (!buf) return;
+
+    spi_transaction_t *t = &trans[chunk_idx];
+    memset(t, 0, sizeof(spi_transaction_t));
+
+    t->flags = 0;
+    t->length = NES_CHUNK_SIZE * 8;
+    t->tx_buffer = buf;
+
+    gpio_set_level((gpio_num_t)HW_TFT_DC, 1);
+
+    esp_err_t ret = spi_device_queue_trans(spi_handle, t, portMAX_DELAY);
+    if (ret == ESP_OK) {
+        trans_in_flight[chunk_idx] = true;
     }
 }
 #endif
@@ -1172,15 +1144,11 @@ extern "C" void vid_flush() {
         (NES_SCREEN_WIDTH * NES_SCREEN_HEIGHT * 3) / 2 * sizeof(uint8_t), 
         MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA
     );
-      // dma_buf[0] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * 3, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-      // dma_buf[1] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * 3, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     #else
     frame_buffer = (uint16_t *)heap_caps_malloc(
         NES_SCREEN_WIDTH * NES_SCREEN_HEIGHT * sizeof(uint16_t), 
         MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA
     );
-      // dma_buf[0] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-      // dma_buf[1] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     #endif
 
     if (frame_buffer) {
