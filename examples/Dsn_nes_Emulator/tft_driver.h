@@ -436,7 +436,62 @@ void clearFullPhysicalScreen(uint16_t color565) {
 }
 #endif
 
-//always async mode
+#if NEW_PUSH_MODE
+    inline static uint16_t *dma_buf[2] = { NULL, NULL };
+
+    void init_dma_buffers(void) {
+        size_t chunk_bytes = 256 * LINES_PER_CHUNK * sizeof(uint16_t);
+        if (!dma_buf[0]) dma_buf[0] = (uint16_t *)heap_caps_malloc(chunk_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        if (!dma_buf[1]) dma_buf[1] = (uint16_t *)heap_caps_malloc(chunk_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    }
+
+    void pushImage(int x, int y, int w, int h, const uint16_t *data) {
+        if (!data || w <= 0 || h <= 0) return;
+
+        uint32_t bytes_per_line = w * sizeof(uint16_t);
+        int buf_idx = 0;
+        bool trans_in_flight = false;
+
+        // Set display window ONCE for the full bounding box
+        setAddrWindow(x, y, w, h);
+        DC_HIGH();
+
+        for (int line = 0; line < h; line += LINES_PER_CHUNK) {
+            int current_lines = min((int)LINES_PER_CHUNK, h - line);
+            uint32_t chunk_bytes = current_lines * bytes_per_line;
+            const uint8_t *src_ptr = (const uint8_t *)data + (line * bytes_per_line);
+
+            // CPU prep runs concurrently while previous chunk SPI DMA transfer is in flight
+            memcpy(dma_buf[buf_idx], src_ptr, chunk_bytes);
+
+            // Wait ONLY now for the previous transaction to finish before queueing the new one
+            if (trans_in_flight) {
+                spi_transaction_t *rtrans;
+                spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+                trans_in_flight = false;
+            }
+
+            // Queue current DMA transfer from the active ping-pong buffer
+            memset(&trans[buf_idx], 0, sizeof(spi_transaction_t));
+            trans[buf_idx].length = chunk_bytes * 8; // Bits
+            trans[buf_idx].tx_buffer = dma_buf[buf_idx];
+
+            if (spi_device_queue_trans(spi_handle, &trans[buf_idx], portMAX_DELAY) == ESP_OK) {
+                trans_in_flight = true;
+            }
+
+            // Swap ping-pong buffer index
+            buf_idx ^= 1;
+        }
+
+        // 6. Drain final chunk transaction before returning
+        if (trans_in_flight) {
+            spi_transaction_t *rtrans;
+            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+        }
+    }
+#else
+    //always async mode
     //#if ASYNC_MODE && !DOWNSCALE
     // Two small DMA-capable chunk buffers (e.g., 256 x 48 x 2 bytes = 24.5 KB each)
     uint16_t *chunk_buf_A = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA);
@@ -450,17 +505,6 @@ void clearFullPhysicalScreen(uint16_t color565) {
         bool trans_in_flight = false;
 
         #if ROLLING_CHUNKS && !BYPASS_ALTERNATING_CHUNKS
-            // #if FIVE_CHUNKS_3ON_2OFF
-            // uint8_t c1 = phase % 5;
-            // uint8_t c2 = (phase + 1) % 5;
-            // uint8_t c3 = (phase + 2) % 5;
-
-            // for (int chunk = 0; chunk < 5; chunk++) {
-            //     if (chunk != c1 && chunk != c2 && chunk != c3) continue;
-
-            //     int line = chunk * 48;
-            //     int current_lines = 48;
-            // #else
             uint8_t c1 = phase % 4;
             uint8_t c2 = (phase + 1) % 4;
 
@@ -469,7 +513,6 @@ void clearFullPhysicalScreen(uint16_t color565) {
 
                 int line = chunk * 60;
                 int current_lines = 60;
-            //#endif
         #else
             #if BYPASS_ALTERNATING_CHUNKS
                 // Push the full frame height sequentially in chunks without skipping
@@ -529,8 +572,8 @@ void clearFullPhysicalScreen(uint16_t color565) {
             spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
         }
     }
+#endif //newmode
 
-//#endif //downscale
     void pushImageBarebones(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
 
         uint32_t bytes_per_line = w << 1;

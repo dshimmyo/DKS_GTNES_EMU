@@ -12,6 +12,8 @@
 #define TEST_PATTERN 0
 #define CLOCK_SPEEDZ 80000000
 
+#define NEW_PUSH_MODE 1
+
 
 // i2s audio
 // for normal use: use 8 buffers, 256 length for 60fps
