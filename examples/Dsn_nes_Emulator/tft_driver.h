@@ -136,9 +136,10 @@ static const uint8_t font_5x7[] PROGMEM = {
     0x00, 0x00, 0x00, 0x00, 0x00  // 0x7F DEL
 };
 
+extern spi_device_handle_t spi_handle; // Declared here, instantiated in tft_driver.cpp or main sketch
+
 class TFTDriver {
 private:
-    spi_device_handle_t spi_handle = NULL;
     //spi_transaction_t trans = {};
     spi_transaction_t trans[2] = {}; 
     static constexpr int TFT_DC = HW_TFT_DC;//8;//15;
@@ -216,6 +217,7 @@ private:
         spi_write_cmd(TFT_RAMWR);
     }
   public:
+    //spi_device_handle_t spi_handle = NULL;
     TFTDriver() {}
     bool is_gmt028 = IS_GMT028;
 
@@ -292,8 +294,9 @@ private:
         // Tell the SPI driver to manage the CS pin automatically per transaction
         devcfg.spics_io_num = (gpio_num_t) HW_TFT_CS;//GPIO_NUM_10;
 
-        spi_bus_add_device(SPI2_HOST, &devcfg, &spi_handle);
-
+        //spi_bus_add_device(SPI2_HOST, &devcfg, &spi_handle);
+        esp_err_t ret = spi_bus_add_device(SPI2_HOST, &devcfg, &spi_handle);
+        printf("SPI Handle Initialized: %p\n", (void*)spi_handle);
 
         spi_write_cmd(TFT_SWRESET);
         delay(30);
@@ -432,47 +435,7 @@ void clearFullPhysicalScreen(uint16_t color565) {
     }
 }
 #endif
-/*
-// Fast macros provided by ESP-IDF
-#if DOWNSCALE_BLIT//DOWNSCALE 128 x 120
-    void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
-// #if DOWNSCALE_THREE_QUARTERS
-//     int hScale = (h*3)>>2;
-//     int wScale = (w*3)>>2;
-    // int x_offset = (240 - 192) / 2; // 24 px    
-    // int y_offset = (240 - 180) / 2; // 30 px
-    // x += x_offset;
-    // y += y_offset;
-//#else
-    int hScale = h;//h>>1;
-    int wScale = w;//w>>1;
-//#endif
-    uint32_t bytes_per_line = w<<1;
-    int lines_per_chunk = LINES_PER_CHUNK;
 
-        // Push the full frame height sequentially in chunks without skipping
-        for (int line = 0; line < hScale; line += lines_per_chunk) {
-            int current_lines = min((int)lines_per_chunk, hScale - line);
-            uint32_t chunk_bytes = current_lines * bytes_per_line;
-
-            // Set the hardware address window specifically for THIS chunk's Y position
-            setAddrWindow(x, y + line, wScale, current_lines);
-
-            CS_LOW();
-            DC_HIGH();
-
-            spi_transaction_t t = {};
-            t.length = chunk_bytes << 3;
-            t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
-
-            spi_device_polling_transmit(spi_handle, &t);
-
-            CS_HIGH(); // De-assert CS after each distinct chunk window
-        }
-    }
-
-#else //downscale
-*/
 //always async mode
     //#if ASYNC_MODE && !DOWNSCALE
     // Two small DMA-capable chunk buffers (e.g., 256 x 48 x 2 bytes = 24.5 KB each)

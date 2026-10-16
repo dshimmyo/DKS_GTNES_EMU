@@ -65,6 +65,11 @@ extern char *osd_newextension(char *string, char *ext);
  
 extern int osd_makesnapname(char *filename, int len);
 
+extern void osd_blit_chunk(int chunk_index, uint8_t *dst_dma_buf);
+extern void queue_spi_dma_chunk(uint8_t *buf, size_t len);
+extern void wait_for_dma_buffer_complete(int buf_idx);
+extern void osd_start_frame(void);
+extern void osd_finish_frame(void);
 #endif  
 
 #endif

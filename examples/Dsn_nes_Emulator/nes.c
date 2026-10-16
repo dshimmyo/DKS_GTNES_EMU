@@ -16,6 +16,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hw_config.h"
+#include "driver/spi_master.h"
 
 #pragma GCC optimize("O3")
 #pragma GCC optimize("unroll-loops")
@@ -32,6 +33,7 @@
 #define  NES_SKIP_LIMIT       (NES_REFRESH_RATE / 5)  
 
 extern void osd_flush_sound(void);
+
 extern uint8 field_parity;
 static uint32 frame_count = 0;
 
@@ -267,25 +269,64 @@ void nes_nmi(void)
    nes6502_nmi();
 }
 
+// Allocate two 60-line buffers in DMA-capable RAM at startup
+uint8_t *dma_buf[2];
+bool triedAllocateDMABuf = false;
+
 static void nes_renderframe(bool draw_flag)
 {
+   int active_buf = 0;
    int elapsed_cycles;
    mapintf_t *mapintf = nes.mmc->intf;
    int in_vblank = 0;
-
+   size_t chunkSize = 0;
+   #if PINGPONG_BUFFERS_ENABLED
+      osd_start_frame();
+   if (!triedAllocateDMABuf){
+      triedAllocateDMABuf=true;
+    #if USE12BIT
+      chunkSize = (60 * NES_SCREEN_WIDTH * 3) / 2;
+      dma_buf[0] = (uint8_t *)heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+      dma_buf[1] = (uint8_t *)heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    #else
+      chunkSize = 60 * NES_SCREEN_WIDTH * sizeof(uint16_t);
+      dma_buf[0] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+      dma_buf[1] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    #endif
+   }
+   #endif
    while (262 != nes.scanline)
    {
+      // Render single scanline into NES bitmap
+      bool line_draw = draw_flag;
       #if BLIT_SCANLINES
       // Only render pixels for lines matching the current frame's field parity
-      bool line_draw = draw_flag;
       if (nes.scanline < 240)
       {
          line_draw = draw_flag && ((nes.scanline & 1) == field_parity);
       }
          ppu_scanline(vid_getbuffer(), nes.scanline, line_draw);
       #else
-      	ppu_scanline(vid_getbuffer(), nes.scanline, draw_flag);
+      	ppu_scanline(vid_getbuffer(), nes.scanline, line_draw);
       #endif
+
+#if PINGPONG_BUFFERS_ENABLED
+      //manages the async blitting of chunks and pushImage all right here in one place
+      //bypasses osd_blit and pushImage
+
+      // Check for 60-line chunk boundary
+      if ((nes.scanline < 240) && ((nes.scanline + 1) % 60 == 0))
+      {
+         int chunk_index = nes.scanline / 60; // 0, 1, 2, or 3
+
+         wait_for_dma_buffer_complete(active_buf);
+         osd_blit_chunk(chunk_index, dma_buf[active_buf]);
+         queue_spi_dma_chunk(dma_buf[active_buf], (60 * 256 * 3) / 2); // 23040 bytes for 12-bit
+
+         active_buf ^= 1;
+      }
+#endif
+
 
       if (241 == nes.scanline)
       { 
@@ -315,9 +356,9 @@ static void nes_renderframe(bool draw_flag)
    nes.scanline = 0;
    #if BLIT_SCANLINES
       field_parity ^= 1; // Advance field parity for the next frame
-
-      // frame_count++;
-      // field_parity = ((frame_count >> 1) ^ frame_count) & 1; //attempt to fix mario frame locking in smb
+   #endif
+   #if PINGPONG_BUFFERS_ENABLED
+   osd_finish_frame();
    #endif
 }
 

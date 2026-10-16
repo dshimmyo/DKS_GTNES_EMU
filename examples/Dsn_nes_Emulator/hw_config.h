@@ -5,8 +5,11 @@
 #define NES_SCREEN_HEIGHT 240
 
 #define DEBUG 1
-
 #define ENABLE_SOUND 1
+#define BLIT_SCANLINES true
+#define USE_12BIT true //16bit is default
+#define PINGPONG_BUFFERS_ENABLED 1
+
 //#define USE_ANALOG_AUDIO 0 //never again!
 
 // i2s audio
@@ -38,7 +41,6 @@
 //to test overall performance bypass alternating chunks 1 disable rolling chunks
 //for best performance do not bypass alternating chunks, can turn on rolling chunks
 #define ENABLE_FRAME_SKIP true
-#define USE_12BIT true //doesn't use alternating chunks
 #define BYPASS_SPRITE_LIMIT_CHECKING false //made things even worse
 #define OVER_SCAN_BORDER 8//8,12, experimental, not supported with rolling, 
 
@@ -49,7 +51,6 @@
 
 #define DOWNSCALE_BLIT false //half res default
 #define DOWNSCALE_THREE_QUARTERS false
-#define BLIT_SCANLINES true
 
 
 //paddle settings
