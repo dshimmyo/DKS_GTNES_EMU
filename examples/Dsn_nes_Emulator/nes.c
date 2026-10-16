@@ -269,8 +269,6 @@ void nes_nmi(void)
    nes6502_nmi();
 }
 
-// Allocate two 60-line buffers in DMA-capable RAM at startup
-
 static void nes_renderframe(bool draw_flag)
 {
    int active_buf = 0;
@@ -278,25 +276,11 @@ static void nes_renderframe(bool draw_flag)
    mapintf_t *mapintf = nes.mmc->intf;
    int in_vblank = 0;
    size_t chunkSize = 0;
+
    #if PINGPONG_BUFFERS_ENABLED
       osd_start_frame();
-   // if (!triedAllocateDMABuf){
-   //    triedAllocateDMABuf=true;
-   //  #if USE12BIT
-   //    chunkSize = (60 * NES_SCREEN_WIDTH * 3) / 2;
-   //    dma_buf[0] = (uint8_t *)heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-   //    dma_buf[1] = (uint8_t *)heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-   //    dma_buf[2] = (uint8_t *)heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-   //    dma_buf[3] = (uint8_t *)heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-   //  #else
-   //    chunkSize = 60 * NES_SCREEN_WIDTH * sizeof(uint16_t);
-   //    dma_buf[0] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-   //    dma_buf[1] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-   //    dma_buf[2] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-   //    dma_buf[3] = (uint8_t *)heap_caps_malloc(60 * NES_SCREEN_WIDTH * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-   //  #endif
-   // }
    #endif
+
    while (262 != nes.scanline)
    {
       // Render single scanline into NES bitmap
@@ -321,7 +305,6 @@ static void nes_renderframe(bool draw_flag)
       {
          int chunk_index = nes.scanline / 60; // 0, 1, 2, or 3
 
-         //wait_for_dma_buffer_complete(active_buf);
          osd_blit_chunk(chunk_index);
          queue_spi_dma_chunk(chunk_index);
 
@@ -550,8 +533,9 @@ nes_t *nes_create(void)
 //   machine->vidbuf = bmp_create(NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, 8);
 //   if (NULL == machine->vidbuf)
 //      goto _fail;
+#if PINGPONG_BUFFERS_ENABLED
    osd_init_dma_buffers();
-
+#endif
    machine->autoframeskip = ENABLE_FRAME_SKIP; 
    machine->cpu = malloc(sizeof(nes6502_context));
    if (NULL == machine->cpu)

@@ -258,7 +258,7 @@ private:
         DC_HIGH();//digitalWrite(TFT_DC, HIGH);
          
         SPI.begin(TFT_SCK, TFT_MISO, TFT_MOSI, TFT_CS);
-        SPI.setFrequency(80000000);
+        SPI.setFrequency(CLOCK_SPEEDZ);
         SPI.setDataMode(SPI_MODE0);
         SPI.setBitOrder(MSBFIRST);
         
@@ -285,7 +285,7 @@ private:
 
         // Configure the ST7789 SPI Device
         spi_device_interface_config_t devcfg = {};
-        devcfg.clock_speed_hz = 80000000; // 80 MHz
+        devcfg.clock_speed_hz = CLOCK_SPEEDZ; // 80 MHz
         devcfg.mode = 0;
         //devcfg.spics_io_num = -1;          // CS managed via high-speed GPIO macros
         devcfg.queue_size = 8;//2

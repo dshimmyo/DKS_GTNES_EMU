@@ -914,19 +914,9 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
               continue; 
           }
           if ((y<OVER_SCAN_BORDER) || (y>NES_SCREEN_WIDTH-OVER_SCAN_BORDER) ) continue;
-          if (y >= 240) {
-              Serial.printf("OUT OF BOUNDS: y=%d\n", y);
-              continue;
-          }
           uint8_t *src_row = bmp->line[y];
-          if (src_row == NULL) {
-              Serial.printf("NULL SRC ROW: y=%d\n", y);
-              continue;
-          }
           if (!src_row) continue;
           #if USE_12BIT
-          //uint8_t *dst_ptr = &((uint8_t *)frame_buffer)[y * 384]; //working syntax
-          //uint8_t *dst_ptr = (uint8_t *)(frame_buffer + (y * NESSCREENWIDTH_12BIT));
           uint8_t *dst_ptr = ((uint8_t *)frame_buffer) + (y * NESSCREENWIDTH_12BIT);
           if (dst_ptr == NULL) {
               Serial.printf("NULL DST PTR: y=%d\n", y);
@@ -961,21 +951,35 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
 #if PINGPONG_BUFFERS_ENABLED
 // DMA buffers and SPI transaction structs owned strictly by osd.cpp
 #if USE_12BIT
-  #define NESSCREENWIDTH 384                       // 256 pixels * 1.5 bytes
+  #define NES_BYTES_PER_LINE 384 // 256 pixels * 1.5 bytes
 #else
-  #define NESSCREENWIDTH 256
+  #define NES_BYTES_PER_LINE 512 // 256 pixels * 2.0 bytes
 #endif
-#define NES_CHUNK_SIZE       (60 * NESSCREENWIDTH) // 23040 bytes
-static uint8_t *dma_buf[4] = { NULL, NULL, NULL, NULL };
+
+#define NES_CHUNK_SIZE (60 * NES_BYTES_PER_LINE) // 23,040 (12-bit) or 30,720 (16-bit)
+#define NUM_DMA_BUFFERS 4
+static uint8_t *dma_buf[NUM_DMA_BUFFERS];
 static spi_transaction_t trans[4];
 static bool trans_in_flight[4] = { false, false, false, false };
+static int in_flight_count = 0;
+static uint32_t frame_counter = 0;
 
 extern "C" void osd_init_dma_buffers(void) {
-    for (int i = 0; i < 4; i++) {
+    printf("\n--- DMA Buffer Initialization ---\n");
+    printf("Free DMA Heap: %u bytes\n", heap_caps_get_free_size(MALLOC_CAP_DMA));
+
+    for (int i = 0; i < NUM_DMA_BUFFERS; i++) {
         if (dma_buf[i] == NULL) {
             dma_buf[i] = (uint8_t *)heap_caps_calloc(1, NES_CHUNK_SIZE, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
         }
+        
+        if (dma_buf[i] == NULL) {
+            printf("dma_buf[%d]: ALLOCATION FAILED\n", i);
+        } else {
+            printf("dma_buf[%d]: Addr=%p | Size=%d bytes\n", i, (void*)dma_buf[i], NES_CHUNK_SIZE);
+        }
     }
+    printf("----------------------------------\n\n");
 }
 
 static inline void lcd_send_cmd(uint8_t cmd) {
@@ -997,82 +1001,267 @@ static inline void lcd_send_data(const void *data, size_t len_bytes) {
 extern "C" void osd_start_frame(void) {
     if (spi_handle == NULL) return;
 
-    // 1. Drain all 4 DMA transactions from previous frame before touch SPI commands
-    for (int i = 0; i < 4; i++) {
-        if (trans_in_flight[i]) {
-            spi_transaction_t *rtrans;
-            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-            trans_in_flight[i] = false;
+    frame_counter++;
+    int drained_this_frame = 0;
+
+    // Drain queued DMA transfers
+    while (in_flight_count > 0) {
+        spi_transaction_t *rtrans;
+        esp_err_t ret = spi_device_get_trans_result(spi_handle, &rtrans, 100 / portTICK_PERIOD_MS);
+        
+        if (ret == ESP_ERR_TIMEOUT) {
+            printf("[FRAME %lu ERR] DMA Get Trans Result TIMED OUT! In-flight was %d\n", 
+                   frame_counter, in_flight_count);
+            break;
+        } else if (ret != ESP_OK) {
+            printf("[FRAME %lu ERR] Get Trans Result Failed: 0x%X\n", frame_counter, ret);
+        } else {
+            in_flight_count--;
+            drained_this_frame++;
         }
     }
 
-    // 2. Set window address (Cols 32..287, Rows 0..239)
+    // Warn if DC pin is about to be dropped LOW with orphaned transactions
+    if (in_flight_count > 0) {
+        printf("[FRAME %lu COLLISION] Pulling DC LOW for Commands with %d DMA trans still in flight!\n", 
+               frame_counter, in_flight_count);
+    }
+
+    // Issue ST7789 commands
     static const uint8_t caset[4] = { 0, 32, 1, 31 }; 
     static const uint8_t paset[4] = { 0, 0, 0, 239 }; 
 
     lcd_send_cmd(0x2A);
-    lcd_send_data(caset, sizeof(caset));
+    lcd_send_data(caset, 4);
 
     lcd_send_cmd(0x2B);
-    lcd_send_data(paset, sizeof(paset));
+    lcd_send_data(paset, 4);
 
     lcd_send_cmd(0x2C);
 
     gpio_set_level((gpio_num_t)HW_TFT_DC, 1);
 }
 
-extern "C" void osd_blit_chunk(int chunk_index) {
-    if (chunk_index < 0 || chunk_index > 3) return;
-    
-    uint8_t *dst_dma_buf = dma_buf[chunk_index];
-    if (!dst_dma_buf) return;
 
-    bitmap_t *bmp = vid_getbuffer();
-    if (!bmp) {
-        memset(dst_dma_buf, 0, NES_CHUNK_SIZE);
-        return;
-    }
+// extern "C" void osd_blit_chunk(int chunk) { //12-bit color bars
+//     if (chunk < 0 || chunk > 3) return;
 
-    int start_y = chunk_index * 60;
+//     uint8_t *dst = dma_buf[chunk];
+//     if (!dst) return;
+
+//     // Solid test colors per chunk (RGB444 format):
+//     // Chunk 0 = Red, Chunk 1 = Green, Chunk 2 = Blue, Chunk 3 = White
+//     uint16_t color;
+//     switch (chunk) {
+//         case 0: color = 0x0F00; break; // Red
+//         case 1: color = 0x00F0; break; // Green
+//         case 2: color = 0x000F; break; // Blue
+//         default: color = 0x0FFF; break; // White
+//     }
+
+//     for (int i = 0; i < NES_CHUNK_SIZE; i += 3) {
+//         // Pack 2 identical test pixels into 3 bytes
+//         dst[i + 0] = (uint8_t)((color >> 4) & 0xFF);
+//         dst[i + 1] = (uint8_t)(((color & 0x0F) << 4) | ((color >> 8) & 0x0F));
+//         dst[i + 2] = (uint8_t)(color & 0xFF);
+//     }
+// }
+
+#if TEST_PATTERN
+extern "C" void osd_blit_chunk(int chunk) {//wireframe test
+    if (chunk < 0 || chunk >= NUM_DMA_BUFFERS) return;
+
+    uint8_t *dst = dma_buf[chunk];
+    if (!dst) return;
+
+    // Clear chunk buffer to solid black
+    memset(dst, 0, NES_CHUNK_SIZE);
+
+    int start_y = chunk * 60;
     int end_y = start_y + 60;
 
     for (int y = start_y; y < end_y; y++) {
         int local_y = y - start_y;
-        uint8_t *dst_ptr = dst_dma_buf + (local_y * NESSCREENWIDTH_12BIT);
+        uint8_t *line_dst = dst + (local_y * NESSCREENWIDTH_12BIT);
+
+        bool is_top_or_bottom_edge = (y == 0 || y == 239);
+
+        for (int x = 0; x < 256; x += 2) {
+            uint16_t pA = 0x0000; // Black
+            uint16_t pB = 0x0000; // Black
+
+            // Outer border (White 0x0FFF)
+            if (is_top_or_bottom_edge) {
+                pA = 0x0FFF;
+                pB = 0x0FFF;
+            } else {
+                if (x == 0)   pA = 0x0FFF; // Left border
+                if (x == 254) pB = 0x0FFF; // Right border
+                
+                // Center line (Red 0x0F00) at column 128
+                if (x == 128) pA = 0x0F00;
+            }
+
+            // Pack 2 pixels into 3 bytes
+            *line_dst++ = (uint8_t)((pA >> 4) & 0xFF);
+            *line_dst++ = (uint8_t)(((pA & 0x0F) << 4) | ((pB >> 8) & 0x0F));
+            *line_dst++ = (uint8_t)(pB & 0xFF);
+        }
+    }
+}
+#else
+extern "C" void osd_blit_chunk(int chunk) {
+    if (chunk < 0 || chunk > 3) return;
+
+    uint8_t *dst_buf = dma_buf[chunk];
+    if (!dst_buf) return;
+
+    bitmap_t *bmp = vid_getbuffer();
+    if (!bmp) {
+        memset(dst_buf, 0, NES_CHUNK_SIZE);
+        return;
+    }
+
+    int start_y = chunk * 60;
+    int end_y = start_y + 60;
+
+    for (int y = start_y; y < end_y; y++) {
+        int local_y = y - start_y; // 0..59 offset inside current chunk
+
+        #if USE_12BIT
+        uint8_t *line_dst = dst_buf + (local_y * NESSCREENWIDTH_12BIT);
+        #else
+        uint16_t *line_dst16 = (uint16_t *)(dst_buf + (local_y * NES_SCREEN_WIDTH * 2));
+        #endif
 
         #if BLIT_SCANLINES
         if ((y & 1) != field_parity) {
-            memset(dst_ptr, 0, NESSCREENWIDTH_12BIT);
+            #if USE_12BIT
+            memset(line_dst, 0, NES_BYTES_PER_LINE);
+            #else
+            memset(line_dst16, 0, NES_BYTES_PER_LINE);
+            #endif
             ppu_dirty_lines[y] = 0;
             continue;
         }
         #endif
 
         if ((y < OVER_SCAN_BORDER) || (y >= NES_SCREEN_HEIGHT - OVER_SCAN_BORDER)) {
-            memset(dst_ptr, 0, NESSCREENWIDTH_12BIT);
+            #if USE_12BIT
+            memset(line_dst, 0, NES_BYTES_PER_LINE);
+            #else
+            memset(line_dst16, 0, NES_BYTES_PER_LINE);
+            #endif
             ppu_dirty_lines[y] = 0;
             continue;
         }
 
         uint8_t *src_row = bmp->line[y];
         if (!src_row) {
-            memset(dst_ptr, 0, NESSCREENWIDTH_12BIT);
+            #if USE_12BIT
+            memset(line_dst, 0, NES_BYTES_PER_LINE);
+            #else
+            memset(line_dst16, 0, NES_BYTES_PER_LINE);
+            #endif
             continue;
         }
 
+        #if USE_12BIT
+        uint8_t *dst_ptr = line_dst;
         for (int x = 0; x < 256; x += 2) {
             uint16_t pA = myPalette444[src_row[x]];
             uint16_t pB = myPalette444[src_row[x + 1]];
 
-            *dst_ptr++ = (uint8_t)((pA >> 4) & 0xFF);
-            *dst_ptr++ = (uint8_t)(((pA & 0x0F) << 4) | ((pB >> 8) & 0x0F));
-            *dst_ptr++ = (uint8_t)(pB & 0xFF);
+            pack_2pixels_rgb444(dst_ptr, pA, pB);
+            dst_ptr += 3;
         }
+        #else
+        uint32_t *dst32 = (uint32_t *)line_dst16;
+        for (int x = 0; x < NES_SCREEN_WIDTH; x += 4) {
+            uint32_t p0 = myPalette565_swapped[src_row[x]];
+            uint32_t p1 = myPalette565_swapped[src_row[x + 1]];
+            uint32_t p2 = myPalette565_swapped[src_row[x + 2]];
+            uint32_t p3 = myPalette565_swapped[src_row[x + 3]];
+
+            *dst32++ = p0 | (p1 << 16);
+            *dst32++ = p2 | (p3 << 16);
+        }
+        #endif
 
         ppu_dirty_lines[y] = 0;
     }
 }
+// extern "C" void osd_blit_chunk(int chunk) {//test version
+//     if (chunk < 0 || chunk >= NUM_DMA_BUFFERS) return;
 
+//     uint8_t *dst_buf = dma_buf[chunk];
+//     if (!dst_buf) return;
+
+//     bitmap_t *bmp = vid_getbuffer();
+//     if (!bmp) {
+//         memset(dst_buf, 0, NES_CHUNK_SIZE);
+//         return;
+//     }
+
+//     int start_y = chunk * 60;
+//     int end_y = start_y + 60;
+
+//     for (int y = start_y; y < end_y; y++) {
+//         int local_y = y - start_y;
+//         uint8_t *dst_ptr = dst_buf + (local_y * NESSCREENWIDTH_12BIT);
+
+//         // Overscan border check
+//         if ((y < OVER_SCAN_BORDER) || (y >= NES_SCREEN_HEIGHT - OVER_SCAN_BORDER)) {
+//             memset(dst_ptr, 0, NESSCREENWIDTH_12BIT);
+//             continue;
+//         }
+
+//         uint8_t *src_row = bmp->line[y];
+//         if (!src_row) {
+//             memset(dst_ptr, 0, NESSCREENWIDTH_12BIT);
+//             continue;
+//         }
+
+//         // Blit all 256 pixels unconditionally
+//         for (int x = 0; x < 256; x += 2) {
+//             // Mask palette indices strictly to 0..63 (0x3F) to prevent reading random RAM
+//             uint16_t pA = myPalette444[src_row[x] & 0x3F];
+//             uint16_t pB = myPalette444[src_row[x + 1] & 0x3F];
+
+//             // Pack 2 pixels (24 bits) into 3 bytes
+//             *dst_ptr++ = (uint8_t)((pA >> 4) & 0xFF);
+//             *dst_ptr++ = (uint8_t)(((pA & 0x0F) << 4) | ((pB >> 8) & 0x0F));
+//             *dst_ptr++ = (uint8_t)(pB & 0xFF);
+//         }
+//     }
+// }
+#endif
+
+// extern "C" void osd_blit_chunk(int chunk) { //16-bit color bars
+//     if (chunk < 0 || chunk >= NUM_DMA_BUFFERS) return;
+
+//     uint8_t *dst = dma_buf[chunk];
+//     if (!dst) return;
+
+//     // Native RGB565 values
+//     uint16_t raw_color;
+//     switch (chunk) {
+//         case 0: raw_color = 0xF800; break; // Red
+//         case 1: raw_color = 0x07E0; break; // Green
+//         case 2: raw_color = 0x001F; break; // Blue
+//         default: raw_color = 0xFFFF; break; // White
+//     }
+
+//     // Byte-swap for ST7789 Big-Endian SPI (MSB first)
+//     uint16_t spi_color = (raw_color >> 8) | (raw_color << 8);
+
+//     uint16_t *dst16 = (uint16_t *)dst;
+//     int total_pixels = 60 * 256; // 15,360 pixels per chunk
+
+//     for (int i = 0; i < total_pixels; i++) {
+//         dst16[i] = spi_color;
+//     }
+// }
 extern "C" void queue_spi_dma_chunk(int chunk_idx) {
     if (spi_handle == NULL || chunk_idx < 0 || chunk_idx > 3) return;
 
@@ -1086,12 +1275,20 @@ extern "C" void queue_spi_dma_chunk(int chunk_idx) {
     t->length = NES_CHUNK_SIZE * 8;
     t->tx_buffer = buf;
 
-    gpio_set_level((gpio_num_t)HW_TFT_DC, 1);
+    //gpio_set_level((gpio_num_t)HW_TFT_DC, 1);
 
+    // esp_err_t ret = spi_device_queue_trans(spi_handle, t, portMAX_DELAY);
+    // if (ret == ESP_OK) {
+    //     trans_in_flight[chunk_idx] = true;
+    // }
     esp_err_t ret = spi_device_queue_trans(spi_handle, t, portMAX_DELAY);
-    if (ret == ESP_OK) {
-        trans_in_flight[chunk_idx] = true;
+    if (ret != ESP_OK) {
+        printf("[FRAME %lu ERR] Queue Trans Failed on Chunk %d: 0x%X\n", 
+               frame_counter, chunk_idx, ret);
+    } else {
+        in_flight_count++;
     }
+
 }
 #endif
 

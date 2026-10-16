@@ -8,9 +8,10 @@
 #define ENABLE_SOUND 1
 #define BLIT_SCANLINES true
 #define USE_12BIT true //16bit is default
-#define PINGPONG_BUFFERS_ENABLED 1
+#define PINGPONG_BUFFERS_ENABLED 0
+#define TEST_PATTERN 0
+#define CLOCK_SPEEDZ 80000000
 
-//#define USE_ANALOG_AUDIO 0 //never again!
 
 // i2s audio
 // for normal use: use 8 buffers, 256 length for 60fps
@@ -42,7 +43,7 @@
 //for best performance do not bypass alternating chunks, can turn on rolling chunks
 #define ENABLE_FRAME_SKIP true
 #define BYPASS_SPRITE_LIMIT_CHECKING false //made things even worse
-#define OVER_SCAN_BORDER 8//8,12, experimental, not supported with rolling, 
+#define OVER_SCAN_BORDER 12//8,12, experimental, not supported with rolling, 
 
 #define LINES_PER_CHUNK 60//54//56//60 //rolling has hard-coded chunks
 #define BYPASS_ALTERNATING_CHUNKS 1//should bypass all partial frame rendering, relies on frame skipping
