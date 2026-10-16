@@ -24,6 +24,7 @@
 #define HW_TFT_DISPLAY_WIDTH 320 //280
 #define HW_TFT_DISPLAY_HEIGHT 240
 #define HW_TFT_DISPLAY_XOFFSET 0//-20
+#define IS_GMT028 false //overrides invert and offset automatically
 
 // Common ST7789 MADCTL Orientation Values (assuming standard RGB color order)
 #define MADCTL_PORTRAIT        0x00 // Standard 0° (240x320)
@@ -32,14 +33,13 @@
 #define MADCTL_LANDSCAPE_FLIP  0xA0 // Rotated 270° clockwise (320x240)
 #define MADCTL_ORIENTATION MADCTL_LANDSCAPE
 //#define DISPLAY_AUTODETECT false //no longer useful if I'm going to add a BLK pin to the gmt028
-#define IS_GMT028 false //overrides invert and offset
 
 //video optimization
 //to test overall performance bypass alternating chunks 1 disable rolling chunks
 //for best performance do not bypass alternating chunks, can turn on rolling chunks
 #define ENABLE_FRAME_SKIP true
 #define USE_12BIT true //doesn't use alternating chunks
-#define BYPASS_SPRITE_LIMIT_CHECKING true
+#define BYPASS_SPRITE_LIMIT_CHECKING false //made things even worse
 #define OVER_SCAN_BORDER 8//8,12, experimental, not supported with rolling, 
 
 #define LINES_PER_CHUNK 60//54//56//60 //rolling has hard-coded chunks
