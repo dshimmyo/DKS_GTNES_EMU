@@ -448,11 +448,18 @@ void clearFullPhysicalScreen(uint16_t color565) {
     void pushImage(int x, int y, int w, int h, const uint16_t *data) {
         if (!data || w <= 0 || h <= 0) return;
 
+        static bool trans_in_flight = false;
         uint32_t bytes_per_line = w * sizeof(uint16_t);
         int buf_idx = 0;
-        bool trans_in_flight = false;
 
-        // Set display window ONCE for the full bounding box
+        // Drain the previous frame's final chunk ONLY before issuing new window commands
+        if (trans_in_flight) {
+            spi_transaction_t *rtrans;
+            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+            trans_in_flight = false;
+        }
+
+        // Set display window once for the full frame
         setAddrWindow(x, y, w, h);
         DC_HIGH();
 
@@ -461,33 +468,25 @@ void clearFullPhysicalScreen(uint16_t color565) {
             uint32_t chunk_bytes = current_lines * bytes_per_line;
             const uint8_t *src_ptr = (const uint8_t *)data + (line * bytes_per_line);
 
-            // Wait ONLY for the previously queued transaction to complete
-            // before re-using the transaction descriptor slot
             if (trans_in_flight) {
                 spi_transaction_t *rtrans;
                 spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
                 trans_in_flight = false;
             }
 
-            // Zero-Copy: Pass src_ptr directly to hardware DMA
             memset(&trans[buf_idx], 0, sizeof(spi_transaction_t));
-            trans[buf_idx].length = chunk_bytes * 8; // Bits
-            trans[buf_idx].tx_buffer = src_ptr;      // Direct pointer pass-through
+            trans[buf_idx].length = chunk_bytes * 8;
+            trans[buf_idx].tx_buffer = src_ptr;
 
             if (spi_device_queue_trans(spi_handle, &trans[buf_idx], portMAX_DELAY) == ESP_OK) {
                 trans_in_flight = true;
             }
 
-            // Toggle descriptor slot (0 or 1)
             buf_idx ^= 1;
         }
 
-        // Drain the final chunk's DMA transfer before exiting
-        if (trans_in_flight) {
-            spi_transaction_t *rtrans;
-            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-        }
-    }
+        // Note: No trailing drain here. Returns immediately to nes.c to start frame N+1 emulation.
+    }   
 #else
     //always async mode
     //#if ASYNC_MODE && !DOWNSCALE
