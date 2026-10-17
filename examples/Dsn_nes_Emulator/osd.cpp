@@ -589,11 +589,14 @@ extern "C" int osd_init_sound(void) {
 #if ENABLE_SOUND
 
   Serial.println("Initializing I2S audio...");
+  
+  vTaskDelay(pdMS_TO_TICKS(50)); //let caps fill up
+
   i2s_config_t i2s_config = {
       .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
       .sample_rate = AUDIO_SAMPLE_RATE,//22050, // Match your emulator core output rate (e.g. 22050 or 44100)
       .bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT,
-      .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT, //I2S_CHANNEL_FMT_ONLY_LEFT, //
+      .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT, //I2S_CHANNEL_FMT_RIGHT_LEFT, //
       .communication_format = I2S_COMM_FORMAT_STAND_I2S,
       .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
       .dma_buf_count = DMA_BUFFER_COUNT,//12,//8,   // Increase from 2-4 to 8
@@ -618,6 +621,13 @@ extern "C" int osd_init_sound(void) {
     return -1;
   }
   i2s_set_clk(I2S_NUM_0, AUDIO_SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
+  i2s_zero_dma_buffer(I2S_NUM_0);
+  uint8_t silence[512] = {0};
+  size_t bytes_written = 0;
+  for (int i = 0; i < 4; i++) {
+    i2s_write(I2S_NUM_0, silence, sizeof(silence), &bytes_written, portMAX_DELAY);
+  }
+
   Serial.println("I2S audio initialized successfully");
 
   return 0;
