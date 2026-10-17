@@ -1388,39 +1388,21 @@ extern "C" void vid_flush() {
 
   unsigned long now = micros();
   if (now - last_display_update > 16666) {
-    int x_offset = (DISPLAY_WIDTH - NES_SCREEN_WIDTH) / 2;
+    int x_offset = (DISPLAY_WIDTH - NES_SCREEN_WIDTH) / 2 + HW_NES_XOFFSET;
     unsigned long t1 = micros();
     
     if (frame_buffer) {
 #if USE_12BIT
-
-      #if DOWNSCALE_BLIT
-        #if !DOWNSCALE_THREE_QUARTERS
-        tft.pushImage12bpp( 0, 0, NES_SCREEN_WIDTH>>1, NES_SCREEN_HEIGHT>>1, (uint8_t *)frame_buffer, true);
-        #else
-        tft.pushImage12bpp( 0, 0, (NES_SCREEN_WIDTH*3)>>2, (NES_SCREEN_HEIGHT*3)>>2, (uint8_t *)frame_buffer, true);
-        #endif
+      #if ROLLING_CHUNKS
+      tft.pushImage12bpp(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, (uint8_t *)frame_buffer,true,phase);
       #else
-        #if ROLLING_CHUNKS
-        tft.pushImage12bpp(x_offset, OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, (uint8_t *)frame_buffer,true,phase);
-        #else
-        tft.pushImage12bpp(x_offset, OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, (uint8_t *)frame_buffer, true,alternateChunk);
-        #endif
+      tft.pushImage12bpp(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, (uint8_t *)frame_buffer, true,alternateChunk);
       #endif
 #else
-
-      #if DOWNSCALE_BLIT
-        #if !DOWNSCALE_THREE_QUARTERS
-        tft.pushImage( 0, 0, NES_SCREEN_WIDTH>>1, NES_SCREEN_HEIGHT>>1, frame_buffer, true);
-        #else
-        tft.pushImage( 0, 0, (NES_SCREEN_WIDTH*3)>>2, (NES_SCREEN_HEIGHT*3)>>2, frame_buffer, true);
-        #endif
+      #if ROLLING_CHUNKS
+      tft.pushImage(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, frame_buffer,true,phase);
       #else
-        #if ROLLING_CHUNKS
-        tft.pushImage(x_offset, OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, frame_buffer,true,phase);
-        #else
-        tft.pushImage(x_offset, OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, frame_buffer, true,alternateChunk);
-        #endif
+      tft.pushImage(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, frame_buffer, true,alternateChunk);
       #endif
 #endif
 

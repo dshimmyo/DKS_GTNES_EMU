@@ -378,7 +378,7 @@ void clearFullPhysicalScreen(uint16_t color565) {
     uint16_t color444 = (r4 << 8) | (g4 << 4) | b4;
 
     // Set hardware address window across entire physical panel
-    setAddrWindow(HW_TFT_DISPLAY_XOFFSET, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    setAddrWindow(HW_TFT_DISPLAY_XOFFSET, HW_TFT_DISPLAY_YOFFSET, DISPLAY_WIDTH, DISPLAY_HEIGHT);
 
     // Prepare 384-byte tile (256 pixels packed at 12bpp / 1.5 bytes per pixel)
     static uint8_t tile[384];
@@ -519,13 +519,6 @@ void clearFullPhysicalScreen(uint16_t color565) {
                 for (int line = phase * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
             #endif
                 int current_lines = min((int)LINES_PER_CHUNK, h - line);
-        #endif
-        #if DOWNSCALE_BLIT
-            #if DOWNSCALE_THREE_QUARTERS
-                if (line >= 180 + y) continue;
-            #else
-                if (line >= 120 + y) continue;
-            #endif
         #endif
             uint32_t chunk_bytes = current_lines * bytes_per_line;
 
