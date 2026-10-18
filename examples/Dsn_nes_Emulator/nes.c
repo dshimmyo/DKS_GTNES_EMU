@@ -13,8 +13,6 @@
 #include <nes_mmc.h>
 #include <vid_drv.h>
 #include <nofrendo.h>
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
 #include "hw_config.h"
 #include "driver/spi_master.h"
 
