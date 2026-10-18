@@ -5,7 +5,7 @@
 #define NES_SCREEN_HEIGHT 240
 
 #define DEBUG 1
-#define ENABLE_SOUND 1
+//#define ENABLE_SOUND 1
 #define BLIT_SCANLINES true
 #define USE_12BIT true //16bit is default
 #define PINGPONG_BUFFERS_ENABLED 0

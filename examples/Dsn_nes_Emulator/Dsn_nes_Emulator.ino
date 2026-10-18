@@ -30,7 +30,7 @@ extern "C" int show_menu();
 extern "C" const char* get_selected_game();
 const char* rom_file = "";
 void emulator_task(void *pvParameters) {
-  #if ENABLE_SOUND
+  // #if ENABLE_SOUND
     char *argv[] = {
       (char*)"nes",
       (char*)"-sound",
@@ -39,14 +39,14 @@ void emulator_task(void *pvParameters) {
       (char*)rom_file
     };
     nofrendo_main(7, argv);
-  #else
-    char *argv[] = {
-      (char*)"nes",
-      (char*)"-nosound",
-      (char*)rom_file
-    };
-    nofrendo_main(3, argv);
-  #endif
+  // #else
+  //   char *argv[] = {
+  //     (char*)"nes",
+  //     (char*)"-nosound",
+  //     (char*)rom_file
+  //   };
+  //   nofrendo_main(3, argv);
+  // #endif
 
   // If nofrendo_main ever exits, clean up the FreeRTOS task
   vTaskDelete(NULL);

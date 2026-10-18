@@ -1,6 +1,9 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include "hw_config.h"
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <freertos/stream_buffer.h>
 
 #if USE_SD_MMC
 #include <SD_MMC.h>
@@ -16,9 +19,8 @@
 #define SplashScreen_W 280
 #define SplashScreen_H 240
 
-#if ENABLE_SOUND
-  #include <driver/i2s.h>
-#endif
+#include <driver/i2s.h>
+#define AUDIO_BUF_BYTES 4096
 
 #include <string.h>
 #include <stdarg.h>
@@ -580,13 +582,37 @@ extern "C" void osd_release_romdata(void) {
     global_rom_size = 0;
   }
 }
+// Private module-scoped variables
+static StreamBufferHandle_t audioStreamBuffer = NULL;
+static TaskHandle_t audioTaskHandle = NULL;
+
+// Background I2S DMA worker pinned to Core 0
+static void audio_task_core0(void *pvParameters) {
+  uint8_t pcmBuffer[512];
+  size_t bytes_written = 0;
+
+  for (;;) {
+    size_t bytes_read = xStreamBufferReceive(
+      audioStreamBuffer,
+      pcmBuffer,
+      sizeof(pcmBuffer),
+      pdMS_TO_TICKS(10)
+    );
+
+    if (bytes_read > 0) {
+      // Blocking write occurs strictly on Core 0
+      i2s_write(I2S_NUM_0, pcmBuffer, bytes_read, &bytes_written, portMAX_DELAY);
+    } else {
+      vTaskDelay(pdMS_TO_TICKS(1)); // Yield to keep Watchdog Timer happy
+    }
+  }
+}
 
 extern "C" int osd_init_sound(void) {
   if (!runtime_sound_enabled) {
     Serial.println("Audio disabled by runtime config (-sound not set)");
     return 0;
   }
-#if ENABLE_SOUND
 
   Serial.println("Initializing I2S audio...");
   
@@ -622,18 +648,30 @@ extern "C" int osd_init_sound(void) {
   }
   i2s_set_clk(I2S_NUM_0, AUDIO_SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
   i2s_zero_dma_buffer(I2S_NUM_0);
-  uint8_t silence[512] = {0};
-  size_t bytes_written = 0;
-  for (int i = 0; i < 4; i++) {
-    i2s_write(I2S_NUM_0, silence, sizeof(silence), &bytes_written, portMAX_DELAY);
+  // uint8_t silence[512] = {0};
+  // size_t bytes_written = 0;
+  // for (int i = 0; i < 4; i++) {
+  //   i2s_write(I2S_NUM_0, silence, sizeof(silence), &bytes_written, portMAX_DELAY);
+  // }
+
+// Allocate ring buffer and spawn Core 0 consumer task
+  if (audioStreamBuffer == NULL) {
+    audioStreamBuffer = xStreamBufferCreate(AUDIO_BUF_BYTES, 32);
+    xTaskCreatePinnedToCore(
+      audio_task_core0,
+      "AudioCore0",
+      3072,
+      NULL,
+      5,
+      &audioTaskHandle,
+      0 // Core 0
+    );
   }
 
   Serial.println("I2S audio initialized successfully");
 
   return 0;
-  //#endif //analog
 
-#endif//enable sound
 }
 
 extern "C" void osd_getsoundinfo(sndinfo_t *info) {
@@ -647,9 +685,15 @@ extern "C" void osd_setsound(void (*playfunc)(void *buffer, int length)) {
 
 extern "C" void osd_stopsound(void) {
   if (!runtime_sound_enabled) return;
-#if ENABLE_SOUND
   i2s_zero_dma_buffer(I2S_NUM_0);
-#endif
+}
+
+// Non-blocking hand-off from Core 1 to Core 0
+extern "C" void osd_getsamples(void *stream, int len) {
+  if (audioStreamBuffer != NULL && stream != NULL && len > 0) {
+    int bytes = len * sizeof(int16_t);
+    xStreamBufferSend(audioStreamBuffer, stream, bytes, 0);
+  }
 }
 
 extern "C" void osd_writesound(void *stream, int len) {}
@@ -1295,7 +1339,6 @@ extern "C" void queue_spi_dma_chunk(int chunk_idx) {
 }
 #endif
 
-#if ENABLE_SOUND
   void osd_getsamples(int16_t *buffer, int count) {
     if (count <= 0 || buffer == NULL) return;
 
@@ -1312,12 +1355,9 @@ extern "C" void queue_spi_dma_chunk(int chunk_idx) {
     i2s_write(I2S_NUM_0, (const char *)buffer, count * sizeof(int16_t), &bytes_written, portMAX_DELAY);
 
   }
-#endif //enable sound
-
 
 
 extern "C" void osd_flush_sound() {
-  #if ENABLE_SOUND
   int samples_needed = AUDIO_SAMPLE_RATE / 60;
   if (samples_needed < 1) samples_needed = 1;
 
@@ -1326,7 +1366,6 @@ extern "C" void osd_flush_sound() {
   }
 
   osd_getsamples(mono_buffer, samples_needed);
-  #endif
 }
 
 extern "C" void vid_flush() {
