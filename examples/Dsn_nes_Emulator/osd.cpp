@@ -958,6 +958,12 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
   }
 #endif //rolling
 
+#if USE_12BIT
+  #define NES_BYTES_PER_LINE 384 // 256 pixels * 1.5 bytes
+#else
+  #define NES_BYTES_PER_LINE 512 // 256 pixels * 2.0 bytes
+#endif
+
 #if PINGPONG_BUFFERS_ENABLED
 
 // Volatile flag to synchronize PPU frame completion with OSD blit
@@ -967,20 +973,13 @@ extern "C" void osd_mark_frame_ready(void) {
     frame_ready = true;
 }
 
-// DMA buffers and SPI transaction structs owned strictly by osd.cpp
-#if USE_12BIT
-  #define NES_BYTES_PER_LINE 384 // 256 pixels * 1.5 bytes
-#else
-  #define NES_BYTES_PER_LINE 512 // 256 pixels * 2.0 bytes
-#endif
-
 #define NES_CHUNK_SIZE (60 * NES_BYTES_PER_LINE) // 23,040 (12-bit) or 30,720 (16-bit)
 #define NUM_DMA_BUFFERS 4
 static uint8_t *dma_buf[NUM_DMA_BUFFERS];
 static spi_transaction_t trans[4];
 static bool trans_in_flight[4] = { false, false, false, false };
 static int in_flight_count = 0;
-static uint32_t frame_counter = 0;
+// static uint32_t frame_counter = 0;
 
 extern "C" void osd_init_dma_buffers(void) {
     printf("\n--- DMA Buffer Initialization ---\n");
@@ -1288,7 +1287,7 @@ extern "C" void queue_spi_dma_chunk(int chunk_idx) {
     esp_err_t ret = spi_device_queue_trans(spi_handle, t, portMAX_DELAY);
     if (ret != ESP_OK) {
         printf("[FRAME %lu ERR] Queue Trans Failed on Chunk %d: 0x%X\n", 
-               frame_counter, chunk_idx, ret);
+               frame_count, chunk_idx, ret);
     } else {
         in_flight_count++;
     }
@@ -1392,17 +1391,22 @@ extern "C" void vid_flush() {
     unsigned long t1 = micros();
     
     if (frame_buffer) {
+      // Offset source pointer past the top 8 scanlines (8 * 256 pixels)
+      //const uint8_t *src_buffer = ((const uint8_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_BYTES_PER_LINE);
 #if USE_12BIT
+      const uint8_t *src_buffer = ((const uint8_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_BYTES_PER_LINE);
       #if ROLLING_CHUNKS
-      tft.pushImage12bpp(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, (uint8_t *)frame_buffer,true,phase);
+      tft.pushImage12bpp(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH,NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), (uint8_t *)src_buffer,true,phase);
       #else
-      tft.pushImage12bpp(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, (uint8_t *)frame_buffer, true,alternateChunk);
+      // Render 224 lines starting 8 pixels down
+      tft.pushImage12bpp(x_offset, HW_NES_YOFFSET + OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), (uint8_t *)src_buffer, true, alternateChunk);      
       #endif
 #else
+      const uint16_t *src_buffer = frame_buffer + (OVER_SCAN_BORDER * NES_SCREEN_WIDTH);
       #if ROLLING_CHUNKS
-      tft.pushImage(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, frame_buffer,true,phase);
+      tft.pushImage(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), src_buffer,true,phase);
       #else
-      tft.pushImage(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT-OVER_SCAN_BORDER, frame_buffer, true,alternateChunk);
+      tft.pushImage(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), src_buffer, true,alternateChunk);
       #endif
 #endif
 

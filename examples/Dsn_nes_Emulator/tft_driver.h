@@ -445,7 +445,7 @@ void clearFullPhysicalScreen(uint16_t color565) {
         if (!dma_buf[1]) dma_buf[1] = (uint16_t *)heap_caps_malloc(chunk_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     }
 
-    void pushImage(int x, int y, int w, int h, const uint16_t *data) {
+    void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
         if (!data || w <= 0 || h <= 0) return;
 
         static bool trans_in_flight = false;
