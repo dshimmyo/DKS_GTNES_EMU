@@ -958,7 +958,7 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
       int start_y = 0;//chunk * LINES_PER_CHUNK;
       int end_y = NES_SCREEN_HEIGHT;//start_y + LINES_PER_CHUNK;
 
-   #if BLIT_SCANLINES
+   #if BLIT_INTERLACE
        for (int y = start_y + field_parity; y < end_y; y += 2) {
    #else
       for (int y = start_y; y < end_y; y++) {
@@ -1178,7 +1178,7 @@ extern "C" void osd_blit_chunk(int chunk) {
         uint16_t *line_dst16 = (uint16_t *)(dst_buf + (local_y * NES_SCREEN_WIDTH * 2));
         #endif
 
-        #if BLIT_SCANLINES
+        #if BLIT_INTERLACE
         if ((y & 1) != field_parity) {
             #if USE_12BIT
             memset(line_dst, 0, NES_BYTES_PER_LINE);

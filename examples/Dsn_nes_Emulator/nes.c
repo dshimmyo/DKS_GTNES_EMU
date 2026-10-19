@@ -283,7 +283,7 @@ static void nes_renderframe(bool draw_flag)
    {
       // Render single scanline into NES bitmap
       bool line_draw = draw_flag;
-      #if BLIT_SCANLINES
+      #if BLIT_INTERLACE
       // Only render pixels for lines matching the current frame's field parity
       if (nes.scanline < 240)
       {
@@ -337,7 +337,7 @@ static void nes_renderframe(bool draw_flag)
    }
 
    nes.scanline = 0;
-   #if BLIT_SCANLINES
+   #if BLIT_INTERLACE
       field_parity ^= 1; // Advance field parity for the next frame
    #endif
    #if PINGPONG_BUFFERS_ENABLED
