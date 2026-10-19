@@ -20,7 +20,7 @@
 //4 256 should be ideal
 // 44100 Hz / 60 FPS = 735 samples. Add margin for timing jitter.
 #define AUDIO_SAMPLE_RATE 44100 //44100//22050 //16000
-#define AUDIO_VOLUME 100 //up to 200
+#define AUDIO_VOLUME 200 //up to 200
 #define DMA_BUFFER_COUNT 8//4
 #define DMA_BUFFER_LENGTH (AUDIO_SAMPLE_RATE/60) + 128 //799//512//256
 // experimental analog pwm audio - don't use this, the fps was tanking and the audio was inaudible
