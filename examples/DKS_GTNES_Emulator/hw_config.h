@@ -23,7 +23,16 @@
 #define AUDIO_VOLUME 200 //up to 200
 #define DMA_BUFFER_COUNT 8//4
 #define DMA_BUFFER_LENGTH (AUDIO_SAMPLE_RATE/60) + 128 //799//512//256
-#define IN_GAME_MENU_COMBO (0x08 | 0x20)//start + down 20, 40
+
+#define NES_A 0x01
+#define NES_B 0x02
+#define NES_SELECT 0x04
+#define NES_START 0x08
+#define NES_UP 0x10
+#define NES_DOWN 0x20
+#define NES_LEFT 0x40
+#define NES_RIGHT 0x80
+#define IN_GAME_MENU_COMBO (NES_DOWN | NES_START)//start + down 20, 40
 // experimental analog pwm audio - don't use this, the fps was tanking and the audio was inaudible
 
 //display settings

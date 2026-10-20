@@ -164,6 +164,7 @@ static void show_magic() {
 
   tft.fillScreen(0x0000);
   for (int i = 0; i <= steps; i++) {
+    if (nes_get_gamepad_state() == NES_A) return;
     uint8_t alpha = (uint8_t)((i * 255) / steps);
     draw_magic(alpha);
     delay(step_delay_in);
@@ -172,6 +173,7 @@ static void show_magic() {
   delay(hold_ms);
 
   for (int i = steps; i >= 0; i--) {
+    if (nes_get_gamepad_state() == NES_A) return;
     uint8_t alpha = (uint8_t)((i * 255) / steps);
     draw_magic(alpha);
     delay(step_delay_out);
@@ -464,13 +466,13 @@ extern "C" int show_menu() {
         //Serial.println("[MENU] Not Arkanoid Game!");
         return game_list.selected;
       }
-      if (hw & HW_MASK_B) {
-        tft.fillScreen(0x0000);  
-        delay(300);
-        g_is_arkanoid_game = 1;
-        //Serial.println("[MENU] IS Arkanoid Game!");
-        return game_list.selected;
-      }
+      // if (hw & HW_MASK_B) {
+      //   tft.fillScreen(0x0000);  
+      //   delay(300);
+      //   g_is_arkanoid_game = 1;
+      //   //Serial.println("[MENU] IS Arkanoid Game!");
+      //   return game_list.selected;
+      // }
       if (hw & HW_MASK_SELECT) {
         bool in_settings = true;
         unsigned long settings_input = 0;
