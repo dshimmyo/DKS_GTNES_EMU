@@ -45,6 +45,7 @@ static bool runtime_sound_enabled = false;
 
 extern TFTDriver tft;
 extern "C" int nes_get_gamepad_state();
+extern "C" int nes_get_ingame_gamepad_state();
 static unsigned long last_print = 0;
 
 spi_device_handle_t spi_handle = NULL;
@@ -1470,6 +1471,14 @@ extern "C" void vid_flush() {
     #endif
   }
 
+  int testReset = nes_get_ingame_gamepad_state();//nes_get_gamepad_state();//
+  if (testReset == IN_GAME_MENU_COMBO ) {
+    //Serial.println("Reset!****************************");
+    Serial.printf("Reset Combo?: %d\n" ,testReset );
+    osd_stopsound();
+    vTaskDelay(pdMS_TO_TICKS(50)); // Allow I2S buffer to clear
+    esp_restart();                 // System soft-reset
+  }
   frame_count++;
   if (millis() - last_fps_update >= 1000) {
     current_fps = frame_count;

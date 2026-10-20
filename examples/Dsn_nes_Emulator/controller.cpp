@@ -9,6 +9,7 @@
 #define NES_DOWN 0x20
 #define NES_LEFT 0x40
 #define NES_RIGHT 0x80
+static int nes_controller_state = 0;
 
 void setup_controller() {
   pinMode(GPAD_SHIFT_REG_DATA, INPUT);
@@ -34,6 +35,9 @@ void setup_controller() {
 
 //   return state;
 // }
+extern "C" int nes_get_ingame_gamepad_state(){
+  return nes_controller_state; //assuming 8 bits or lower 8 bits
+}
 
 extern "C" int IRAM_ATTR nes_get_gamepad_state() {
   // Snapshot inputs
@@ -63,7 +67,6 @@ extern "C" int IRAM_ATTR nes_get_gamepad_state() {
   uint8_t buttons = ~raw;
 
   int state = 0;
-
   // Assuming wiring: 
   // PI-1 (Pin 7) = A       -> raw bit 0
   // PI-2 (Pin 6) = B       -> raw bit 1
@@ -82,6 +85,7 @@ extern "C" int IRAM_ATTR nes_get_gamepad_state() {
   if (buttons & (1 << 2)) state |= NES_DOWN;
   if (buttons & (1 << 1)) state |= NES_LEFT;
   if (buttons & (1 << 0)) state |= NES_RIGHT;
+  nes_controller_state = state;
 
   return state;
 }
