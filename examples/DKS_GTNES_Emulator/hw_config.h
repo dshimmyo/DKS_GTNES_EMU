@@ -4,6 +4,10 @@
 #define NES_SCREEN_WIDTH 256
 #define NES_SCREEN_HEIGHT 240
 
+#define USE_HYBRID_ADC_VAUS false //new vaus using adc + daisy-chained shift register
+#define DEBUG_PADDLE 0
+
+
 #define DEBUG 1
 //#define ENABLE_SOUND 1
 #define BLIT_INTERLACE true
@@ -70,7 +74,6 @@
 
 
 //paddle settings
-#define DEBUG_PADDLE 0
 
 //paddle ranges:
 

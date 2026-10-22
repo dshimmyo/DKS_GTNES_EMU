@@ -348,6 +348,7 @@ static void nes_renderframe(bool draw_flag)
 
 static void system_video(bool draw)
 { 
+   osd_getinput();//moved to top to maintain smooth controller polling
    osd_flush_sound();
 
    if (false == draw)
@@ -357,7 +358,6 @@ static void system_video(bool draw)
    } 
    gui_frame(true); 
    vid_flush(); 
-   osd_getinput();
 }
  
 // void nes_emulate(void)

@@ -10,6 +10,7 @@
 #define NES_LEFT 0x40
 #define NES_RIGHT 0x80
 static int nes_controller_state = 0;
+extern uint8_t hybrid_vaus_paddle_byte;
 
 void setup_controller() {
   pinMode(GPAD_SHIFT_REG_DATA, INPUT);
@@ -40,43 +41,62 @@ extern "C" int nes_get_ingame_gamepad_state(){
 }
 
 extern "C" int IRAM_ATTR nes_get_gamepad_state() {
-  // Snapshot inputs
+  // 1. Snapshot inputs into shift registers
   digitalWrite(GPAD_SHIFT_REG_LATCH, HIGH);
-  asm volatile("nop; nop; nop; nop;");
+  delayMicroseconds(1); // 1,000 ns setup time
   digitalWrite(GPAD_SHIFT_REG_LATCH, LOW);
-  asm volatile("nop; nop; nop; nop;");
-
-  uint8_t raw = 0;
-
-  for (int i = 0; i < 8; i++) {
+  delayMicroseconds(1);
+  
+  #if USE_HYBRID_ADC_VAUS
+  uint16_t raw = 0;
+  for (int i = 0; i < 16; i++) {
     raw <<= 1;
     
-    // Read current bit BEFORE clocking the next one
+    // Read current bit
     if (digitalRead(GPAD_SHIFT_REG_DATA) == HIGH) {
       raw |= 1;
     }
 
     // Pulse clock to shift the next bit onto Q8
     digitalWrite(GPAD_SHIFT_REG_CLOCK, HIGH);
-    asm volatile("nop; nop; nop; nop;");
+    delayMicroseconds(1); // 1,000 ns pulse width
     digitalWrite(GPAD_SHIFT_REG_CLOCK, LOW);
-    asm volatile("nop; nop; nop; nop;");
+    delayMicroseconds(1); // 1,000 ns propagation wait for next iteration
   }
 
-  // Active-low: buttons pull to GND when pressed
+  // Active-low buttons (clocks 1-8 / upper byte)
+  uint8_t buttons = ~(raw >> 8);
+
+  // Vaus ADC byte (clocks 9-16 / lower byte)
+  uint8_t prevPaddle = hybrid_vaus_paddle_byte;
+  hybrid_vaus_paddle_byte = (uint8_t)(raw & 0xFF);
+
+  #if DEBUG_PADDLE
+    // Prevent unsigned wraparound false positives at 0/255 boundaries
+    int delta = (int)hybrid_vaus_paddle_byte - (int)prevPaddle;
+    if (delta > 1 || delta < -1) {
+        printf("[controller.cpp] VAUS: %d\n", hybrid_vaus_paddle_byte);
+    }
+  #endif
+
+  #else // Standard 8-bit controller
+  uint8_t raw = 0;  
+  for (int i = 0; i < 8; i++) {
+    raw <<= 1;
+    
+    if (digitalRead(GPAD_SHIFT_REG_DATA) == HIGH) {
+      raw |= 1;
+    }
+
+    digitalWrite(GPAD_SHIFT_REG_CLOCK, HIGH);
+    delayMicroseconds(1);
+    digitalWrite(GPAD_SHIFT_REG_CLOCK, LOW);
+    delayMicroseconds(1);
+  }
   uint8_t buttons = ~raw;
+  #endif
 
   int state = 0;
-  // Assuming wiring: 
-  // PI-1 (Pin 7) = A       -> raw bit 0
-  // PI-2 (Pin 6) = B       -> raw bit 1
-  // PI-3 (Pin 5) = Select  -> raw bit 2
-  // PI-4 (Pin 4) = Start   -> raw bit 3
-  // PI-5 (Pin 13) = Up     -> raw bit 4
-  // PI-6 (Pin 14) = Down   -> raw bit 5
-  // PI-7 (Pin 15) = Left   -> raw bit 6
-  // PI-8 (Pin 1)  = Right  -> raw bit 7
-
   if (buttons & (1 << 7)) state |= NES_A;
   if (buttons & (1 << 6)) state |= NES_B;
   if (buttons & (1 << 5)) state |= NES_SELECT;
@@ -85,8 +105,8 @@ extern "C" int IRAM_ATTR nes_get_gamepad_state() {
   if (buttons & (1 << 2)) state |= NES_DOWN;
   if (buttons & (1 << 1)) state |= NES_LEFT;
   if (buttons & (1 << 0)) state |= NES_RIGHT;
+  
   nes_controller_state = state;
-
   return state;
 }
 

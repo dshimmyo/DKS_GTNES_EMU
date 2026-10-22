@@ -3,7 +3,6 @@
 #include <log.h>
 #include <Arduino.h>
 #include "hw_config.h"
-
 static nesinput_t *nes_input[MAX_CONTROLLERS];
 static int active_entries = 0; 
 static int pad0_readcount, pad1_readcount, ppad_readcount;
@@ -13,6 +12,7 @@ static int pad0_readcount, pad1_readcount, ppad_readcount;
 extern uint16_t osd_paddle_adc;
 extern uint8_t g_paddle_debug_print;
 extern uint8_t g_is_arkanoid_game;
+extern uint8_t hybrid_vaus_paddle_byte;
 
 static int retrieve_type(int type)
 {
@@ -115,9 +115,13 @@ static uint8 get_arkanoid(void)
    uint8 result = 0x00;
 
    if (ark_readcount == 0) {
-      // Scale ADC (0..4095) to valid Vaus range (0x62 to 0xF0)
       
+      #if USE_HYBRID_ADC_VAUS
+         uint8 raw_pos = map_range(hybrid_vaus_paddle_byte, PADDLE_INMIN>>4, PADDLE_INMAX>>4, PADDLE_OUTMIN, PADDLE_OUTMAX );
+      #else
+      // Scale ADC (0..4095) to valid Vaus range (0x62 to 0xF0)
       uint8 raw_pos = map_range(osd_paddle_adc, PADDLE_INMIN, PADDLE_INMAX, PADDLE_OUTMIN, PADDLE_OUTMAX );
+      #endif
       //if (raw_pos != previous_pos) printf("raw: %d, mapped: %d\n", osd_paddle_adc, raw_pos);
       //previous_pos = raw_pos;
       // Invert bits for the ROM's EOR #$FF instruction
@@ -132,14 +136,14 @@ static uint8 get_arkanoid(void)
       if (bit) {
          result |= 0x10; // Use Bit 4 (0x10) instead of Bit 1 (0x02)
       } 
-      #if DEBUG_PADDLE
-         if (ark_readcount>7) g_paddle_debug_print=1;
-         if (g_paddle_debug_print){
-            printf("[ARK] count:%d | pos:0x%02X | bit:%d | res:0x%02X\n", 
-               ark_readcount, latched_pos, bit, result);
-             if (ark_readcount >= 7) g_paddle_debug_print = 0;
-         }
-      #endif
+      // #if DEBUG_PADDLE
+      //    if (ark_readcount>7) g_paddle_debug_print=1;
+      //    if (g_paddle_debug_print){
+      //       printf("[ARK] count:%d | pos:0x%02X | bit:%d | res:0x%02X\n", 
+      //          ark_readcount, latched_pos, bit, result);
+      //        if (ark_readcount >= 7) g_paddle_debug_print = 0;
+      //    }
+      // #endif
       ark_readcount++;
    } else {
       // After 8 reads, hold Bit 1 LOW (or HIGH if needed)
@@ -200,7 +204,7 @@ void input_strobe(void)
    pad1_readcount = 0;
    ppad_readcount = 0;
    ark_readcount = 0;
-   #if DEBUG_PADDLE
-   if (g_paddle_debug_print){printf("[STROBE] ark_readcount reset to 0\n");}
-   #endif
+   // #if DEBUG_PADDLE
+   // if (g_paddle_debug_print){printf("[STROBE] ark_readcount reset to 0\n");}
+   // #endif
 }

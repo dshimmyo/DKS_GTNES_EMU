@@ -241,6 +241,7 @@ extern "C" int osd_rom_read(void *dst, int len);
 extern "C" void osd_rom_close(void);
  // Global variables to expose to nesinput.c
 extern "C" {
+    uint8_t hybrid_vaus_paddle_byte = 0;
     uint16_t osd_paddle_adc = 2048; // Default center
     uint8_t g_is_arkanoid_game = 0;
     uint8_t g_paddle_debug_print = 0;
@@ -741,9 +742,29 @@ extern "C" void osd_setpalette(rgb_t *pal) {
 
 extern "C" int nes_get_gamepad_state();
 
+uint16_t read_internal_adc_vaus() { //over-sampled
+    // Oversample 4 times to smooth out Gaussian noise
+    uint32_t sum = 0;
+    for (int i = 0; i < 4; i++) {
+        sum += analogRead(PADDLE_ADC_PIN); // 0 - 4095
+    }
+    uint16_t current = sum >> 2; // Divide by 8
 
+    // Truncate 12-bit down to 8-bit
+    //uint8_t current_8bit = (uint8_t)(avg12 >> 4); // Divide by 16
+    //uint16_t current = avg12;//(avg12 >> 4); // Divide by 4
 
-#define PADDLE_ADC_PIN 7
+    // // Apply 1-LSB Hysteresis deadband to eliminate edge jitter
+    static uint16_t last_stable = 0;
+    uint16_t diff = current - last_stable;
+
+    // // Only update if movement exceeds 1 LSB step
+    if (diff > 16 || diff < -16) {
+        last_stable = current;
+    }
+
+    return last_stable;
+}
 
 extern "C" void osd_getinput(void) {
   int hw = nes_get_gamepad_state();
@@ -762,13 +783,14 @@ extern "C" void osd_getinput(void) {
 
   uint16_t prevPaddle = osd_paddle_adc;
   // Read potentiometer on GPIO 7
-  osd_paddle_adc = analogRead(PADDLE_ADC_PIN);
+  osd_paddle_adc = read_internal_adc_vaus();// analogRead(PADDLE_ADC_PIN);
   #if DEBUG_PADDLE
-
-  if ((osd_paddle_adc - prevPaddle > 100 || osd_paddle_adc - prevPaddle < -100)) {
-      printf("[OSD] ADC: %d\n", osd_paddle_adc);
-      g_paddle_debug_print = 1;
-  }
+    #if !USE_HYBRID_ADC_VAUS
+      if ((osd_paddle_adc - prevPaddle > 25 || osd_paddle_adc - prevPaddle < -25)) {
+          printf("[OSD] ADC: %d\n", osd_paddle_adc);
+          g_paddle_debug_print = 1;
+      }
+    #endif
   #endif
 
 }
