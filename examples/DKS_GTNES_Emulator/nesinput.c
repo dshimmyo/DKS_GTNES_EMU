@@ -120,7 +120,7 @@ static uint8 get_arkanoid(void)
          uint8 raw_pos = map_range(hybrid_vaus_paddle_byte, PADDLE_INMIN>>4, PADDLE_INMAX>>4, PADDLE_OUTMIN, PADDLE_OUTMAX );
       #else
       // Scale ADC (0..4095) to valid Vaus range (0x62 to 0xF0)
-      uint8 raw_pos = map_range(osd_paddle_adc, PADDLE_INMIN, PADDLE_INMAX, PADDLE_OUTMIN, PADDLE_OUTMAX );
+      uint8 raw_pos = map_range(osd_paddle_adc, PADDLE_INMIN>>4, PADDLE_INMAX>>4, PADDLE_OUTMIN, PADDLE_OUTMAX );
       #endif
       //if (raw_pos != previous_pos) printf("raw: %d, mapped: %d\n", osd_paddle_adc, raw_pos);
       //previous_pos = raw_pos;

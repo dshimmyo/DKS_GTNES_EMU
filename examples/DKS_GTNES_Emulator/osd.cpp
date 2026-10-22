@@ -4,6 +4,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <freertos/stream_buffer.h>
+#include <esp_adc/adc_oneshot.h>
 
 #if USE_SD_MMC
 #include <SD_MMC.h>
@@ -242,7 +243,7 @@ extern "C" void osd_rom_close(void);
  // Global variables to expose to nesinput.c
 extern "C" {
     uint8_t hybrid_vaus_paddle_byte = 0;
-    uint16_t osd_paddle_adc = 2048; // Default center
+    uint8_t osd_paddle_adc = 128;//2048; // Default center
     uint8_t g_is_arkanoid_game = 0;
     uint8_t g_paddle_debug_print = 0;
     uint8_t ppu_dirty_lines[240];
@@ -742,28 +743,57 @@ extern "C" void osd_setpalette(rgb_t *pal) {
 
 extern "C" int nes_get_gamepad_state();
 
-uint16_t read_internal_adc_vaus() { //over-sampled
+static adc_oneshot_unit_handle_t adc1_handle = NULL;
+
+void init_fast_adc() {
+    if (adc1_handle != NULL) return;
+
+    // Configure ADC Unit 1
+    adc_oneshot_unit_init_cfg_t init_config = {};
+    init_config.unit_id = ADC_UNIT_1;
+    init_config.ulp_mode = ADC_ULP_MODE_DISABLE;
+    
+    adc_oneshot_new_unit(&init_config, &adc1_handle);
+
+    // Configure Channel 6 (GPIO 7)
+    adc_oneshot_chan_cfg_t config = {};
+    config.atten = ADC_ATTEN_DB_12;
+    config.bitwidth = ADC_BITWIDTH_12;
+
+    adc_oneshot_config_channel(adc1_handle, PADDLE_ADC_CHAN, &config);
+}
+
+inline uint16_t fast_adc_read_raw() {
+    int raw_val = 0;
+    // Bypasses Arduino layer locks and pin re-configurations
+    adc_oneshot_read(adc1_handle, PADDLE_ADC_CHAN, &raw_val);
+    return (uint16_t)raw_val;
+}
+
+uint8_t read_internal_adc_vaus() { //over-sampled
     // Oversample 4 times to smooth out Gaussian noise
     uint32_t sum = 0;
-    for (int i = 0; i < 4; i++) {
-        sum += analogRead(PADDLE_ADC_PIN); // 0 - 4095
+    for (int i = 0; i < 16; i++) {//4 => 58, 8 57.5,16 gets about 56fps - rock solid
+        sum += fast_adc_read_raw();//analogRead(PADDLE_ADC_PIN); // 0 - 4095
     }
-    uint16_t current = sum >> 2; // Divide by 8
-
+    uint16_t avg12 = sum >> 4; // Divide by 8
+    uint8_t current_8bit = (uint8_t)(avg12 >> 4);
     // Truncate 12-bit down to 8-bit
     //uint8_t current_8bit = (uint8_t)(avg12 >> 4); // Divide by 16
     //uint16_t current = avg12;//(avg12 >> 4); // Divide by 4
 
     // // Apply 1-LSB Hysteresis deadband to eliminate edge jitter
-    static uint16_t last_stable = 0;
-    uint16_t diff = current - last_stable;
+    //static uint16_t last_stable = 0;
 
+    static uint8_t last_stable = 0;
+    uint8_t diff = current_8bit - last_stable;
     // // Only update if movement exceeds 1 LSB step
-    if (diff > 16 || diff < -16) {
-        last_stable = current;
+    if (diff > 1 || diff < -1) {//16
+        last_stable = current_8bit;
     }
 
     return last_stable;
+    //return current_8bit;
 }
 
 extern "C" void osd_getinput(void) {
@@ -781,12 +811,12 @@ extern "C" void osd_getinput(void) {
   joypad_p1.data = nes_data;
 
 
-  uint16_t prevPaddle = osd_paddle_adc;
+  uint8_t prevPaddle = osd_paddle_adc;
   // Read potentiometer on GPIO 7
   osd_paddle_adc = read_internal_adc_vaus();// analogRead(PADDLE_ADC_PIN);
   #if DEBUG_PADDLE
     #if !USE_HYBRID_ADC_VAUS
-      if ((osd_paddle_adc - prevPaddle > 25 || osd_paddle_adc - prevPaddle < -25)) {
+      if ((osd_paddle_adc - prevPaddle > 1 || osd_paddle_adc - prevPaddle < -1)) {
           printf("[OSD] ADC: %d\n", osd_paddle_adc);
           g_paddle_debug_print = 1;
       }
@@ -811,6 +841,8 @@ extern "C" int osd_init() {
   input_register(&joypad_p1);
   Serial.println("[OSD] Input registered successfully");
   
+  init_fast_adc();
+
   if (osd_init_sound() != 0) { 
     Serial.println("[OSD] Sound Init FAILED"); 
   }

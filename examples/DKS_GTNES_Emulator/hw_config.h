@@ -6,7 +6,9 @@
 
 #define USE_HYBRID_ADC_VAUS false //new vaus using adc + daisy-chained shift register
 #define DEBUG_PADDLE 0
-
+// Analog Input
+#define PADDLE_ADC_PIN 7 //will be made redundant by adc shift register update
+#define PADDLE_ADC_CHAN ADC_CHANNEL_6 // GPIO 7 corresponds to ADC1 Channel 6 on ESP32-S3
 
 #define DEBUG 1
 //#define ENABLE_SOUND 1
@@ -90,12 +92,12 @@
 // #define PADDLE_INMAX 3584 //4096
 
 //180 degrees maybe 150
-// #define PADDLE_INMIN 1024//1280//0
-// #define PADDLE_INMAX 3072//2816//4096
+#define PADDLE_INMIN 1024//1280//0
+#define PADDLE_INMAX 3072//2816//4096
 
 //112.5 degrees
-#define PADDLE_INMIN 1280//0
-#define PADDLE_INMAX 2816//4096
+// #define PADDLE_INMIN 1280//0
+// #define PADDLE_INMAX 2816//4096
 
 //90 degrees
 // #define PADDLE_INMIN 1433//1024//1280//0
@@ -154,10 +156,6 @@
 #define GPAD_SHIFT_REG_DATA   1   // CD4021 Pin 3 (Q8)
 #define GPAD_SHIFT_REG_LATCH  2   // CD4021 Pin 9 (P/S)
 #define GPAD_SHIFT_REG_CLOCK  8//3//42  // CD4021 Pin 10 (CLK)
-
-// Analog Input
-#define PADDLE_ADC_PIN 7 //will be made redundant by adc shift register update
-
 
 
 #endif
