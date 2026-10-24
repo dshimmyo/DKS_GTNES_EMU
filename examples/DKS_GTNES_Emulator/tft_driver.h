@@ -219,7 +219,6 @@ private:
   public:
     //spi_device_handle_t spi_handle = NULL;
     TFTDriver() {}
-    bool is_gmt028 = IS_GMT028;
 
     // Pre-transfer callback that automatically sets DC high for pixel data
     static void IRAM_ATTR lcd_spi_pre_transfer_callback(spi_transaction_t *t) {
@@ -233,7 +232,7 @@ private:
         #endif
     }
 
-    // void detect_gmt028_display() {
+    // void detect_st7789_display() { //interesting way to detect pullup on the backlight
     //     // Configure as input with weak internal pull-up (~45k ohm)
     //     pinMode(BLK_PIN, INPUT_PULLUP);
     //     delay(10); // Allow line voltage to settle
@@ -248,6 +247,7 @@ private:
     //     is_gmt028 = _is_gmt028;
     //     //return is_gmt028;
     // }
+
     void init() {
         //if (DISPLAY_AUTODETECT) detect_gmt028_display();
         pinMode(TFT_DC, OUTPUT);
@@ -329,8 +329,8 @@ private:
         spi_write_cmd(TFT_DISPON);
         delay(50);
 
-        if (HW_TFT_INVERT && !is_gmt028) spi_write_cmd(TFT_INVOFF);
-        else spi_write_cmd(TFT_INVON);
+        if (IS_GMT028) spi_write_cmd(TFT_INVOFF); //2.8 screen no backlight, need invert
+        else spi_write_cmd(TFT_INVON); //small screen needs backlight, no invert
         delay(10);
 
         clearFullPhysicalScreen(0x0000);

@@ -302,8 +302,8 @@ void scan_games() {
 }
  
 void draw_menu() {
-  int x_offset = 0;
-  if (tft.is_gmt028) x_offset = 20;
+  int x_offset = 20;
+  // if (!IS_GMT028) x_offset = 20;
 
   tft.fillScreen(0x0000);  
   delay(100);
@@ -339,8 +339,8 @@ void draw_menu() {
 }
 
 void draw_settings() {
-  int x_offset = 0;
-  if (tft.is_gmt028) x_offset = 20;
+  int x_offset = 20;
+  // if (!IS_GMT028) x_offset = 20;
 
   tft.fillScreen(0x0000);
   delay(50);
@@ -357,8 +357,8 @@ void draw_settings() {
   tft.drawString(10 + x_offset, 220, "UP/DOWN:Volume  A:Save  B:Back", 0xFFFF, 0x0000, 1);
 }
 extern "C" int show_menu() {
-  int x_offset = 0;
-  if (tft.is_gmt028) x_offset = 20;
+  int x_offset = 20;
+  // if (!IS_GMT028) x_offset = 20;
 
   Serial.println("\n[MENU] Starting menu system...");
   digitalWrite(TFT_BLK_PIN, LOW);
@@ -390,8 +390,8 @@ extern "C" int show_menu() {
     int y_pos = 50 + (screen_idx * 40);
     uint16_t bg = selected ? 0xF800 : 0x0000;
     uint16_t fg = 0xFFFF;
-    int x_offset = 0;
-    if (tft.is_gmt028) x_offset = 20;
+    int x_offset = 20;
+    // if (!IS_GMT028) x_offset = 20;
     
     char display_name[32];
     strncpy(display_name, game_list.names[game_idx], 31);

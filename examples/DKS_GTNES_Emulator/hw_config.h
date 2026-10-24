@@ -41,15 +41,17 @@
 #define IN_GAME_MENU_COMBO (NES_DOWN | NES_START)//start + down 20, 40
 // experimental analog pwm audio - don't use this, the fps was tanking and the audio was inaudible
 
+#define IS_GMT028 true //2.8 screen //overrides invert, kinda useless switch now
+// +20 offset looks good universally
+
 //display settings
-#define HW_TFT_INVERT 1 // gmt028 needs invert , ST7789V3 does not
+#define HW_TFT_INVERT 0 // gmt028 needs invert , ST7789V3 does not
 #define HW_TFT_DISPLAY_WIDTH 320 //280
 #define HW_TFT_DISPLAY_HEIGHT 240
 #define HW_TFT_DISPLAY_XOFFSET 0//-20
 #define HW_TFT_DISPLAY_YOFFSET 0//-20
 #define HW_NES_XOFFSET 0//-20
 #define HW_NES_YOFFSET -4//-20
-#define IS_GMT028 false //overrides invert and offset automatically
 
 // Common ST7789 MADCTL Orientation Values (assuming standard RGB color order)
 #define MADCTL_PORTRAIT        0x00 // Standard 0° (240x320)
@@ -132,7 +134,9 @@
   #define SD_SCK  39// shared
   #define SD_MISO 40// //D0 //shared
 #endif
-#define TFT_BLK_PIN 44//44 RX PIN!// Your backlight GPIO pin
+
+// Handles powering on the backlight, but uses a PNP transistor so auto-detect no longer works
+#define TFT_BLK_PIN 44//44 RX PIN!
 
 // I2S Audio Pins (MAX98357A or similar DAC)
 #define I2S_DO 4   // DIN on MAX98357A
