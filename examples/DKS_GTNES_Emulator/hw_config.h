@@ -92,12 +92,16 @@
 // #define PADDLE_INMAX 3584 //4096
 
 //180 degrees maybe 150
-#define PADDLE_INMIN 1024//1280//0
-#define PADDLE_INMAX 3072//2816//4096
+// #define PADDLE_INMIN 1024//1280//0
+// #define PADDLE_INMAX 3072//2816//4096
+
+//?? 146?
+// #define PADDLE_INMIN 1152//1280//0
+// #define PADDLE_INMAX 2944//2816//4096
 
 //112.5 degrees
-// #define PADDLE_INMIN 1280//0
-// #define PADDLE_INMAX 2816//4096
+#define PADDLE_INMIN 1280//0
+#define PADDLE_INMAX 2816//4096
 
 //90 degrees
 // #define PADDLE_INMIN 1433//1024//1280//0
@@ -112,10 +116,10 @@
 
 //pin assignments:
 #if ESP32S3_ZERO //plan on moving pins
-  #define SD_CS   42// switch to pin 13 //cs supposedly needs a pullup ***
-  #define SD_MOSI 15// //CMD , shared, unnecessary can switch over to 11 ***
-  #define SD_SCK  14// //shared, unnecessary can switch over to 12 ***
-  #define SD_MISO 16////D0 , not actually shared because tft don't need inputs switch to pin gpio 43 (TX)
+  #define SD_CS   13// 42 switch to pin 13 //cs supposedly needs a pullup ***
+  #define SD_MOSI 15// //CMD
+  #define SD_SCK  14// //
+  #define SD_MISO 16////D0
   // #define SD_CS   13// pin 13 is available now that Analog Audio is out
   // #define SD_MOSI 11// //CMD , shared with tft to free up pad 15
   // #define SD_SCK  12// shared with tft to free up pad 14

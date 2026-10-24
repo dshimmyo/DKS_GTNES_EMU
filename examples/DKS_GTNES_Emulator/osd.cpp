@@ -774,11 +774,12 @@ inline uint16_t fast_adc_read_raw() {
 
 uint8_t read_internal_adc_vaus() { //over-sampled
     // Oversample 4 times to smooth out Gaussian noise
+    // 4X is the best performance, 8X is solid with hysteresis
     uint32_t sum = 0;
-    for (int i = 0; i < 16; i++) {//4 => 58, 8 57.5,16 gets about 56fps - rock solid
+    for (int i = 0; i < 4; i++) {//4 => 58, 8 57.5,16 gets about 56fps - rock solid
         sum += fast_adc_read_raw();//analogRead(PADDLE_ADC_PIN); // 0 - 4095
     }
-    uint16_t avg12 = sum >> 4; // Divide by 8
+    uint16_t avg12 = sum >> 2; // Divide by 8
     uint8_t current_8bit = (uint8_t)(avg12 >> 4);
     // Truncate 12-bit down to 8-bit
     //uint8_t current_8bit = (uint8_t)(avg12 >> 4); // Divide by 16
@@ -786,7 +787,7 @@ uint8_t read_internal_adc_vaus() { //over-sampled
 
     // // Apply 1-LSB Hysteresis deadband to eliminate edge jitter
     //static uint16_t last_stable = 0;
-
+    // ***KEEP HYSTERESIS!***
     static uint8_t last_stable = 0;
     uint8_t diff = current_8bit - last_stable;
     // // Only update if movement exceeds 1 LSB step
