@@ -41,16 +41,22 @@
 #define IN_GAME_MENU_COMBO (NES_DOWN | NES_START)//start + down 20, 40
 // experimental analog pwm audio - don't use this, the fps was tanking and the audio was inaudible
 
-#define IS_GMT028 true //2.8 screen //overrides invert, kinda useless switch now
+#define IS_GMT028 true //2.8 screen //overrides invert and handles some indents
 // +20 offset looks good universally
 
 //display settings
-#define HW_TFT_INVERT 0 // gmt028 needs invert , ST7789V3 does not
-#define HW_TFT_DISPLAY_WIDTH 320 //280
+#define HW_TFT_INVERT 1 //on by default because ST7789V3 was my first display
+#if IS_GMT028
+  #define HW_TFT_DISPLAY_WIDTH 320 //280
+  #define HW_TFT_DISPLAY_XOFFSET 0//-20
+  #define HW_NES_XOFFSET 0//-20
+#else
+  #define HW_TFT_DISPLAY_WIDTH 280
+  #define HW_TFT_DISPLAY_XOFFSET 20
+  #define HW_NES_XOFFSET 20//-20
+#endif
 #define HW_TFT_DISPLAY_HEIGHT 240
-#define HW_TFT_DISPLAY_XOFFSET 0//-20
 #define HW_TFT_DISPLAY_YOFFSET 0//-20
-#define HW_NES_XOFFSET 0//-20
 #define HW_NES_YOFFSET -4//-20
 
 // Common ST7789 MADCTL Orientation Values (assuming standard RGB color order)

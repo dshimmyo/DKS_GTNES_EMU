@@ -328,9 +328,12 @@ private:
         
         spi_write_cmd(TFT_DISPON);
         delay(50);
-
-        if (IS_GMT028) spi_write_cmd(TFT_INVOFF); //2.8 screen no backlight, need invert
-        else spi_write_cmd(TFT_INVON); //small screen needs backlight, no invert
+        if (IS_GMT028 ) {//override
+             spi_write_cmd(TFT_INVOFF); //2.8 screen no backlight, need invert
+        } else {
+            if (HW_TFT_INVERT) spi_write_cmd(TFT_INVON);
+            else spi_write_cmd(TFT_INVOFF); // 
+        }
         delay(10);
 
         clearFullPhysicalScreen(0x0000);

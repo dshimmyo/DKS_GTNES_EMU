@@ -111,6 +111,8 @@ static int phase = 0;
 
 static void draw_magic(uint8_t alpha) {
   int x_offset = (HW_TFT_DISPLAY_WIDTH - SplashScreen_W)>>1;// 20;
+  if (!IS_GMT028) x_offset += 20;
+
 #if USE_12BIT
   // 12bpp requires 1.5 bytes per pixel (e.g., 256px -> 384 bytes)
   static uint8_t line[(SplashScreen_W * 3) / 2];
@@ -303,7 +305,7 @@ void scan_games() {
  
 void draw_menu() {
   int x_offset = 20;
-  // if (!IS_GMT028) x_offset = 20;
+  if (!IS_GMT028) x_offset += 20;
 
   tft.fillScreen(0x0000);  
   delay(100);
@@ -340,7 +342,7 @@ void draw_menu() {
 
 void draw_settings() {
   int x_offset = 20;
-  // if (!IS_GMT028) x_offset = 20;
+  if (!IS_GMT028) x_offset += 20;
 
   tft.fillScreen(0x0000);
   delay(50);
@@ -358,7 +360,7 @@ void draw_settings() {
 }
 extern "C" int show_menu() {
   int x_offset = 20;
-  // if (!IS_GMT028) x_offset = 20;
+  if (!IS_GMT028) x_offset += 20;
 
   Serial.println("\n[MENU] Starting menu system...");
   digitalWrite(TFT_BLK_PIN, LOW);
@@ -391,7 +393,7 @@ extern "C" int show_menu() {
     uint16_t bg = selected ? 0xF800 : 0x0000;
     uint16_t fg = 0xFFFF;
     int x_offset = 20;
-    // if (!IS_GMT028) x_offset = 20;
+    if (!IS_GMT028) x_offset += 20;
     
     char display_name[32];
     strncpy(display_name, game_list.names[game_idx], 31);
