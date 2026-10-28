@@ -291,7 +291,7 @@ void scan_games() {
         name = name.substring(1);
       }
 
-      if (name.endsWith(".nes") || name.endsWith(".NES")) {
+      if ((name.endsWith(".nes") || name.endsWith(".NES")) && (!name.startsWith("._"))) {
         strncpy(game_list.names[game_list.count], name.c_str(), 31);
         game_list.names[game_list.count][31] = '\0';
         game_list.count++;
