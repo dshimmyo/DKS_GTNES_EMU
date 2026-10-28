@@ -4,12 +4,6 @@
 #define NES_SCREEN_WIDTH 256
 #define NES_SCREEN_HEIGHT 240
 
-#define USE_HYBRID_ADC_VAUS false //new vaus using adc + daisy-chained shift register
-#define DEBUG_PADDLE 0
-// Analog Input
-#define PADDLE_ADC_PIN 7 //will be made redundant by adc shift register update
-#define PADDLE_ADC_CHAN ADC_CHANNEL_6 // GPIO 7 corresponds to ADC1 Channel 6 on ESP32-S3
-
 #define DEBUG 1
 //#define ENABLE_SOUND 1
 #define BLIT_INTERLACE true
@@ -20,6 +14,8 @@
 
 #define NEW_PUSH_MODE 1
 
+#define IS_GMT028 true //2.8 screen //overrides invert and handles some indents
+// +20 offset looks good universally
 
 // i2s audio
 // for normal use: use 8 buffers, 256 length for 60fps
@@ -40,9 +36,6 @@
 #define NES_RIGHT 0x80
 #define IN_GAME_MENU_COMBO (NES_DOWN | NES_START)//start + down 20, 40
 // experimental analog pwm audio - don't use this, the fps was tanking and the audio was inaudible
-
-#define IS_GMT028 true //2.8 screen //overrides invert and handles some indents
-// +20 offset looks good universally
 
 //display settings
 #define HW_TFT_INVERT 1 //on by default because ST7789V3 was my first display
@@ -84,7 +77,8 @@
 
 
 //paddle settings
-
+#define USE_HYBRID_ADC_VAUS false //new vaus using adc + daisy-chained shift register
+#define DEBUG_PADDLE 0
 //paddle ranges:
 
 //Target_Angle_degrees * 13.6533 = ADC Span
@@ -122,17 +116,14 @@
 #define ESP32S3_ZERO 1
 #define USE_SD_MMC 0 //doesn't work with esp32s3_zero
 
+//////////////////////////
 //pin assignments:
+
 #if ESP32S3_ZERO //plan on moving pins
   #define SD_CS   13// 42 switch to pin 13 //cs supposedly needs a pullup ***
   #define SD_MOSI 15// //CMD
   #define SD_SCK  14// //
   #define SD_MISO 16////D0
-  // #define SD_CS   13// pin 13 is available now that Analog Audio is out
-  // #define SD_MOSI 11// //CMD , shared with tft to free up pad 15
-  // #define SD_SCK  12// shared with tft to free up pad 14
-  // #define SD_MISO 43// switch to TX pin to free up pad 16
-
 #else
   // Onboard SD Card Pins for ESP32-S3-CAM 
   #define SD_CS   42//
@@ -141,35 +132,29 @@
   #define SD_MISO 40// //D0 //shared
 #endif
 
-// Handles powering on the backlight, but uses a PNP transistor so auto-detect no longer works
-#define TFT_BLK_PIN 44//44 RX PIN!
-
 // I2S Audio Pins (MAX98357A or similar DAC)
 #define I2S_DO 4   // DIN on MAX98357A
 #define I2S_BCK 5  // BCLK on MAX98357A
 #define I2S_WS 6   // LRC on MAX98357A
 
-//if using analog audio, opportunity to get as many exposed pins as possible
-//reassign for esp32-s3-zero - assume also removing I2S audio pins
-// #define SD_MOSI 4
-// #define SD_MISO 5
-// #define SD_SCK  6
-// #define SD_CS   14
-
-// Analog Audio (PWM replacing I2S)
-//#define AUDIO_PWM_PIN    13   // Single GPIO pin to passive RC filter & LM358
-
 // TFT Display Pins (ST7789)
-#define HW_TFT_MOSI 11   // Data In (no mosi)
+#define HW_TFT_MOSI 11   // Data In (no mosi) SDA
 #define HW_TFT_SCK 12    // Clock
 #define HW_TFT_CS 10     // Chip Select
 #define HW_TFT_DC 3//8//15     // Data/Command
 #define HW_TFT_RST 9     // Reset
 
+// Handles powering on the backlight, but uses a PNP transistor so auto-detect no longer works
+#define TFT_BLK_PIN 44//44 RX PIN!
+
 // Temporary CD4021 Pin Definitions for S3-CAM DevKit
 #define GPAD_SHIFT_REG_DATA   1   // CD4021 Pin 3 (Q8)
 #define GPAD_SHIFT_REG_LATCH  2   // CD4021 Pin 9 (P/S)
 #define GPAD_SHIFT_REG_CLOCK  8//3//42  // CD4021 Pin 10 (CLK)
+
+// Analog Input
+#define PADDLE_ADC_PIN 7 //will be made redundant by adc shift register update
+#define PADDLE_ADC_CHAN ADC_CHANNEL_6 // GPIO 7 corresponds to ADC1 Channel 6 on ESP32-S3
 
 
 #endif
