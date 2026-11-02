@@ -2,10 +2,46 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <fstream>
-
+#include <Arduino.h>
 #include "gametank_audio_coprocessor.h"
 //#include "emulator_config.h"
 namespace gametank {
+//You can call generateAudioBuffer() from a FreeRTOS task running on Core 0, 
+//passing the resulting int16_t array directly into your ESP32 I2S DMA 
+//write function to drive the UDA1334A.
+    void generateAudioBuffer(int16_t* buffer, int sampleCount) {
+        ACPState *state = state; // point to your active state struct
+
+        if (state->isEmulationPaused) {
+            memset(buffer, 0, sampleCount * sizeof(int16_t));
+            return;
+        }
+
+        for (int i = 0; i < sampleCount; i++) {
+            int16_t sample = state->dacReg;
+            sample -= 128;
+            sample *= state->volume;
+            sample *= state->isMuted ? 0 : 1;
+            
+            buffer[i] = sample;
+
+            // Tick the audio CPU core timing
+            state->irqCounter -= state->clksPerHostSample;
+            if (state->irqCounter < 0) {
+                if (state->resetting) {
+                    state->resetting = false;
+                    state->cpu->Reset();
+                }
+                state->irqCounter += state->irqRate;
+                state->cycle_counter = 0;
+                if (state->running) {
+                    state->cpu->IRQ();
+                    state->cpu->ClearIRQ();
+                    state->cpu->Run(state->cycles_per_sample, state->cycle_counter);
+                }
+            }
+        }
+    }
 
 void AudioCoprocessor::ram_write(uint16_t address, uint8_t value) {
 	state.ram[address & 0xFFF] = value;
