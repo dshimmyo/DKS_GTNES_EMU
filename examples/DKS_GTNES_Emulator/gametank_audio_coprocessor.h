@@ -22,10 +22,10 @@ typedef struct ACPState {
     uint64_t cycles_per_sample;
 	uint32_t samples_per_frame;
 	uint8_t clkMult;
-	SDL_AudioFormat format;
+	//SDL_AudioFormat format;
 	uint16_t last_irq_cycles;
 	uint64_t cycle_counter;
-	SDL_AudioDeviceID device;
+	//SDL_AudioDeviceID device;
 	int volume;
 	bool isMuted;
 	bool isEmulationPaused;

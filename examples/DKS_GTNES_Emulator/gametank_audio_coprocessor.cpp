@@ -23,10 +23,10 @@ void AudioCoprocessor::register_write(uint16_t address, uint8_t value) {
             state.irqCounter = 255;
             break;
 		case ACP_NMI:
-            SDL_LockAudioDevice(state.device);
+            //SDL_LockAudioDevice(state.device);
             state.cpu->NMI();
             state.cpu->Run(state.cycles_per_sample, state.cycle_counter);
-            SDL_UnlockAudioDevice(state.device);
+            //SDL_UnlockAudioDevice(state.device);
 			break;
 		case ACP_RATE:
 			state.irqRate = (((value << 1) & 0xFE) | (value & 1));
@@ -100,55 +100,55 @@ void ACP_MemoryWrite(uint16_t address, uint8_t value) {
     }
 }
 
-const char* AudioFormatString(SDL_AudioFormat f) {
-    switch(f) {
-        case AUDIO_S8: return "AUDIO_S8";
-        case AUDIO_U8: return "AUDIO_U8";
-        case AUDIO_S16LSB: return "AUDIO_S16LSB";
-        case AUDIO_S16MSB: return "AUDIO_S16MSB";
-        //case AUDIO_S16SYS: return "AUDIO_S16SYS";
-        case AUDIO_U16LSB: return "AUDIO_U16LSB";
-        case AUDIO_U16MSB: return "AUDIO_U16MSB";
-        //case AUDIO_U16SYS: return "AUDIO_U16SYS";
-        case AUDIO_S32LSB: return "AUDIO_S32LSB";
-        case AUDIO_S32MSB: return "AUDIO_S32MSB";
-        //case AUDIO_S32SYS: return "AUDIO_S32SYS";
-        case AUDIO_F32LSB: return "AUDIO_F32LSB";
-        case AUDIO_F32MSB: return "AUDIO_F32MSB";
-        //case AUDIO_F32SYS: return "AUDIO_F32SYS";
-        default: return "UNKNOWN";
-    }
-}
+// const char* AudioFormatString(SDL_AudioFormat f) {
+//     switch(f) {
+//         case AUDIO_S8: return "AUDIO_S8";
+//         case AUDIO_U8: return "AUDIO_U8";
+//         case AUDIO_S16LSB: return "AUDIO_S16LSB";
+//         case AUDIO_S16MSB: return "AUDIO_S16MSB";
+//         //case AUDIO_S16SYS: return "AUDIO_S16SYS";
+//         case AUDIO_U16LSB: return "AUDIO_U16LSB";
+//         case AUDIO_U16MSB: return "AUDIO_U16MSB";
+//         //case AUDIO_U16SYS: return "AUDIO_U16SYS";
+//         case AUDIO_S32LSB: return "AUDIO_S32LSB";
+//         case AUDIO_S32MSB: return "AUDIO_S32MSB";
+//         //case AUDIO_S32SYS: return "AUDIO_S32SYS";
+//         case AUDIO_F32LSB: return "AUDIO_F32LSB";
+//         case AUDIO_F32MSB: return "AUDIO_F32MSB";
+//         //case AUDIO_F32SYS: return "AUDIO_F32SYS";
+//         default: return "UNKNOWN";
+//     }
+// }
 
 void ACP_CPUStopped() {
 }
 
 void AudioCoprocessor::StartAudio() {
-    SDL_AudioSpec wanted, obtained;
+    // SDL_AudioSpec wanted, obtained;
 
-    /* Set the audio format */
-    wanted.freq = 44100;
-    wanted.format = AUDIO_S16SYS;
-    wanted.channels = 1;    /* 1 = mono, 2 = stereo */
-    wanted.samples = 512;  /* Good low-latency value for callback */
-    wanted.callback = fill_audio;
-    wanted.userdata = &state;
+    // /* Set the audio format */
+    // wanted.freq = 44100;
+    // wanted.format = AUDIO_S16SYS;
+    // wanted.channels = 1;    /* 1 = mono, 2 = stereo */
+    // wanted.samples = 512;  /* Good low-latency value for callback */
+    // wanted.callback = fill_audio;
+    // wanted.userdata = &state;
 
-    SDL_InitSubSystem(SDL_INIT_AUDIO);
+    // SDL_InitSubSystem(SDL_INIT_AUDIO);
 
-    state.device = SDL_OpenAudioDevice(NULL, 0, &wanted, &obtained, 0);
+    // state.device = SDL_OpenAudioDevice(NULL, 0, &wanted, &obtained, 0);
 
-    /* Open the audio device, forcing the desired format */
-    if (state.device  == 0 ) {
-        fprintf(stdout, "Couldn't open audio: %s\n", SDL_GetError());
-    } else {
-        printf("Opened audio device:\n\tFreq: %d\n\tFormat %s\n\tChannels: %d\n\tSamples: %d\n",
-            obtained.freq, AudioFormatString(obtained.format), obtained.channels, obtained.samples);
-        state.format = obtained.format;
-        SDL_PauseAudioDevice(state.device, 0);
+    // /* Open the audio device, forcing the desired format */
+    // if (state.device  == 0 ) {
+    //     fprintf(stdout, "Couldn't open audio: %s\n", SDL_GetError());
+    // } else {
+    //     printf("Opened audio device:\n\tFreq: %d\n\tFormat %s\n\tChannels: %d\n\tSamples: %d\n",
+    //         obtained.freq, AudioFormatString(obtained.format), obtained.channels, obtained.samples);
+    //     state.format = obtained.format;
+    //     SDL_PauseAudioDevice(state.device, 0);
 
-        state.clksPerHostSample = 315000000 / (88 * obtained.freq);
-    }
+    //     state.clksPerHostSample = 315000000 / (88 * obtained.freq);
+    // }
 }
 
 AudioCoprocessor::AudioCoprocessor() {
@@ -173,11 +173,11 @@ AudioCoprocessor::AudioCoprocessor() {
 		state.ram[i] = rand() % 256;
 	}
 
-    if(!EmulatorConfig::noSound) {
-        StartAudio();
-    } else {
-        state.clksPerHostSample = 1024;
-    }
+    //if(!EmulatorConfig::noSound) {
+        //StartAudio(); //initializes SDL audio
+    // } else {
+         state.clksPerHostSample = 1024;
+    // }
 
 	return;
 }
