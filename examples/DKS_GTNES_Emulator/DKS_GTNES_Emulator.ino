@@ -29,28 +29,39 @@ extern "C" bool vid_preload_rom(const char* path);
 extern "C" int show_menu();
 extern "C" const char* get_selected_game();
 const char* rom_file = "";
+enum ActiveSystem {
+    SYSTEM_NES,
+    SYSTEM_GAMETANK
+};
 void emulator_task(void *pvParameters) {
-  // #if ENABLE_SOUND
-    char *argv[] = {
-      (char*)"nes",
-      (char*)"-sound",
-      (char*)"-volume", (char*)STR(AUDIO_VOLUME),
-      (char*)"-sample", (char*)STR(AUDIO_SAMPLE_RATE),
-      (char*)rom_file
-    };
-    nofrendo_main(7, argv);
-  // #else
-  //   char *argv[] = {
-  //     (char*)"nes",
-  //     (char*)"-nosound",
-  //     (char*)rom_file
-  //   };
-  //   nofrendo_main(3, argv);
-  // #endif
+  ActiveSystem system = *static_cast<ActiveSystem*>(pvParameters);
+// Initialize specific hardware/buffers based on active system
+    if (system == SYSTEM_NES) {
+        // NES initialization
+        char *argv[] = {
+        (char*)"nes",
+        (char*)"-sound",
+        (char*)"-volume", (char*)STR(AUDIO_VOLUME),
+        (char*)"-sample", (char*)STR(AUDIO_SAMPLE_RATE),
+        (char*)rom_file
+      };
+      nofrendo_main(7, argv);//nofrendo loop
+    } else {
+        // GameTank initialization
+            // gametank_init();
 
+            while (true) {
+                // Run one frame of GameTank execution
+                // gametank::step_frame();
+                
+                vTaskDelay(pdMS_TO_TICKS(16)); // Target ~60 FPS
+            }
+    }
   // If nofrendo_main ever exits, clean up the FreeRTOS task
   vTaskDelete(NULL);
 }
+
+ActiveSystem targetSystem = SYSTEM_NES;
 
 void setup() {
   Serial.begin(115200);
@@ -164,11 +175,11 @@ void setup() {
   rom_file = get_selected_game();
   Serial.printf("Starting game: %s\n", rom_file);
 
-xTaskCreatePinnedToCore(
+  xTaskCreatePinnedToCore(
     emulator_task,     // Function wrapper
     "EmulatorTask",    // Task name
     16384,             // Stack size (16KB)
-    NULL,              // Task parameters
+    &targetSystem,     // Task parameters
     5,                 // Priority (higher than standard Arduino loopTask priority 1)
     NULL,              // Task handle
     1                  // Core 1 (app core)
