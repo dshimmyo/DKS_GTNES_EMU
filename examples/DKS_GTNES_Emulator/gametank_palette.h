@@ -1,0 +1,28 @@
+#pragma once
+//#include "SDL_inc.h"
+#include <Arduino.h>
+
+namespace gametank {
+#define PALETTE_SELECT_OLD 0
+#define PALETTE_SELECT_CAPTURE 256
+#define PALETTE_SELECT_SCALED 512
+#define PALETTE_SELECT_HDMI 768
+
+struct ScreenBuffer {
+    uint8_t* pixels; // Or uint16_t* depending on your color depth (e.g., RGB565)
+    int w;
+    int h;
+    int pitch;
+};
+
+extern int palette_select;
+
+typedef struct RGB_Color {
+	uint8_t r, g, b;
+} RGB_Color;
+
+class Palette {
+public:
+    static uint16_t ConvertColor(ScreenBuffer* target, uint8_t index);
+};
+}
