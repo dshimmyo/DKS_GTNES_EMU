@@ -244,9 +244,9 @@ extern "C" int osd_rom_read(void *dst, int len);
 extern "C" void osd_rom_close(void);
  // Global variables to expose to nesinput.c
 extern "C" {
-    uint8_t hybrid_vaus_paddle_byte = 0;
+    //uint8_t hybrid_vaus_paddle_byte = 0;
     uint8_t osd_paddle_adc = 128;//2048; // Default center
-    uint8_t g_is_arkanoid_game = 0;
+    //uint8_t g_is_arkanoid_game = 0;
     uint8_t g_paddle_debug_print = 0;
     uint8_t ppu_dirty_lines[240];
     uint8_t field_parity = 0;
@@ -468,17 +468,10 @@ extern "C" int show_menu() {
       if (hw & HW_MASK_A) {
         tft.fillScreen(0x0000);  
         delay(300);
-        g_is_arkanoid_game = 1;//always enable vaus controller
+        //g_is_arkanoid_game = 1;//always enable vaus controller
         //Serial.println("[MENU] Not Arkanoid Game!");
         return game_list.selected;
       }
-      // if (hw & HW_MASK_B) {
-      //   tft.fillScreen(0x0000);  
-      //   delay(300);
-      //   g_is_arkanoid_game = 1;
-      //   //Serial.println("[MENU] IS Arkanoid Game!");
-      //   return game_list.selected;
-      // }
       if (hw & HW_MASK_SELECT) {
         bool in_settings = true;
         unsigned long settings_input = 0;
@@ -821,12 +814,12 @@ extern "C" void osd_getinput(void) {
   // Read potentiometer on GPIO 7
   osd_paddle_adc = read_internal_adc_vaus();// analogRead(PADDLE_ADC_PIN);
   #if DEBUG_PADDLE
-    #if !USE_HYBRID_ADC_VAUS
+    //#if !USE_HYBRID_ADC_VAUS
       if ((osd_paddle_adc - prevPaddle > 1 || osd_paddle_adc - prevPaddle < -1)) {
           printf("[OSD] ADC: %d\n", osd_paddle_adc);
           g_paddle_debug_print = 1;
       }
-    #endif
+    //#endif
   #endif
 
 }

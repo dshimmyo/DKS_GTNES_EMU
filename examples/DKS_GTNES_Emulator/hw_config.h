@@ -77,7 +77,7 @@
 
 
 //paddle settings
-#define USE_HYBRID_ADC_VAUS false //new vaus using adc + daisy-chained shift register
+//#define USE_HYBRID_ADC_VAUS false //new vaus using adc + daisy-chained shift register
 #define DEBUG_PADDLE 0
 //paddle ranges:
 

@@ -255,7 +255,6 @@ void ppu_writehigh(uint32 address, uint8 value)
       break;
    }
 }
- extern uint8_t g_is_arkanoid_game;
 
 uint8 ppu_readhigh(uint32 address)
 {
@@ -268,11 +267,11 @@ uint8 ppu_readhigh(uint32 address)
       break;
 
    case PPU_JOY1: 
-      if (g_is_arkanoid_game) {
+      //if (g_is_arkanoid_game) {
          value = input_get(INP_ARKANOID);
-      } else {
-         value = input_get(INP_JOYPAD1);
-      }
+      // } else {
+      //    value = input_get(INP_JOYPAD1);
+      // }
       break;
 
    default:

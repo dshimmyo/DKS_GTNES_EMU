@@ -11,8 +11,8 @@ static int pad0_readcount, pad1_readcount, ppad_readcount;
 // Exposed from osd.cpp
 extern uint16_t osd_paddle_adc;
 extern uint8_t g_paddle_debug_print;
-extern uint8_t g_is_arkanoid_game;
-extern uint8_t hybrid_vaus_paddle_byte;
+//extern uint8_t g_is_arkanoid_game;
+//extern uint8_t hybrid_vaus_paddle_byte;
 
 static int retrieve_type(int type)
 {
@@ -116,12 +116,12 @@ static uint8 get_arkanoid(void)
 
    if (ark_readcount == 0) {
       
-      #if USE_HYBRID_ADC_VAUS
-         uint8 raw_pos = map_range(hybrid_vaus_paddle_byte, PADDLE_INMIN>>4, PADDLE_INMAX>>4, PADDLE_OUTMIN, PADDLE_OUTMAX );
-      #else
+      // #if USE_HYBRID_ADC_VAUS
+      //    uint8 raw_pos = map_range(hybrid_vaus_paddle_byte, PADDLE_INMIN>>4, PADDLE_INMAX>>4, PADDLE_OUTMIN, PADDLE_OUTMAX );
+      // #else
       // Scale ADC (0..4095) to valid Vaus range (0x62 to 0xF0)
       uint8 raw_pos = map_range(osd_paddle_adc, PADDLE_INMIN>>4, PADDLE_INMAX>>4, PADDLE_OUTMIN, PADDLE_OUTMAX );
-      #endif
+      //#endif
       //if (raw_pos != previous_pos) printf("raw: %d, mapped: %d\n", osd_paddle_adc, raw_pos);
       //previous_pos = raw_pos;
       // Invert bits for the ROM's EOR #$FF instruction
