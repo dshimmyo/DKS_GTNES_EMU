@@ -23,6 +23,7 @@
 #define STR(x) STR_HELPER(x)
 
 TFTDriver tft;
+static bool emergencyRestart = false;
 
 extern void setup_controller();
 extern "C" int nofrendo_main(int argc, char* argv[]);
@@ -58,6 +59,7 @@ void emulator_task(void *pvParameters) {
             // }
     }
   // If nofrendo_main ever exits, clean up the FreeRTOS task
+  emergencyRestart = true;
   vTaskDelete(NULL);
 }
 
@@ -190,4 +192,7 @@ void loop() {
   //delay(1000);
   // Leave loop empty so Core 0 handles system background tasks
     vTaskDelay(pdMS_TO_TICKS(100));
+    if (emergencyRestart){
+      esp_restart();                 // System soft-reset
+    }
 }
