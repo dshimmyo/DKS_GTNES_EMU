@@ -25,6 +25,7 @@
 
 #include <string.h>
 #include <stdarg.h>
+#include "gametank_gte.h"
 
 extern "C" {
 #include "noftypes.h"
@@ -237,6 +238,11 @@ void IRAM_ATTR timer_callback_handler(void *arg) {
   if (emu_timer_callback) emu_timer_callback();
 }
  
+void selectGameTankRom(const char* filepath) {
+    gametank::gametank_console.nextfilename = filepath;
+    gametank::gametank_console.nexttype = gametank::GTE_SYSTEM_GAMETANK;
+}
+
 extern char *global_rom_data;
 extern int global_rom_size;
 
@@ -545,12 +551,13 @@ extern "C" const char *get_selected_game() {
     if (((String) game_path).endsWith(".gtr")) {
       Serial.println("GameTank Game Selected!");
       targetSystem = SYSTEM_GAMETANK;
+      selectGameTankRom(game_path);
     } else {targetSystem = SYSTEM_NES;}
     return game_path;
   }
   return "/smb.nes";  // Default fallback
 }
-
+/*
 extern "C" char *osd_getromdata(void) {
   const char *rom_path = get_selected_game();
   
@@ -590,7 +597,7 @@ extern "C" void osd_release_romdata(void) {
     global_rom_data = NULL;
     global_rom_size = 0;
   }
-}
+}*/
 // Private module-scoped variables
 static StreamBufferHandle_t audioStreamBuffer = NULL;
 static TaskHandle_t audioTaskHandle = NULL;
