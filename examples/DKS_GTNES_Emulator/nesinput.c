@@ -6,13 +6,10 @@
 static nesinput_t *nes_input[MAX_CONTROLLERS];
 static int active_entries = 0; 
 static int pad0_readcount, pad1_readcount, ppad_readcount;
-//extern "C" int nes_get_gamepad_state();
 
 // Exposed from osd.cpp
 extern uint16_t osd_paddle_adc;
 extern uint8_t g_paddle_debug_print;
-//extern uint8_t g_is_arkanoid_game;
-//extern uint8_t hybrid_vaus_paddle_byte;
 
 static int retrieve_type(int type)
 {

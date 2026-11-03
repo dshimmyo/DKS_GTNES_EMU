@@ -47,7 +47,7 @@ bool select_pressed = false;
 static bool runtime_sound_enabled = false;
 
 extern TFTDriver tft;
-extern "C" int nes_get_gamepad_state();
+extern "C" int get_gamepad_state();
 extern "C" int nes_get_ingame_gamepad_state();
 static unsigned long last_print = 0;
 
@@ -169,7 +169,7 @@ static void show_magic() {
 
   tft.fillScreen(0x0000);
   for (int i = 0; i <= steps; i++) {
-    if (nes_get_gamepad_state() == NES_A) return;
+    if (get_gamepad_state() == NES_A) return;
     uint8_t alpha = (uint8_t)((i * 255) / steps);
     draw_magic(alpha);
     delay(step_delay_in);
@@ -178,7 +178,7 @@ static void show_magic() {
   delay(hold_ms);
 
   for (int i = steps; i >= 0; i--) {
-    if (nes_get_gamepad_state() == NES_A) return;
+    if (get_gamepad_state() == NES_A) return;
     uint8_t alpha = (uint8_t)((i * 255) / steps);
     draw_magic(alpha);
     delay(step_delay_out);
@@ -445,7 +445,7 @@ extern "C" int show_menu() {
       last_selected = game_list.selected;
     }
     
-    int hw = nes_get_gamepad_state();
+    int hw = get_gamepad_state();
     
     if ((millis() - last_input) > 150) {
       if (hw & HW_MASK_UP) {
@@ -504,7 +504,7 @@ extern "C" int show_menu() {
             last_menu_volume = menu_volume;
           }
           
-          int hw2 = nes_get_gamepad_state();
+          int hw2 = get_gamepad_state();
           
           if ((millis() - settings_input) > 150) {
             if (hw2 & HW_MASK_UP) {
@@ -745,7 +745,7 @@ extern "C" void osd_setpalette(rgb_t *pal) {
   }
 }
 
-extern "C" int nes_get_gamepad_state();
+extern "C" int get_gamepad_state();
 
 static adc_oneshot_unit_handle_t adc1_handle = NULL;
 
@@ -803,7 +803,7 @@ uint8_t read_internal_adc_vaus() { //over-sampled
 }
 
 extern "C" void osd_getinput(void) {
-  int hw = nes_get_gamepad_state();
+  int hw = get_gamepad_state();
   int nes_data = 0;
 
   if (hw & HW_MASK_A) nes_data |= INP_PAD_A;
@@ -1533,7 +1533,7 @@ extern "C" void vid_flush() {
     #endif
   }
 
-  int testReset = nes_get_ingame_gamepad_state();//nes_get_gamepad_state();//
+  int testReset = nes_get_ingame_gamepad_state();
   if (testReset == IN_GAME_MENU_COMBO ) {
     //Serial.println("Reset!****************************");
     Serial.printf("Reset Combo?: %d\n" ,testReset );

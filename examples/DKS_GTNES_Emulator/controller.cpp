@@ -22,7 +22,7 @@ void setup_controller() {
   digitalWrite(GPAD_SHIFT_REG_CLOCK, LOW);
 }
 
-// extern "C" int IRAM_ATTR nes_get_gamepad_state() {
+// extern "C" int IRAM_ATTR get_gamepad_state() {
 //   int state = 0;
 
 //   if (digitalRead(BTN_A) == LOW) state |= NES_A;
@@ -40,8 +40,8 @@ extern "C" int nes_get_ingame_gamepad_state(){
   return nes_controller_state; //assuming 8 bits or lower 8 bits
 }
 
-extern "C" int IRAM_ATTR nes_get_gamepad_state() {
-  // 1. Snapshot inputs into shift registers
+extern "C" int IRAM_ATTR get_gamepad_state() {
+  // Snapshot inputs into shift registers
   digitalWrite(GPAD_SHIFT_REG_LATCH, HIGH);
   delayMicroseconds(1); // 1,000 ns setup time
   digitalWrite(GPAD_SHIFT_REG_LATCH, LOW);
