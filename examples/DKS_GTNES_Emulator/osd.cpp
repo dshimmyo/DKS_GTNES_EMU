@@ -39,6 +39,8 @@ extern "C" {
 #define AUDIO_GAIN 100  
 #define TARGET_FRAME_MICROS 16666   
  
+ActiveSystem targetSystem = SYSTEM_NES;
+
 int master_volume = 100;
 bool show_fps = false;
 bool select_pressed = false;
@@ -291,11 +293,12 @@ void scan_games() {
         name = name.substring(1);
       }
 
-      if ((name.endsWith(".nes") || name.endsWith(".NES")) && (!name.startsWith("._"))) {
+      if ((name.endsWith(".nes") || name.endsWith(".NES") || name.endsWith(".gtr")) && (!name.startsWith("._"))) {
         strncpy(game_list.names[game_list.count], name.c_str(), 31);
         game_list.names[game_list.count][31] = '\0';
         game_list.count++;
-        Serial.printf("[MENU] Found ROM: %s\n", name.c_str());
+        if (name.endsWith(".gtr")) Serial.printf("[MENU] Found GameTank ROM: %s\n", name.c_str());
+        else Serial.printf("[MENU] Found NES ROM: %s\n", name.c_str());
       }
     }
     entry.close();
@@ -539,6 +542,10 @@ extern "C" const char *get_selected_game() {
     } else {
       snprintf(game_path, 64, "/%s", name);
     }
+    if (((String) game_path).endsWith(".gtr")) {
+      Serial.println("GameTank Game Selected!");
+      targetSystem = SYSTEM_GAMETANK;
+    } else {targetSystem = SYSTEM_NES;}
     return game_path;
   }
   return "/smb.nes";  // Default fallback

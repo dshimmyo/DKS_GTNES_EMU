@@ -47,6 +47,14 @@ typedef struct sndinfo_s
    int bps;
 } sndinfo_t;
  
+typedef enum {
+    SYSTEM_NES,
+    SYSTEM_GAMETANK
+} ActiveSystem;
+
+// Declare extern using the defined type
+extern ActiveSystem targetSystem;
+
 extern void osd_getvideoinfo(vidinfo_t *info);
 extern void osd_getsoundinfo(sndinfo_t *info);
  

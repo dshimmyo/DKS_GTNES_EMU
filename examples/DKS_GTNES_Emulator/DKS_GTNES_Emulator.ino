@@ -16,6 +16,7 @@
 #include <driver/spi_master.h>
 #include <esp_heap_caps.h>
 #include "tft_driver.h"
+#include "osd.h"
 
 // Stringification helper macros
 #define STR_HELPER(x) #x
@@ -29,10 +30,10 @@ extern "C" bool vid_preload_rom(const char* path);
 extern "C" int show_menu();
 extern "C" const char* get_selected_game();
 const char* rom_file = "";
-enum ActiveSystem {
-    SYSTEM_NES,
-    SYSTEM_GAMETANK
-};
+// enum ActiveSystem {
+//     SYSTEM_NES,
+//     SYSTEM_GAMETANK
+// };
 void emulator_task(void *pvParameters) {
   ActiveSystem system = *static_cast<ActiveSystem*>(pvParameters);
 // Initialize specific hardware/buffers based on active system
@@ -49,19 +50,17 @@ void emulator_task(void *pvParameters) {
     } else {
         // GameTank initialization
             // gametank_init();
-
-            while (true) {
-                // Run one frame of GameTank execution
-                // gametank::step_frame();
-                
-                vTaskDelay(pdMS_TO_TICKS(16)); // Target ~60 FPS
-            }
+            Serial.println("GameTank Game launch placeholder");
+            // while (true) {
+            //     // Run one frame of GameTank execution
+            //     // gametank::step_frame();
+            //     vTaskDelay(pdMS_TO_TICKS(16)); // Target ~60 FPS
+            // }
     }
   // If nofrendo_main ever exits, clean up the FreeRTOS task
   vTaskDelete(NULL);
 }
 
-ActiveSystem targetSystem = SYSTEM_NES;
 
 void setup() {
   Serial.begin(115200);
