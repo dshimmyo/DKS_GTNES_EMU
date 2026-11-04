@@ -34,6 +34,9 @@
 
 #include "gametank_gte.h"
 #include <stddef.h>
+#include <SD.h>
+#include <FS.h>
+#include <Arduino.h>
 
 using namespace std;
 
@@ -620,105 +623,99 @@ const char * open_rom_dialog() {
 }
 
 extern "C" {
-	// Attempts to load a rom by filename into a buffer
-	// 0 on success
-	// -1 on failure (e.g. file by name doesn't exist)
-	int LoadRomFile(const char* filename) {
-		std::filesystem::path filepath(filename);
-		currentRomFilePath = filepath.string();
-		std::filesystem::path nvramPath(filename);
-		nvramPath.replace_extension("sav");
-		nvramFileFullPath = nvramPath.string();
-		// if (EmulatorConfig::xorFile != NULL) {
-		//   flashFileFullPath = std::string(EmulatorConfig::xorFile);
-		// } else {
-		    nvramPath.replace_extension("xor");
-		    flashFileFullPath = nvramPath.string();
-		// }
-		nvramPath.replace_extension("gtrcfg");
 
-		// gameconfig = new GameConfig(nvramPath.string().c_str());
+// Global or extern states referenced in your loader
+//extern std::string currentRomFilePath;
+//extern std::string nvramFileFullPath;
+//extern std::string flashFileFullPath;
+//extern RomType loadedRomType;
+//extern cartridge_state_t cartridge_state; // Adjust to your actual struct name
+//extern CPU *cpu_core;                     // Adjust to your actual CPU instance pointer
 
-		std::filesystem::path defaultMemMapFilePath = filepath.parent_path().append("../build/out.map");
-		std::filesystem::path defaultSourceMapFilePath = filepath.parent_path().append("../build/sourcemap.dbg");
+int LoadRomFile(const char* filename) {
+    currentRomFilePath = filename;
+    
+		// Convert filename to std::string for safe manipulation
+    std::string basepath(filename);
+    size_t lastDot = basepath.find_last_of('.');
+    if (lastDot != std::string::npos) {
+        basepath = basepath.substr(0, lastDot);
+    }
+    
+    nvramFileFullPath = basepath + ".sav";
+    flashFileFullPath = basepath + ".xor";
 
-		if(std::filesystem::exists(defaultMemMapFilePath)) {
-			printf("found default memory map file location %s\n", defaultMemMapFilePath.c_str());
-			loadedMemoryMap = new MemoryMap(defaultMemMapFilePath.string());
-			//Breakpoints::linkBreakpoints(*loadedMemoryMap);
-		} else {
-			loadedMemoryMap = new MemoryMap();
-			printf("default memory map file %s not found\n", defaultMemMapFilePath.c_str());
-		}
+    printf("Loading ROM: %s\n", filename);
+    
+    // Open file using Arduino SD library
+    File romFile = SD.open(filename, FILE_READ);
+    if (!romFile) {
+        printf("Unable to open file: %s\n", filename);
+        return -1;
+    }
 
-		if(std::filesystem::exists(defaultSourceMapFilePath)) {
-			printf("found default source map file location %s\n", defaultSourceMapFilePath.c_str());
-			std::string sourceMapPathString = defaultSourceMapFilePath.string();
-			SourceMap::singleton = new SourceMap(sourceMapPathString);
-		} else {
-			printf("default source map file %s not found\n", defaultSourceMapFilePath.c_str());
-		}
+    cartridge_state.size = romFile.size();
+    cartridge_state.write_mode = false;
 
-		printf("loading %s\n", filename);
-		FILE* romFileP = fopen(filename, "rb");
-		if(!romFileP) {
-			printf("Unable to open file: %s\n", filename);
-			return -1;
-		}
+    // Detect ROM type based on file size
+    switch (cartridge_state.size) {
+        case 8192:
+            loadedRomType = RomType::EEPROM8K;
+            printf("Detected 8K (EEPROM)\n");
+            break;
+        case 32768:
+            loadedRomType = RomType::EEPROM32K;
+            printf("Detected 32K (EEPROM)\n");
+            break;
+        case 2097152:
+            loadedRomType = RomType::FLASH2M;
+            printf("Detected 2M (Flash)\n");
+            break;
+        default:
+            loadedRomType = RomType::UNKNOWN;
+            printf("Unknown ROM type: Size is %d bytes\n", cartridge_state.size);
+            break;
+    }
 
-		fseek(romFileP, 0L, SEEK_END);
-		cartridge_state.size = ftell(romFileP);
-		//cartridge_state.rom = new uint8_t [cartridge_state.size];
-		cartridge_state.write_mode = false;
-		rewind(romFileP);
-		switch(cartridge_state.size) {
-			case 8192:
-			loadedRomType = RomType::EEPROM8K;
-			printf("Detected 8K (EEPROM)\n");
-			break;
-			case 32768:
-			loadedRomType = RomType::EEPROM32K;
-			printf("Detected 32K (EEPROM)\n");
-			break;
-			case 2097152:
-			loadedRomType = RomType::FLASH2M;
-			printf("Detected 2M (Flash)\n");
-			break;
-			default:
-			loadedRomType = RomType::UNKNOWN;
-			printf("Unknown ROM type: Size is %d bytes\n", cartridge_state.size);
-			break;
-		}
-		fread(cartridge_state.rom, sizeof(uint8_t), cartridge_state.size, romFileP);
-		fclose(romFileP);
-		if(cpu_core) {
-			ResumeEmulation();
-			cpu_core->Reset();
-			cartridge_state.write_mode = false;
-		}
+    // Read bytes into the cartridge ROM buffer
+    size_t bytesRead = romFile.read(cartridge_state.rom, cartridge_state.size);
+    romFile.close();
 
-		if(loadedRomType == RomType::FLASH2M) {
+    if (bytesRead != cartridge_state.size) {
+        printf("Error: Read %d bytes, expected %d\n", bytesRead, cartridge_state.size);
+        return -1;
+    }
 
-			if(std::filesystem::exists(flashFileFullPath.c_str())) {
-				std::cout << "Loading flash save from " << flashFileFullPath << "\n";
-				LoadModifiedFlash();
-			} else {
-				std::cout << "Couldn't find " << flashFileFullPath << "\n";
-			}
+    if (cpu_core) {
+        ResumeEmulation();
+        cpu_core->Reset();
+        cartridge_state.write_mode = false;
+    }
 
-			if(
-				(cartridge_state.rom[0x1FFFF0] == 'S') &&
-				(cartridge_state.rom[0x1FFFF1] == 'A') &&
-				(cartridge_state.rom[0x1FFFF2] == 'V') &&
-				(cartridge_state.rom[0x1FFFF3] == 'E')) {
-					loadedRomType = RomType::FLASH2M_RAM32K;
-					if(std::filesystem::exists(nvramFileFullPath.c_str())) {
-						LoadNVRAM();
-					}
-				}
-		}
-		return 0;
-	}
+    if (loadedRomType == RomType::FLASH2M) {
+        if (SD.exists(flashFileFullPath.c_str())) {
+            printf("Loading flash save from %s\n", flashFileFullPath.c_str());
+            LoadModifiedFlash();
+        } else {
+            printf("Couldn't find %s\n", flashFileFullPath.c_str());
+        }
+
+        // Check header magic bytes for RAM32K extension
+        if ((cartridge_state.rom[0x1FFFF0] == 'S') &&
+            (cartridge_state.rom[0x1FFFF1] == 'A') &&
+            (cartridge_state.rom[0x1FFFF2] == 'V') &&
+            (cartridge_state.rom[0x1FFFF3] == 'E')) {
+            loadedRomType = RomType::FLASH2M_RAM32K;
+            if (SD.exists(nvramFileFullPath.c_str())) {
+                LoadNVRAM();
+            }
+        }
+    }
+
+    return 0;
+}
+
+//}
 
 	void SetButtons(int buttonMask) {
 		if(joysticks != NULL) {
