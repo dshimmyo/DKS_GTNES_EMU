@@ -16,6 +16,8 @@ const int FRAME_BUFFER_SIZE = 16384;
 #define BANK_WRAPX_MASK 0b00010000
 #define BANK_WRAPY_MASK 0b00100000
 #define BANK_RAM_MASK   0b11000000
+#define NUM_BANKS 256
+#define BANK_SIZE 8192
 
 enum RomType {
 	UNKNOWN,
@@ -41,6 +43,8 @@ struct SystemState {
 
 struct CartridgeState
 {
+    uint8_t *banks[NUM_BANKS];
+    uint8_t *ff_bank; // Shared buffer for unassigned/missing banks filled with 0xFF
     int size = 8192;
     uint8_t *rom;
     uint8_t bank_shifter;

@@ -68,7 +68,6 @@ JoystickAdapter *joysticks;
 SystemState *system_state = nullptr;
 CartridgeState *cartridge_state = nullptr;
 
-
 RGB_Color *palette;
 
 MemoryMap* loadedMemoryMap;
@@ -95,6 +94,7 @@ bool mouse_paddle_enabled = false;
 bool paddle_touch_mode = false;
 
 gte_t gametank_console;
+
 
 
 void SaveNVRAM() {
@@ -1288,10 +1288,46 @@ EM_BOOL mainloop(double time, void* userdata) {
 	return running;
 }
 
+void init_cartridge_banks() {
+    // Allocate fallback FF bank
+    cartridge_state->ff_bank = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
+    memset(cartridge_state->ff_bank, 0xFF, BANK_SIZE);
 
+    for (int i = 0; i < NUM_BANKS; i++) {
+        cartridge_state->banks[i] = nullptr;
+    }
+}
 
+uint8_t* get_rom_bank(uint8_t bank_index) {
+    if (cartridge_state->banks[bank_index] != nullptr) {
+        return cartridge_state->banks[bank_index];
+    }
 
+    // Construct bank filename (e.g., "/game.gtr.bank80")
+    char bank_filename[64];
+    snprintf(bank_filename, sizeof(bank_filename), "%s.bank%02X", gametank_console.filename, bank_index);
+
+    // Allocate 8KB slot in PSRAM
+    uint8_t *bank_ptr = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
+    if (!bank_ptr) {
+        return cartridge_state->ff_bank; // Fallback if allocation fails
+    }
+
+    File bankFile = SD.open(bank_filename, FILE_READ);
+    if (bankFile) {
+        bankFile.read(bank_ptr, BANK_SIZE);
+        bankFile.close();
+        cartridge_state->banks[bank_index] = bank_ptr;
+    } else {
+        // File doesn't exist, free the temp allocation and use the FF fallback
+        heap_caps_free(bank_ptr);
+        cartridge_state->banks[bank_index] = cartridge_state->ff_bank;
+    }
+
+    return cartridge_state->banks[bank_index];
+}
 int gametank_main(void) {
+		Serial.println("*** gametank_main start");
 
 		// Allocate SystemState in PSRAM
 		system_state = (SystemState *)heap_caps_malloc(sizeof(SystemState), MALLOC_CAP_SPIRAM);
@@ -1300,6 +1336,7 @@ int gametank_main(void) {
 				return -1;
 		}
 		memset(system_state, 0, sizeof(SystemState));
+		Serial.println("*** system_state allocated");
 
 		// Allocate CartridgeState in PSRAM
 		cartridge_state = (CartridgeState *)heap_caps_malloc(sizeof(CartridgeState), MALLOC_CAP_SPIRAM);
@@ -1308,32 +1345,61 @@ int gametank_main(void) {
 				return -1;
 		}
 		memset(cartridge_state, 0, sizeof(CartridgeState));
+		Serial.println("*** cartridge_state allocated");
 
 		// Also ensure your ROM buffer uses PSRAM heap:
-		cartridge_state->rom = (uint8_t*)heap_caps_malloc(1 << 21, MALLOC_CAP_SPIRAM);
-
+		// cartridge_state->rom = (uint8_t*)heap_caps_malloc(1 << 21, MALLOC_CAP_SPIRAM);
 
     gametank_console.refresh_rate = 60;
     gametank_console.quit = false;
 
-    // Allocate cartridge ROM buffer in PSRAM
-    cartridge_state->rom = (uint8_t*)heap_caps_malloc(1 << 21, MALLOC_CAP_SPIRAM);
+		if (psramFound()) {
+				Serial.printf("PSRAM is initialized. Free heap: %d bytes\n", ESP.getFreeHeap());
+				Serial.printf("Free PSRAM: %d bytes\n", ESP.getFreePsram());
+		} else {
+				Serial.println("ERROR: PSRAM is NOT initialized or detected!");
+		}
+
+		File romFile = SD.open(gametank_console.filename, FILE_READ);
+		if (!romFile || romFile.isDirectory()) {
+				Serial.printf("Failed to open ROM file: %s\n", romFile.name());
+				return -1;
+		}
+
+    //Allocate cartridge ROM buffer in PSRAM
+		cartridge_state->size = romFile.size();
+    cartridge_state->write_mode = false;
+
+    // Free any previously allocated ROM buffer if switching games
+    if (cartridge_state->rom) {
+        heap_caps_free(cartridge_state->rom);
+    }
+
+    // Dynamically allocate exact file size in PSRAM
+    cartridge_state->rom = (uint8_t*)heap_caps_malloc(cartridge_state->size, MALLOC_CAP_SPIRAM);
     if (!cartridge_state->rom) {
-        // Handle allocation failure
+        printf("Error: Failed to allocate %d bytes for ROM in PSRAM\n", cartridge_state->size);
+        romFile.close();
         return -1;
     }
 
     // Initialize core hardware subsystems
     srand(time(NULL));
     soundcard = new AudioCoprocessor();
+		Serial.println("*** AudioCoprocessor Initialized");
+
     cpu_core = new mos6502(MemoryRead, MemoryWrite, CPUStopped, MemorySync);
     cpu_core->Reset();
     cartridge_state->write_mode = false;
+		Serial.println("*** cpu_core Initialized");
+
     blitter = new Blitter(cpu_core, &timekeeper, system_state, vRAM_Surface);
-    
+    Serial.println("*** Blitter Initialized");
+
     randomize_memory();
     randomize_vram();
 
+    Serial.println("*** Loading Rom...");
     // Load ROM if a filename was provided
     if (!gametank_console.filename || LoadRomFile(gametank_console.filename) == -1) {
         PauseEmulation();
