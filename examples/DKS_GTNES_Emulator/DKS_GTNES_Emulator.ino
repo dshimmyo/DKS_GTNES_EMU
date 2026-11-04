@@ -32,13 +32,11 @@ extern "C" bool vid_preload_rom(const char* path);
 extern "C" int show_menu();
 extern "C" const char* get_selected_game();
 const char* rom_file = "";
-// enum ActiveSystem {
-//     SYSTEM_NES,
-//     SYSTEM_GAMETANK
-// };
+
+
 void emulator_task(void *pvParameters) {
   ActiveSystem system = *static_cast<ActiveSystem*>(pvParameters);
-// Initialize specific hardware/buffers based on active system
+  // Initialize specific hardware/buffers based on active system
     if (system == SYSTEM_NES) {
         // NES initialization
         char *argv[] = {
@@ -50,14 +48,8 @@ void emulator_task(void *pvParameters) {
       };
       nofrendo_main(7, argv);//nofrendo loop
     } else {
-        // GameTank initialization
-            // gametank_init();
-            gametank::gametank_main();
-            Serial.println("GameTank Game launch placeholder");
-            // while (true) {
-            //    gametank::gametank_main(void);
-            //     vTaskDelay(pdMS_TO_TICKS(16)); // Target ~60 FPS
-            // }
+      gametank::gametank_main();
+      Serial.println("GameTank Game launch placeholder");
     }
   // If nofrendo_main ever exits, clean up the FreeRTOS task
   emergencyRestart = true;
