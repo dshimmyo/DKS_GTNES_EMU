@@ -17,8 +17,7 @@ const int FRAME_BUFFER_SIZE = 16384;
 #define BANK_WRAPY_MASK 0b00100000
 #define BANK_RAM_MASK   0b11000000
 #define NUM_BANKS 256
-#define BANK_SIZE 8192
-
+#define BANK_SIZE 16384 // $4000 bytes
 enum RomType {
 	UNKNOWN,
 	EEPROM8K,
@@ -43,15 +42,17 @@ struct SystemState {
 
 struct CartridgeState
 {
-    uint8_t *banks[NUM_BANKS];
-    uint8_t *ff_bank; // Shared buffer for unassigned/missing banks filled with 0xFF
-    int size = 8192;
-    uint8_t *rom;
+    int size;
+    uint8_t *rom;          // Points dynamically to the *currently active* 16KB bank window
     uint8_t bank_shifter;
     uint32_t bank_mask;
 
     uint8_t save_ram[CARTRAMSIZE];
     bool write_mode;
+    
+    // Internal additions for SD streaming / caching
+    uint8_t *banks[256];   // Cache slots for loaded 16KB banks
+    uint8_t *ff_bank;      // Fallback for unmapped slots
 };
 
 }

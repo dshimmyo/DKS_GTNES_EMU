@@ -49,6 +49,8 @@ const int VIEWPORT_ASPECT_H = 3;
 const int MIN_DISPLAY_SCALE = 2;
 int display_scale = 4;
 
+File *romFile = nullptr;
+
 int viewport_width(int scale) {
 	return (GT_HEIGHT * scale * VIEWPORT_ASPECT_W + VIEWPORT_ASPECT_H - 1) / VIEWPORT_ASPECT_H;
 }
@@ -615,98 +617,10 @@ const char * open_rom_dialog() {
 	return "game.gtr";
 }
 
+
 extern "C" {
 
-// Global or extern states referenced in your loader
-//extern std::string currentRomFilePath;
-//extern std::string nvramFileFullPath;
-//extern std::string flashFileFullPath;
-//extern RomType loadedRomType;
-//extern cartridge_state_t cartridge_state; // Adjust to your actual struct name
-//extern CPU *cpu_core;                     // Adjust to your actual CPU instance pointer
 
-int LoadRomFile(const char* filename) {
-    currentRomFilePath = filename;
-    
-		// Convert filename to std::string for safe manipulation
-    std::string basepath(filename);
-    size_t lastDot = basepath.find_last_of('.');
-    if (lastDot != std::string::npos) {
-        basepath = basepath.substr(0, lastDot);
-    }
-    
-    nvramFileFullPath = basepath + ".sav";
-    flashFileFullPath = basepath + ".xor";
-
-    printf("Loading ROM: %s\n", filename);
-    
-    // Open file using Arduino SD library
-    File romFile = SD.open(filename, FILE_READ);
-    if (!romFile) {
-        printf("Unable to open file: %s\n", filename);
-        return -1;
-    }
-
-    cartridge_state->size = romFile.size();
-    cartridge_state->write_mode = false;
-
-    // Detect ROM type based on file size
-    switch (cartridge_state->size) {
-        case 8192:
-            loadedRomType = RomType::EEPROM8K;
-            printf("Detected 8K (EEPROM)\n");
-            break;
-        case 32768:
-            loadedRomType = RomType::EEPROM32K;
-            printf("Detected 32K (EEPROM)\n");
-            break;
-        case 2097152:
-            loadedRomType = RomType::FLASH2M;
-            printf("Detected 2M (Flash)\n");
-            break;
-        default:
-            loadedRomType = RomType::UNKNOWN;
-            printf("Unknown ROM type: Size is %d bytes\n", cartridge_state->size);
-            break;
-    }
-
-    // Read bytes into the cartridge ROM buffer
-    size_t bytesRead = romFile.read(cartridge_state->rom, cartridge_state->size);
-    romFile.close();
-
-    if (bytesRead != cartridge_state->size) {
-        printf("Error: Read %d bytes, expected %d\n", bytesRead, cartridge_state->size);
-        return -1;
-    }
-
-    if (cpu_core) {
-        ResumeEmulation();
-        cpu_core->Reset();
-        cartridge_state->write_mode = false;
-    }
-
-    if (loadedRomType == RomType::FLASH2M) {
-        if (SD.exists(flashFileFullPath.c_str())) {
-            printf("Loading flash save from %s\n", flashFileFullPath.c_str());
-            LoadModifiedFlash();
-        } else {
-            printf("Couldn't find %s\n", flashFileFullPath.c_str());
-        }
-
-        // Check header magic bytes for RAM32K extension
-        if ((cartridge_state->rom[0x1FFFF0] == 'S') &&
-            (cartridge_state->rom[0x1FFFF1] == 'A') &&
-            (cartridge_state->rom[0x1FFFF2] == 'V') &&
-            (cartridge_state->rom[0x1FFFF3] == 'E')) {
-            loadedRomType = RomType::FLASH2M_RAM32K;
-            if (SD.exists(nvramFileFullPath.c_str())) {
-                LoadNVRAM();
-            }
-        }
-    }
-
-    return 0;
-}
 
 //}
 
@@ -716,12 +630,6 @@ int LoadRomFile(const char* filename) {
 		}
 	}
 
-	// void takeScreenShot() {
-	// 	ScreenBuffer *screenshot = SDL_CreateRGBSurface(0, viewport_width(display_scale), viewport_height(display_scale), 32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000);
-	// 	SDL_RenderReadPixels(mainRenderer, NULL, SDL_PIXELFORMAT_ARGB8888, screenshot->pixels, screenshot->pitch);
-	// 	SDL_SaveBMP(screenshot, "screenshot.bmp");
-	// 	SDL_FreeSurface(screenshot);
-	// }
 }
 // template <typename T>
 // void closeToolByType() {
@@ -1288,6 +1196,7 @@ EM_BOOL mainloop(double time, void* userdata) {
 	return running;
 }
 
+
 void init_cartridge_banks() {
     // Allocate fallback FF bank
     cartridge_state->ff_bank = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
@@ -1303,31 +1212,144 @@ uint8_t* get_rom_bank(uint8_t bank_index) {
         return cartridge_state->banks[bank_index];
     }
 
-    // Construct bank filename (e.g., "/game.gtr.bank80")
-    char bank_filename[64];
-    snprintf(bank_filename, sizeof(bank_filename), "%s.bank%02X", gametank_console.filename, bank_index);
-
-    // Allocate 8KB slot in PSRAM
     uint8_t *bank_ptr = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
     if (!bank_ptr) {
-        return cartridge_state->ff_bank; // Fallback if allocation fails
+        return cartridge_state->ff_bank;
     }
 
-    File bankFile = SD.open(bank_filename, FILE_READ);
-    if (bankFile) {
-        bankFile.read(bank_ptr, BANK_SIZE);
-        bankFile.close();
-        cartridge_state->banks[bank_index] = bank_ptr;
-    } else {
-        // File doesn't exist, free the temp allocation and use the FF fallback
+    size_t file_offset = (size_t)bank_index * BANK_SIZE;
+    if (file_offset >= (size_t)cartridge_state->size) {
         heap_caps_free(bank_ptr);
-        cartridge_state->banks[bank_index] = cartridge_state->ff_bank;
+        return cartridge_state->ff_bank;
     }
 
+    if (romFile) {
+        romFile->seek(file_offset);
+        size_t bytes_read = romFile->read(bank_ptr, BANK_SIZE);
+
+        if (bytes_read < BANK_SIZE) {
+            memset(bank_ptr + bytes_read, 0xFF, BANK_SIZE - bytes_read);
+        }
+    } else {
+        memset(bank_ptr, 0xFF, BANK_SIZE);
+    }
+
+    cartridge_state->banks[bank_index] = bank_ptr;
     return cartridge_state->banks[bank_index];
 }
+
+void switch_bank(uint8_t new_bank_index) {
+    cartridge_state->bank_shifter = new_bank_index;
+    cartridge_state->rom = get_rom_bank(new_bank_index);
+}
+
+uint8_t read_rom(uint16_t address, uint8_t current_bank) {
+    uint16_t offset = address & 0x1FFF; // 8KB offset mask
+    uint8_t *bank = get_rom_bank(current_bank);
+    return bank[offset];
+}
+
+int LoadRomFile(const char* filename) {
+    currentRomFilePath = filename;
+    
+    // Convert filename to std::string for safe manipulation
+    std::string basepath(filename);
+    size_t lastDot = basepath.find_last_of('.');
+    if (lastDot != std::string::npos) {
+        basepath = basepath.substr(0, lastDot);
+    }
+    
+    nvramFileFullPath = basepath + ".sav";
+    flashFileFullPath = basepath + ".xor";
+
+    printf("Loading ROM: %s\n", filename);
+    
+    // Open file using Arduino SD library via temporary object, then allocate pointer
+    File tempFile = SD.open(filename, FILE_READ);
+    if (!tempFile) {
+        printf("Unable to open file: %s\n", filename);
+        return -1;
+    }
+    
+    if (romFile) {
+        romFile->close();
+        delete romFile;
+    }
+    romFile = new File(tempFile);
+
+    cartridge_state->size = romFile->size();
+    cartridge_state->write_mode = false;
+
+    // Detect ROM type based on file size
+    switch (cartridge_state->size) {
+        case 8192:
+            loadedRomType = RomType::EEPROM8K;
+            printf("Detected 8K (EEPROM)\n");
+            break;
+        case 32768:
+            loadedRomType = RomType::EEPROM32K;
+            printf("Detected 32K (EEPROM)\n");
+            break;
+        case 2097152:
+            loadedRomType = RomType::FLASH2M;
+            printf("Detected 2M (Flash)\n");
+            break;
+        default:
+            loadedRomType = RomType::UNKNOWN;
+            printf("Unknown ROM type: Size is %d bytes\n", cartridge_state->size);
+            break;
+    }
+
+    // Clear any previous bank cache slots
+    for (int i = 0; i < NUM_BANKS; i++) {
+        if (cartridge_state->banks[i] && cartridge_state->banks[i] != cartridge_state->ff_bank) {
+            heap_caps_free(cartridge_state->banks[i]);
+        }
+        cartridge_state->banks[i] = nullptr;
+    }
+
+    // Load the initial fixed startup bank (Bank 255 / BANKFF at $C000) for CPU reset vectors
+    uint8_t boot_bank = 255;
+    cartridge_state->rom = get_rom_bank(boot_bank);
+    cartridge_state->bank_shifter = boot_bank;
+
+    if (cpu_core) {
+        ResumeEmulation();
+        cpu_core->Reset();
+        cartridge_state->write_mode = false;
+    }
+
+    if (loadedRomType == RomType::FLASH2M) {
+        if (SD.exists(flashFileFullPath.c_str())) {
+            printf("Loading flash save from %s\n", flashFileFullPath.c_str());
+            LoadModifiedFlash();
+        } else {
+            printf("Couldn't find %s\n", flashFileFullPath.c_str());
+        }
+
+        // Check header magic bytes for RAM32K extension using pointer arrow operator
+        uint8_t magic[4] = {0};
+        romFile->seek(0x1FFFF0);
+        romFile->read(magic, 4);
+
+        if ((magic[0] == 'S') &&
+            (magic[1] == 'A') &&
+            (magic[2] == 'V') &&
+            (magic[3] == 'E')) {
+            loadedRomType = RomType::FLASH2M_RAM32K;
+            if (SD.exists(nvramFileFullPath.c_str())) {
+                LoadNVRAM();
+            }
+        }
+    }
+
+    return 0;
+}
+
 int gametank_main(void) {
 		Serial.println("*** gametank_main start");
+    gametank_console.refresh_rate = 60;
+    gametank_console.quit = false;
 
 		// Allocate SystemState in PSRAM
 		system_state = (SystemState *)heap_caps_malloc(sizeof(SystemState), MALLOC_CAP_SPIRAM);
@@ -1338,50 +1360,72 @@ int gametank_main(void) {
 		memset(system_state, 0, sizeof(SystemState));
 		Serial.println("*** system_state allocated");
 
-		// Allocate CartridgeState in PSRAM
-		cartridge_state = (CartridgeState *)heap_caps_malloc(sizeof(CartridgeState), MALLOC_CAP_SPIRAM);
-		if (!cartridge_state) {
-				heap_caps_free(system_state);
-				return -1;
-		}
-		memset(cartridge_state, 0, sizeof(CartridgeState));
-		Serial.println("*** cartridge_state allocated");
+    cartridge_state = (CartridgeState*)heap_caps_malloc(sizeof(CartridgeState), MALLOC_CAP_SPIRAM);
+    if (!cartridge_state) return -1;
 
-		// Also ensure your ROM buffer uses PSRAM heap:
-		// cartridge_state->rom = (uint8_t*)heap_caps_malloc(1 << 21, MALLOC_CAP_SPIRAM);
-
-    gametank_console.refresh_rate = 60;
-    gametank_console.quit = false;
-
-		if (psramFound()) {
-				Serial.printf("PSRAM is initialized. Free heap: %d bytes\n", ESP.getFreeHeap());
-				Serial.printf("Free PSRAM: %d bytes\n", ESP.getFreePsram());
-		} else {
-				Serial.println("ERROR: PSRAM is NOT initialized or detected!");
-		}
-
-		File romFile = SD.open(gametank_console.filename, FILE_READ);
-		if (!romFile || romFile.isDirectory()) {
-				Serial.printf("Failed to open ROM file: %s\n", romFile.name());
-				return -1;
-		}
-
-    //Allocate cartridge ROM buffer in PSRAM
-		cartridge_state->size = romFile.size();
+    // Explicitly initialize fields instead of using memset
+    cartridge_state->size = 0;
+    cartridge_state->rom = nullptr;
+    cartridge_state->bank_shifter = 0;
+    cartridge_state->bank_mask = 0;
     cartridge_state->write_mode = false;
+    cartridge_state->ff_bank = nullptr;
+    for (int i = 0; i < NUM_BANKS; i++) {
+        cartridge_state->banks[i] = nullptr;
+    }
+    Serial.println("*** cartridge_state allocated");
 
-    // Free any previously allocated ROM buffer if switching games
-    if (cartridge_state->rom) {
-        heap_caps_free(cartridge_state->rom);
+
+		// if (psramFound()) {
+		// 		Serial.printf("PSRAM is initialized. Free heap: %d bytes\n", ESP.getFreeHeap());
+		// 		Serial.printf("Free PSRAM: %d bytes\n", ESP.getFreePsram());
+		// } else {
+		// 		Serial.println("ERROR: PSRAM is NOT initialized or detected!");
+		// }
+
+		Serial.println("*** Initialize fallback 0xFF bank ");
+    if (!cartridge_state->ff_bank) {
+        cartridge_state->ff_bank = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
+        memset(cartridge_state->ff_bank, 0xFF, BANK_SIZE);
     }
 
-    // Dynamically allocate exact file size in PSRAM
-    cartridge_state->rom = (uint8_t*)heap_caps_malloc(cartridge_state->size, MALLOC_CAP_SPIRAM);
-    if (!cartridge_state->rom) {
-        printf("Error: Failed to allocate %d bytes for ROM in PSRAM\n", cartridge_state->size);
-        romFile.close();
+    Serial.println("*** cartridge_state Clear cache slots ");
+
+    // Clear cache slots from any previous game run
+    for (int i = 0; i < NUM_BANKS; i++) {
+        if (cartridge_state->banks[i] && cartridge_state->banks[i] != cartridge_state->ff_bank) {
+            heap_caps_free(cartridge_state->banks[i]);
+        }
+        cartridge_state->banks[i] = nullptr;
+    }
+    
+		Serial.println("*** Open the 2MB ROM file on SD ");
+    
+		if (!gametank_console.filename || gametank_console.filename[0] == '\0') {
+        gametank_console.filename = "/brickgame.gtr";
+        Serial.printf("Warning: filename was empty, defaulting to %s\n", gametank_console.filename);
+    }
+
+    Serial.printf("Attempting to open: [%s]\n", gametank_console.filename);
+    File tempFile = SD.open(gametank_console.filename, FILE_READ);
+    if (!tempFile) {
+        Serial.printf("Error: Failed to open ROM file: %s\n", gametank_console.filename);
         return -1;
     }
+    
+    romFile = new File(tempFile);
+    cartridge_state->size = romFile->size();
+    cartridge_state->write_mode = false;
+
+    // Load the initial fixed startup bank (Bank 255 / BANKFF at $C000) for CPU reset vectors
+    uint8_t boot_bank = 255;
+    cartridge_state->rom = get_rom_bank(boot_bank);
+    cartridge_state->bank_shifter = boot_bank;
+
+    Serial.printf("Successfully initialized streamed cartridge: %s (%d bytes)\n", 
+                  gametank_console.filename, cartridge_state->size);
+
+
 
     // Initialize core hardware subsystems
     srand(time(NULL));
