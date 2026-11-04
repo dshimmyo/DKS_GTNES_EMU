@@ -90,7 +90,7 @@ bool paddle_touch_mode = false;
 
 gte_t gametank_console;
 
-int gametank_main(int argc, char *argv[]) {
+int gametank_main(void) {
     gametank_console.filename = nullptr;
     gametank_console.nextfilename = nullptr;
     gametank_console.type = GTE_SYSTEM_UNKNOWN;
@@ -98,13 +98,7 @@ int gametank_main(int argc, char *argv[]) {
     gametank_console.refresh_rate = 60; // Target refresh rate
     gametank_console.quit = false;
 
-    // Optional: handle CLI arguments or pre-set filename here
-    if (argc > 1 && argv[1] != nullptr) {
-        gametank_console.filename = argv[1];
-        gametank_console.type = GTE_SYSTEM_GAMETANK;
-    }
-
-    return 0; // Or enter your main emulation loop/task initiation
+    return 0;
 }
 
 void SaveNVRAM() {

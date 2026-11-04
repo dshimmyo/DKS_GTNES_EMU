@@ -22,6 +22,6 @@ typedef struct {
 // Global instance or passed pointer
 extern gte_t gametank_console;
 
-int gametank_main(int argc, char *argv[]);
+int gametank_main(void);
 }
 #endif

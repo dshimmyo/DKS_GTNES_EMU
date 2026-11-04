@@ -237,11 +237,6 @@ void (*emu_timer_callback)(void) = NULL;
 void IRAM_ATTR timer_callback_handler(void *arg) {
   if (emu_timer_callback) emu_timer_callback();
 }
- 
-void selectGameTankRom(const char* filepath) {
-    gametank::gametank_console.nextfilename = filepath;
-    gametank::gametank_console.nexttype = gametank::GTE_SYSTEM_GAMETANK;
-}
 
 extern char *global_rom_data;
 extern int global_rom_size;
@@ -548,11 +543,12 @@ extern "C" const char *get_selected_game() {
     } else {
       snprintf(game_path, 64, "/%s", name);
     }
-    if (((String) game_path).endsWith(".gtr")) {
-      Serial.println("GameTank Game Selected!");
-      targetSystem = SYSTEM_GAMETANK;
-      selectGameTankRom(game_path);
-    } else {targetSystem = SYSTEM_NES;}
+    // if (((String) game_path).endsWith(".gtr")) {
+    //   Serial.println("GameTank Game Selected!");
+    //   targetSystem = SYSTEM_GAMETANK;
+    // } else {
+    //   targetSystem = SYSTEM_NES;
+    // }
     return game_path;
   }
   return "/smb.nes";  // Default fallback

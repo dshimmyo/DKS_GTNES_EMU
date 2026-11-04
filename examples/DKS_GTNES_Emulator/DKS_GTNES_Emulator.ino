@@ -17,6 +17,7 @@
 #include <esp_heap_caps.h>
 #include "tft_driver.h"
 #include "osd.h"
+#include "gametank_gte.h"
 
 // Stringification helper macros
 #define STR_HELPER(x) #x
@@ -51,10 +52,10 @@ void emulator_task(void *pvParameters) {
     } else {
         // GameTank initialization
             // gametank_init();
+            gametank::gametank_main();
             Serial.println("GameTank Game launch placeholder");
             // while (true) {
-            //     // Run one frame of GameTank execution
-            //     // gametank::step_frame();
+            //    gametank::gametank_main(void);
             //     vTaskDelay(pdMS_TO_TICKS(16)); // Target ~60 FPS
             // }
     }
@@ -174,6 +175,16 @@ void setup() {
   }
 
   rom_file = get_selected_game();
+
+  if (((String) rom_file).endsWith(".gtr")) {
+    Serial.println("GameTank Game Selected!");
+    gametank::gametank_console.nextfilename = rom_file;
+    gametank::gametank_console.nexttype = gametank::GTE_SYSTEM_GAMETANK;
+    targetSystem = SYSTEM_GAMETANK;
+  } else {
+    targetSystem = SYSTEM_NES;
+  }
+
   Serial.printf("Starting game: %s\n", rom_file);
 
   xTaskCreatePinnedToCore(
