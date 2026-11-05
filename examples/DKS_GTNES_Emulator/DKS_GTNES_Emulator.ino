@@ -170,6 +170,7 @@ void setup() {
 
   if (((String) rom_file).endsWith(".gtr")) {
     Serial.println("GameTank Game Selected!");
+    gametank::gametank_console.filename = rom_file;
     gametank::gametank_console.nextfilename = rom_file;
     gametank::gametank_console.nexttype = gametank::GTE_SYSTEM_GAMETANK;
     targetSystem = SYSTEM_GAMETANK;

@@ -1462,7 +1462,8 @@ int gametank_main(void) {
     srand(time(NULL));
 
     // Load the ROM file and set loadedRomType FIRST
-    LoadRomFile("/brickgame.gtr");
+    //LoadRomFile("/brickgame.gtr");
+		LoadRomFile(gametank_console.filename);
 
     // Now initialize hardware and create the CPU core so loadedRomType is already FLASH2M
     soundcard = new AudioCoprocessor();
@@ -1507,18 +1508,71 @@ int gametank_main(void) {
     }
 
     Serial.println("*** GameTank runtime execution loop start");
-    // Runtime execution loop
+
+		// Runtime execution loop
     while (!gametank_console.quit) {
-        // Check for requested system switch using strcmp to prevent address mismatch loops
+        // Check for requested system switch using strcmp
         if (gametank_console.nextfilename && gametank_console.filename &&
             strcmp(gametank_console.nextfilename, gametank_console.filename) != 0) {
-            
             gametank_console.filename = gametank_console.nextfilename;
             LoadRomFile(gametank_console.filename);
         }
 
+        if (!paused) {
+            timekeeper.actual_cycles = timekeeper.totalCyclesCount;
+            uint32_t intended_cycles = 0;
+
+            switch(timekeeper.clock_mode) {
+                case CLOCKMODE_NORMAL:
+                    cpu_core->freeze = false;
+                    intended_cycles = timekeeper.cycles_per_vsync;
+                    break;
+                case CLOCKMODE_SINGLE:
+                    cpu_core->freeze = false;
+                    intended_cycles = 1;
+                    timekeeper.clock_mode = CLOCKMODE_STOPPED;
+                    break;
+                case CLOCKMODE_STOPPED:
+                    intended_cycles = 0;
+                    break;
+            }
+
+            if(intended_cycles) {
+                cpu_core->Run(intended_cycles, timekeeper.totalCyclesCount);
+            }
+
+            timekeeper.actual_cycles = timekeeper.totalCyclesCount - timekeeper.actual_cycles;
+
+            if(cpu_core->illegalOpcode) {
+                Serial.printf("Hit illegal opcode %x pc = %x\n", cpu_core->illegalOpcodeSrc, cpu_core->pc);
+                PauseEmulation();
+            } else if((timekeeper.clock_mode == CLOCKMODE_NORMAL) && (timekeeper.actual_cycles == 0)) {
+                timekeeper.totalCyclesCount += intended_cycles;
+            }
+
+            // Cycle accounting & VSYNC NMI trigger
+            timekeeper.totalCyclesCount -= timekeeper.actual_cycles;
+            timekeeper.totalCyclesCount += intended_cycles;
+            timekeeper.cycles_since_vsync += intended_cycles;
+            
+            if(timekeeper.cycles_since_vsync >= timekeeper.cycles_per_vsync) {
+                timekeeper.cycles_since_vsync -= timekeeper.cycles_per_vsync;
+                if(system_state->dma_control & DMA_VSYNC_NMI_BIT) {
+                    cpu_core->NMI();
+                }
+            }
+        } else {
+            delay(16);
+        }
+
+        if (blitter) {
+            blitter->CatchUp();
+        }
+
+        // Yield slightly to let FreeRTOS background tasks (WiFi/BLE/IDLE) breathe
         vTaskDelay(1);
     }
+
     Serial.println("*** GameTank runtime execution loop end");
 
     // Cleanup on exit
