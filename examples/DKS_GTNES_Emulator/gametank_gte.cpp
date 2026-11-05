@@ -569,14 +569,21 @@ bool lshift = false;
 bool rshift = false;
 
 void randomize_vram() {
-	for(int i = 0; i < VRAM_BUFFER_SIZE; i ++) {
-		system_state->vram[i] = rand() % 256;
-		put_pixel32(vRAM_Surface, i & 127, i >> 7, Palette::ConvertColor(vRAM_Surface, system_state->vram[i]));
-	}
-	for(int i = 0; i < GRAM_BUFFER_SIZE; i ++) {
-		system_state->gram[i] = rand() % 256;
-		put_pixel32(gRAM_Surface, i & 127, i >> 7, Palette::ConvertColor(gRAM_Surface, system_state->gram[i]));
-	}
+    if (!system_state) return;
+
+    if (vRAM_Surface) {
+        for(int i = 0; i < VRAM_BUFFER_SIZE; i++) {
+            system_state->vram[i] = rand() % 256;
+            put_pixel16(vRAM_Surface, i & 127, i >> 7, Palette::ConvertColor(vRAM_Surface, system_state->vram[i]));
+        }
+    }
+    
+    if (gRAM_Surface) {
+        for(int i = 0; i < GRAM_BUFFER_SIZE; i++) {
+            system_state->gram[i] = rand() % 256;
+            put_pixel16(gRAM_Surface, i & 127, i >> 7, Palette::ConvertColor(gRAM_Surface, system_state->gram[i]));
+        }
+    }
 }
 
 void randomize_memory() {
@@ -600,17 +607,17 @@ void randomize_memory() {
 }
 
 extern "C" {
-void PauseEmulation() {
-  paused = true;
+	void PauseEmulation() {
+		paused = true;
 
-  AudioCoprocessor::singleton_acp_state->isEmulationPaused = true;
-}
+		AudioCoprocessor::singleton_acp_state->isEmulationPaused = true;
+	}
 
-void ResumeEmulation() {
-  paused = false;
+	void ResumeEmulation() {
+		paused = false;
 
-  AudioCoprocessor::singleton_acp_state->isEmulationPaused = false;
-}
+		AudioCoprocessor::singleton_acp_state->isEmulationPaused = false;
+	}
 }
 
 void CPUStopped() {
@@ -625,11 +632,6 @@ const char * open_rom_dialog() {
 
 
 extern "C" {
-
-
-
-//}
-
 	void SetButtons(int buttonMask) {
 		if(joysticks != NULL) {
 			joysticks->SetHeldButtons(buttonMask);
@@ -1346,6 +1348,31 @@ int LoadRomFile(const char* filename) {
     return 0;
 }
 
+ScreenBuffer* allocate_screen_buffer(int width, int height) {
+    ScreenBuffer* buffer = (ScreenBuffer*)malloc(sizeof(ScreenBuffer));
+    if (!buffer) return nullptr;
+    
+    buffer->w = width;
+    buffer->h = height;
+    buffer->pitch = width;
+    
+    // 16-bit per pixel (RGB565) to match the SPI display
+    size_t buffer_size = width * height * sizeof(uint16_t);
+    
+    buffer->pixels = (uint8_t*)heap_caps_malloc(buffer_size, MALLOC_CAP_SPIRAM);
+    if (!buffer->pixels) {
+        buffer->pixels = (uint8_t*)malloc(buffer_size); // Fallback
+    }
+    
+    if (!buffer->pixels) {
+        free(buffer);
+        return nullptr;
+    }
+    
+    memset(buffer->pixels, 0, buffer_size);
+    return buffer;
+}
+
 int gametank_main(void) {
 		Serial.println("*** gametank_main start");
     gametank_console.refresh_rate = 60;
@@ -1458,29 +1485,36 @@ int gametank_main(void) {
     blitter = new Blitter(cpu_core, &timekeeper, system_state, vRAM_Surface);
     Serial.println("*** Blitter Initialized");
 
+		Serial.println("*** Allocating Graphics Surfaces");
+    vRAM_Surface = allocate_screen_buffer(GT_WIDTH, GT_HEIGHT * 2);
+    gRAM_Surface = allocate_screen_buffer(GT_WIDTH, GT_HEIGHT * 32);
+
+    if (!vRAM_Surface || !gRAM_Surface) {
+        Serial.println("ERROR: Failed to allocate VRAM or GRAM surfaces in PSRAM!");
+    }
+
+    Serial.println("*** Randomize Memory");
     randomize_memory();
+    Serial.println("*** Randomize VRAM");
     randomize_vram();
 
     Serial.println("*** Loading Rom...");
-    // Load ROM if a filename was provided
-    if (!gametank_console.filename || LoadRomFile(gametank_console.filename) == -1) {
-        PauseEmulation();
-    } else {
+    // Load ROM only once at startup
+    if (gametank_console.filename) {
+        LoadRomFile(gametank_console.filename);
         ResumeEmulation();
+    } else {
+        PauseEmulation();
     }
 
-    // Runtime execution loop (replacing the desktop while(running) loop)
+    // Runtime execution loop
     while (!gametank_console.quit) {
-        // Run a frame or CPU step
-        // mainloop(0, nullptr);
-
-        // Check for requested system switch
-        if (gametank_console.nextfilename != gametank_console.filename) {
+        // Check for requested system switch (only reload if filename actually changed)
+        if (gametank_console.nextfilename && gametank_console.nextfilename != gametank_console.filename) {
             gametank_console.filename = gametank_console.nextfilename;
             LoadRomFile(gametank_console.filename);
         }
 
-        // Yield to prevent watchdog triggers
         vTaskDelay(1);
     }
 

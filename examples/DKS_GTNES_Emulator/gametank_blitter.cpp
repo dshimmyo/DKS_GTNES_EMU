@@ -19,6 +19,32 @@ void put_pixel32( ScreenBuffer *surface, int x, int y, uint32_t pixel )
     pixels[ ( y * surface->w ) + x ] = pixel;
 }
 
+uint8_t get_pixel8(ScreenBuffer *surface, int x, int y) {
+    // Use pitch if defined, otherwise fall back to width
+    int row_stride = (surface->pitch > 0) ? surface->pitch : surface->w;
+    return surface->pixels[(y * row_stride) + x];
+}
+
+void put_pixel8(ScreenBuffer *surface, int x, int y, uint8_t pixel) {
+    int row_stride = (surface->pitch > 0) ? surface->pitch : surface->w;
+    surface->pixels[(y * row_stride) + x] = pixel;
+}
+extern "C" {
+    uint16_t get_pixel16(ScreenBuffer *surface, int x, int y) {
+        if (!surface || !surface->pixels) return 0;
+        uint16_t *pixels = (uint16_t *)surface->pixels;
+        int row_stride = (surface->pitch > 0) ? surface->pitch : surface->w;
+        return pixels[(y * row_stride) + x];
+    }
+
+    void put_pixel16(ScreenBuffer *surface, int x, int y, uint16_t pixel) {
+        if (!surface || !surface->pixels) return;
+        uint16_t *pixels = (uint16_t *)surface->pixels;
+        int row_stride = (surface->pitch > 0) ? surface->pitch : surface->w;
+        pixels[(y * row_stride) + x] = pixel;
+    }
+}
+
 void Blitter::SetParam(uint8_t address, uint8_t value) {
     if((address % DMA_PARAMS_COUNT) == PARAM_TRIGGER) {
         trigger = value & 1;

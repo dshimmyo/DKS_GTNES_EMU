@@ -16,14 +16,17 @@ namespace gametank {
 #define DMA_CPU_TO_VRAM 32
 #define DMA_COPY_IRQ_BIT 64
 #define DMA_TRANSPARENCY_BIT 128
-// struct ScreenBuffer {
-//     uint8_t* pixels; // Or uint16_t* depending on your color depth (e.g., RGB565)
-//     int w;
-//     int h;
-//     int pitch;
-// };
+
 uint32_t get_pixel32( ScreenBuffer *surface, int x, int y );
 void put_pixel32( ScreenBuffer *surface, int x, int y, uint32_t pixel );
+
+extern "C" {
+    void put_pixel16(ScreenBuffer *surface, int x, int y, uint16_t pixel);
+    uint16_t get_pixel16(ScreenBuffer *surface, int x, int y);
+}
+
+uint8_t get_pixel8(ScreenBuffer *surface, int x, int y);
+void put_pixel8(ScreenBuffer *surface, int x, int y, uint8_t pixel);
 
 class Blitter {
 private:
