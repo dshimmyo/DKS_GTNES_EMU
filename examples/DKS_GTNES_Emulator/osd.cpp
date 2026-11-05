@@ -988,28 +988,26 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
         uint8_t *src_row = bmp->line[y];
         if (!src_row) continue;
         #if USE_12BIT
-        //uint8_t *dst_ptr = &frame_buffer[y * NESSCREENWIDTH_12BIT];
-        //uint8_t *dst_ptr = (uint8_t *)(frame_buffer + (y * NESSCREENWIDTH_12BIT));
-        uint8_t *dst_ptr = ((uint8_t *)frame_buffer) + (y * NESSCREENWIDTH_12BIT);
-        for (int x = 0; x < 256; x += 2) {
-            uint16_t pA = myPalette444[src_row[x]];
-            uint16_t pB = myPalette444[src_row[x + 1]];
+          uint8_t *dst_ptr = ((uint8_t *)frame_buffer) + (y * NESSCREENWIDTH_12BIT);
+          for (int x = 0; x < 256; x += 2) {
+              uint16_t pA = myPalette444[src_row[x]];
+              uint16_t pB = myPalette444[src_row[x + 1]];
 
-            pack_2pixels_rgb444(dst_ptr, pA, pB);
-            dst_ptr += 3;
-        }
+              pack_2pixels_rgb444(dst_ptr, pA, pB);
+              dst_ptr += 3;
+          }
         #else
-        uint32_t *dst32 = (uint32_t *)(frame_buffer + (y * NES_SCREEN_WIDTH));
+          uint32_t *dst32 = (uint32_t *)(frame_buffer + (y * NES_SCREEN_WIDTH));
 
-        for (int x = 0; x < NES_SCREEN_WIDTH; x += 4) {
-            uint32_t p0 = myPalette565_swapped[src_row[x]];// & 0x3F];
-            uint32_t p1 = myPalette565_swapped[src_row[x + 1]];// & 0x3F];
-            uint32_t p2 = myPalette565_swapped[src_row[x + 2]];// & 0x3F];
-            uint32_t p3 = myPalette565_swapped[src_row[x + 3]];// & 0x3F];
+          for (int x = 0; x < NES_SCREEN_WIDTH; x += 4) {
+              uint32_t p0 = myPalette565_swapped[src_row[x]];// & 0x3F];
+              uint32_t p1 = myPalette565_swapped[src_row[x + 1]];// & 0x3F];
+              uint32_t p2 = myPalette565_swapped[src_row[x + 2]];// & 0x3F];
+              uint32_t p3 = myPalette565_swapped[src_row[x + 3]];// & 0x3F];
 
-            *dst32++ = p0 | (p1 << 16);
-            *dst32++ = p2 | (p3 << 16);
-        }
+              *dst32++ = p0 | (p1 << 16);
+              *dst32++ = p2 | (p3 << 16);
+          }
         #endif
         ppu_dirty_lines[y] = 0;
       }
@@ -1142,22 +1140,15 @@ extern "C" void vid_flush() {
       Serial.println("Low-memory video mode enabled (line-by-line rendering)");
     }
   }
-  #if !PINGPONG_BUFFERS_ENABLED
     // Convert current game bitmap to 16-bit pre-swapped frame buffer
     if (frame_buffer) {
       #if ROLLING_CHUNKS
-        // #if FIVE_CHUNKS_3ON_2OFF
-        //   phase = (phase + 1) % 5;
-        // #else
           phase = (phase + 1) % 4;
-        //#endif
-
           osd_blit(game_bitmap,phase);
       #else
         osd_blit(game_bitmap,alternateChunk);
       #endif
     }
-  #endif //pingpong buffers
 
   unsigned long now = micros();
   if (now - last_display_update > 16666) {

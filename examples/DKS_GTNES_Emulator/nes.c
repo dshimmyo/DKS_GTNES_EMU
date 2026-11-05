@@ -275,9 +275,9 @@ static void nes_renderframe(bool draw_flag)
    int in_vblank = 0;
    size_t chunkSize = 0;
 
-   #if PINGPONG_BUFFERS_ENABLED
-      osd_start_frame();
-   #endif
+   // #if PINGPONG_BUFFERS_ENABLED
+   //    osd_start_frame();
+   // #endif
 
    while (262 != nes.scanline)
    {
@@ -294,21 +294,21 @@ static void nes_renderframe(bool draw_flag)
       	ppu_scanline(vid_getbuffer(), nes.scanline, line_draw);
       #endif
 
-#if PINGPONG_BUFFERS_ENABLED
-      //manages the async blitting of chunks and pushImage all right here in one place
-      //bypasses osd_blit and pushImage
+// #if PINGPONG_BUFFERS_ENABLED
+//       //manages the async blitting of chunks and pushImage all right here in one place
+//       //bypasses osd_blit and pushImage
 
-      // Check for 60-line chunk boundary
-      if ((nes.scanline < 240) && ((nes.scanline + 1) % 60 == 0))
-      {
-         int chunk_index = nes.scanline / 60; // 0, 1, 2, or 3
+//       // Check for 60-line chunk boundary
+//       if ((nes.scanline < 240) && ((nes.scanline + 1) % 60 == 0))
+//       {
+//          int chunk_index = nes.scanline / 60; // 0, 1, 2, or 3
 
-         osd_blit_chunk(chunk_index);
-         queue_spi_dma_chunk(chunk_index);
+//          osd_blit_chunk(chunk_index);
+//          queue_spi_dma_chunk(chunk_index);
 
-         active_buf ^= 1;
-      }
-#endif
+//          active_buf ^= 1;
+//       }
+// #endif
 
 
       if (241 == nes.scanline)
@@ -340,10 +340,10 @@ static void nes_renderframe(bool draw_flag)
    #if BLIT_INTERLACE
       field_parity ^= 1; // Advance field parity for the next frame
    #endif
-   #if PINGPONG_BUFFERS_ENABLED
-   osd_mark_frame_ready();
-   //osd_finish_frame();
-   #endif
+   // #if PINGPONG_BUFFERS_ENABLED
+   // osd_mark_frame_ready();
+   // //osd_finish_frame();
+   // #endif
 }
 
 static void system_video(bool draw)
@@ -532,9 +532,9 @@ nes_t *nes_create(void)
 //   machine->vidbuf = bmp_create(NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, 8);
 //   if (NULL == machine->vidbuf)
 //      goto _fail;
-#if PINGPONG_BUFFERS_ENABLED
-   osd_init_dma_buffers();
-#endif
+// #if PINGPONG_BUFFERS_ENABLED
+//    osd_init_dma_buffers();
+// #endif
    machine->autoframeskip = ENABLE_FRAME_SKIP; 
    machine->cpu = malloc(sizeof(nes6502_context));
    if (NULL == machine->cpu)
