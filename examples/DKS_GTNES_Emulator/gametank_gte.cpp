@@ -49,7 +49,7 @@ const int VIEWPORT_ASPECT_H = 3;
 const int MIN_DISPLAY_SCALE = 2;
 int display_scale = 4;
 
-File *romFile = nullptr;
+File romFile;
 
 //prototypes
 uint8_t* get_rom_bank(uint8_t bank_index);
@@ -345,24 +345,32 @@ void UpdateFlashShiftRegister(uint8_t nextVal) {
 }
 
 uint8_t MemoryRead_Flash2M(uint16_t address) {
-  if (address & 0x4000) {
-    // Upper 16KB ($C000 - $FFFF) is always the fixed startup bank (Bank 255 / BANKFF)
-    uint8_t *bank = get_rom_bank(255);
-    return bank[address & 0x3FFF];
-  } else {
-    // Lower 16KB ($8000 - $BFFF) can be save RAM or a switchable ROM bank
-    if (!(cartridge_state->bank_mask & 0x80)) {
-      return cartridge_state->save_ram[(address & 0x3FFF) | ((cartridge_state->bank_mask & 0x40) << 8)];
-    } else {
-      // Reconstruct the 8-bit bank index from the bank mask (banks 128-255)
-      uint8_t bank_index = 0x80 | (cartridge_state->bank_mask & 0x7F);
-      uint8_t *bank = get_rom_bank(bank_index);
-      return bank[address & 0x3FFF];
+	Serial.printf("[DEBUG] MemoryRead_Flash2M at 0x%04X\n", address);
+	Serial.flush();
+	
+    // Fixed upper bank ($C000 - $FFFF) must ALWAYS use Bank 255 (cartridge_state->rom)
+    if (address >= 0xC000) {
+        if (cartridge_state->rom) {
+            return cartridge_state->rom[address & 0x3FFF];
+        }
+        return 0xFF;
     }
-  }
+    
+    // Switchable bank window ($8000 - $BFFF) uses the dynamic bank selector
+    if (address >= 0x8000 && address <= 0xBFFF) {
+        uint8_t *active_bank = get_rom_bank(cartridge_state->bank_shifter);
+        if (active_bank) {
+            return active_bank[address & 0x3FFF];
+        }
+        return 0xFF;
+    }
+    
+    return 0xFF;
 }
 
 uint8_t MemoryRead_Unknown(uint16_t address) {
+	Serial.printf("[DEBUG] MemoryRead_Unknown at 0x%04X\n", address);
+	Serial.flush();
 	//If cartridge_state->size is smaller than unbanked ROM range, align end with 0xFFFF and wrap
 	//If cartridge_state->size is bigger than unbanked ROM range, access mainWindow at end of file.
 	//TODO: Decide if unknown ROM type should just terminate emulator :P
@@ -378,6 +386,8 @@ uint8_t* GetRAM(const uint16_t address) {
 }
 
 uint8_t MemoryReadResolve(const uint16_t address, bool stateful) {
+	Serial.printf("[DEBUG] MemoryReadResolve at 0x%04X\n", address);
+	Serial.flush();
 	if(address & 0x8000) {
 		switch(loadedRomType) {
 			case RomType::EEPROM8K:
@@ -413,6 +423,7 @@ uint8_t MemoryReadResolve(const uint16_t address, bool stateful) {
 }
 
 uint8_t MemoryRead(uint16_t address) {
+	Serial.printf("[DEBUG] MemoryRead called at address: 0x%04X\n", address);
 	return MemoryReadResolve(address, true);
 }
 
@@ -435,138 +446,119 @@ uint8_t MemorySync(uint16_t address) {
 }
 
 void MemoryWrite(uint16_t address, uint8_t value) {
-	if(address & 0x8000) {
-		if(loadedRomType == RomType::FLASH2M_RAM32K) {
-			if(!(address & 0x4000)) {
-				if(!(cartridge_state->bank_mask & 0x80)) {
-					cartridge_state->save_ram[(address & 0x3FFF) | ((cartridge_state->bank_mask & 0x40) << 8)] = value;
-				}
-			}
-		}
-		if(loadedRomType == RomType::FLASH2M) {
-			if(cartridge_state->write_mode) {
-				uint8_t* location;
-				if(address & 0x4000) {
-					location = &(cartridge_state->rom[0b111111100000000000000 | (address & 0x3FFF)]);
-				} else {
-					location = &(cartridge_state->rom[((cartridge_state->bank_mask & 0x7F) << 14) | (address & 0x3FFF)]);
-				}
-				*location &= value;
-				cartridge_state->write_mode = false;
-			} else {
-				//Skipping over details like bypass and unlock commands for now
-				//So off-spec flash operation will be inaccurate
-				if(value == 0x10) {
-					//Chip Erase
-					for(int i = 0; i < (1 << 21); ++i) {
-						cartridge_state->rom[i] = 0xFF;
-					}
-				} else if (value == 0x30) {
-					//Sector erase
-					uint8_t sectorBits = ((address & (1 << 13)) >> 13) | ((cartridge_state->bank_mask & 0x7F) << 1);
-					uint8_t sectorNum = sectorBits >> 3;
-					if(sectorNum < 31) {
-						//most of the sector table
-						uint32_t x = sectorNum << 16;
-						for(uint32_t i = 0; i < (1 << 16); ++i) {
-							cartridge_state->rom[x] = 0xFF;
-							++x;
-						}
-					} else if((sectorBits & 4) == 0) {
-						uint32_t x = 0x1F0000;
-						for(uint32_t i = 0; i < (1 << 15); ++i) {
-							cartridge_state->rom[x] = 0xFF;
-							++x;
-						}
-					} else if(sectorBits == 0b11111100) {
-						uint32_t x = 0x1F8000;
-						for(uint32_t i = 0; i < (1 << 13); ++i) {
-							cartridge_state->rom[x] = 0xFF;
-							++x;
-						}
-					} else if(sectorBits == 0b11111101) {
-						uint32_t x = 0x1FA000;
-						for(uint32_t i = 0; i < (1 << 13); ++i) {
-							cartridge_state->rom[x] = 0xFF;
-							++x;
-						}
-					} else if((sectorBits >> 1) == 0b1111111) {
-						uint32_t x = 0x1FC000;
-						for(uint32_t i = 0; i < (1 << 14); ++i) {
-							cartridge_state->rom[x] = 0xFF;
-							++x;
-						}
-					}
-				} else if(value == 0xA0) {
-					cartridge_state->write_mode = true;
-				} else if(value == 0x90) {
-					//first byte of lock command should be a good time to write to file
-					if(savingThread.joinable()) {
-						savingThread.join();
-					}
-					savingThread = std::thread(SaveModifiedFlash);
-				}
-			}
-		}
-	}
-	else if(address & 0x4000) {
-		VDMA_Write(address, value);
-	} else if(address >= 0x3000 && address <= 0x3FFF) {
-		soundcard->ram_write(address, value);
-	} else if((address & 0x2000)) {
-		if(address & 0x800) {
-			if(loadedRomType == RomType::FLASH2M) {
-				if((address & 0xF) == VIA_ORA) {
-					UpdateFlashShiftRegister(value);
-				}
-			}
-			if((address & 0xF) == VIA_ORB) {
-				if((system_state->VIA_regs[VIA_ORB] & 0x80) && !(value & 0x80)) {
-					//falling edge of high bit of ORB
-					if(value & 0x40) {
-						//report duration
-						// profiler.LogTime(value & 0x3F);
-					} else {
-						//store timestamp
-						// profiler.profilingTimeStamps[value & 0x3F] = timekeeper.totalCyclesCount;
-					}
-				}
-			}
-			system_state->VIA_regs[address & 0xF] = value;
-		} else {
-			if((address & 0x000F) == 0x0007) {
-				blitter->CatchUp();
-				if((value & DMA_VID_OUT_PAGE_BIT) != (system_state->dma_control & DMA_VID_OUT_PAGE_BIT)) {
-					// profiler.bufferFlipCount++;
-					// if(profiler.measure_by_frameflip) {
-					// 	profiler.ResetTimers();
-					// 	profiler.last_blitter_activity = blitter->pixels_this_frame;
-					// 	blitter->pixels_this_frame = 0;
-					// }
-				}
-				system_state->dma_control = value;
-				system_state->dma_control_irq = (system_state->dma_control & DMA_COPY_IRQ_BIT) != 0;
-				// if(system_state->dma_control & DMA_TRANSPARENCY_BIT) {
-				// 	SDL_SetColorKey(gRAM_Surface, SDL_TRUE, SDL_MapRGB(gRAM_Surface->format, 0, 0, 0));
-				// } else {
-				// 	SDL_SetColorKey(gRAM_Surface, SDL_FALSE, 0);
-				// }
-			} else if((address & 0x000F) == 0x0005) {
-				blitter->CatchUp();
-				system_state->banking = value;
-				//printf("banking reg set to %x\n", value);
-			} else {
-				soundcard->register_write(address, value);
-			}
-		}
-	}
-	else if(address < 0x2000) {
-		/*if(!system_state->ram_initialized[FULL_RAM_ADDRESS(address & 0x1FFF)]) {
-			printf("First RAM write at %x (Bank %x) (Value %x)\n", address, system_state->banking >> 6, value);
-		}*/
-		system_state->ram_initialized[FULL_RAM_ADDRESS(address & 0x1FFF)] = true;
-		system_state->ram[FULL_RAM_ADDRESS(address & 0x1FFF)] = value;
-	}
+  if(address & 0x8000) {
+    if(loadedRomType == RomType::FLASH2M_RAM32K) {
+      if(!(address & 0x4000)) {
+        if(!(cartridge_state->bank_mask & 0x80)) {
+          cartridge_state->save_ram[(address & 0x3FFF) | ((cartridge_state->bank_mask & 0x40) << 8)] = value;
+        }
+      }
+    }
+    if(loadedRomType == RomType::FLASH2M) {
+      if(cartridge_state->write_mode) {
+        // Determine bank index: Upper 16KB is Bank 255, lower is derived from bank_mask
+        uint8_t bank_idx = (address & 0x4000) ? 255 : (0x80 | (cartridge_state->bank_mask & 0x7F));
+        uint8_t *bank_ptr = get_rom_bank(bank_idx);
+        uint8_t *location = &(bank_ptr[address & 0x3FFF]);
+        
+        *location &= value;
+        cartridge_state->write_mode = false;
+      } else {
+        if(value == 0x10) {
+          // Chip Erase: Reset all cached ROM banks to 0xFF
+          for(int b = 128; b <= 255; ++b) {
+            if(cartridge_state->banks[b] && cartridge_state->banks[b] != cartridge_state->ff_bank) {
+              memset(cartridge_state->banks[b], 0xFF, BANK_SIZE);
+            }
+          }
+        } else if (value == 0x30) {
+          // Sector Erase: Map absolute flash offsets to bank cache slots
+          uint8_t sectorBits = ((address & (1 << 13)) >> 13) | ((cartridge_state->bank_mask & 0x7F) << 1);
+          uint8_t sectorNum = sectorBits >> 3;
+          
+          uint32_t start_x = 0;
+          uint32_t num_bytes = 0;
+
+          if(sectorNum < 31) {
+            start_x = sectorNum << 16;
+            num_bytes = 1 << 16;
+          } else if((sectorBits & 4) == 0) {
+            start_x = 0x1F0000;
+            num_bytes = 1 << 15;
+          } else if(sectorBits == 0b11111100) {
+            start_x = 0x1F8000;
+            num_bytes = 1 << 13;
+          } else if(sectorBits == 0b11111101) {
+            start_x = 0x1FA000;
+            num_bytes = 1 << 13;
+          } else if((sectorBits >> 1) == 0b1111111) {
+            start_x = 0x1FC000;
+            num_bytes = 1 << 14;
+          }
+
+          if (num_bytes > 0) {
+            for(uint32_t i = 0; i < num_bytes; ++i) {
+              uint32_t x = start_x + i;
+              uint8_t bank_idx = 128 + (x >> 14);
+              uint16_t local_offset = x & 0x3FFF;
+              
+              if(bank_idx <= 255) {
+                uint8_t *bank_ptr = get_rom_bank(bank_idx);
+                if(bank_ptr && bank_ptr != cartridge_state->ff_bank) {
+                  bank_ptr[local_offset] = 0xFF;
+                }
+              }
+            }
+          }
+        } else if(value == 0xA0) {
+          cartridge_state->write_mode = true;
+        } else if(value == 0x90) {
+          if(savingThread.joinable()) {
+            savingThread.join();
+          }
+          savingThread = std::thread(SaveModifiedFlash);
+        }
+      }
+    }
+  }
+  else if(address & 0x4000) {
+    VDMA_Write(address, value);
+  } else if(address >= 0x3000 && address <= 0x3FFF) {
+    soundcard->ram_write(address, value);
+  } else if((address & 0x2000)) {
+    if(address & 0x800) {
+      if(loadedRomType == RomType::FLASH2M) {
+        if((address & 0xF) == VIA_ORA) {
+          UpdateFlashShiftRegister(value);
+        }
+      }
+      if((address & 0xF) == VIA_ORB) {
+        if((system_state->VIA_regs[VIA_ORB] & 0x80) && !(value & 0x80)) {
+          if(value & 0x40) {
+            // report duration
+          } else {
+            // store timestamp
+          }
+        }
+      }
+      system_state->VIA_regs[address & 0xF] = value;
+    } else {
+      if((address & 0x000F) == 0x0007) {
+        blitter->CatchUp();
+        system_state->dma_control = value;
+        system_state->dma_control_irq = (system_state->dma_control & DMA_COPY_IRQ_BIT) != 0;
+      } else if((address & 0x000F) == 0x0005) {
+        blitter->CatchUp();
+        system_state->banking = value;
+      } else {
+        soundcard->register_write(address, value);
+      }
+    }
+  }
+  else if(address < 0x2000) {
+    system_state->ram_initialized[FULL_RAM_ADDRESS(address & 0x1FFF)] = true;
+    system_state->ram[FULL_RAM_ADDRESS(address & 0x1FFF)] = value;
+  }
 }
 
 //SDL_Event e;
@@ -1222,34 +1214,36 @@ void init_cartridge_banks() {
 }
 
 uint8_t* get_rom_bank(uint8_t bank_index) {
+    Serial.printf("[DEBUG] get_rom_bank requested for index: %d\n", bank_index);
+    
     if (cartridge_state->banks[bank_index] != nullptr) {
+        Serial.printf("[DEBUG] Bank %d found in cache.\n", bank_index);
         return cartridge_state->banks[bank_index];
     }
 
+    Serial.printf("[DEBUG] Allocating and loading Bank %d from SD...\n", bank_index);
     uint8_t *bank_ptr = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
     if (!bank_ptr) {
+        Serial.println("[DEBUG] ERROR: Failed to allocate PSRAM for bank!");
         return cartridge_state->ff_bank;
     }
 
-    size_t file_offset = (size_t)bank_index * BANK_SIZE;
-    if (file_offset >= (size_t)cartridge_state->size) {
-        heap_caps_free(bank_ptr);
-        return cartridge_state->ff_bank;
-    }
+    size_t bank_slot = (bank_index >= 128) ? (bank_index - 128) : bank_index;
+    size_t file_offset = bank_slot * BANK_SIZE;
 
-    if (romFile) {
-        romFile->seek(file_offset);
-        size_t bytes_read = romFile->read(bank_ptr, BANK_SIZE);
-
-        if (bytes_read < BANK_SIZE) {
-            memset(bank_ptr + bytes_read, 0xFF, BANK_SIZE - bytes_read);
-        }
-    } else {
+    if (!romFile) {
+        Serial.println("[DEBUG] ERROR: romFile object is invalid/closed!");
         memset(bank_ptr, 0xFF, BANK_SIZE);
+        cartridge_state->banks[bank_index] = bank_ptr;
+        return bank_ptr;
     }
+
+    romFile.seek(file_offset);
+    size_t bytes_read = romFile.read(bank_ptr, BANK_SIZE);
+    Serial.printf("[DEBUG] Read %d bytes from offset 0x%X\n", bytes_read, file_offset);
 
     cartridge_state->banks[bank_index] = bank_ptr;
-    return cartridge_state->banks[bank_index];
+    return bank_ptr;
 }
 
 void switch_bank(uint8_t new_bank_index) {
@@ -1266,7 +1260,6 @@ uint8_t read_rom(uint16_t address, uint8_t current_bank) {
 int LoadRomFile(const char* filename) {
     currentRomFilePath = filename;
     
-    // Convert filename to std::string for safe manipulation
     std::string basepath(filename);
     size_t lastDot = basepath.find_last_of('.');
     if (lastDot != std::string::npos) {
@@ -1278,23 +1271,19 @@ int LoadRomFile(const char* filename) {
 
     printf("Loading ROM: %s\n", filename);
     
-    // Open file using Arduino SD library via temporary object, then allocate pointer
-    File tempFile = SD.open(filename, FILE_READ);
-    if (!tempFile) {
+    if (romFile) {
+        romFile.close();
+    }
+    
+    romFile = SD.open(filename, FILE_READ);
+    if (!romFile) {
         printf("Unable to open file: %s\n", filename);
         return -1;
     }
-    
-    if (romFile) {
-        romFile->close();
-        delete romFile;
-    }
-    romFile = new File(tempFile);
 
-    cartridge_state->size = romFile->size();
+    cartridge_state->size = romFile.size();
     cartridge_state->write_mode = false;
 
-    // Detect ROM type based on file size
     switch (cartridge_state->size) {
         case 8192:
             loadedRomType = RomType::EEPROM8K;
@@ -1314,7 +1303,6 @@ int LoadRomFile(const char* filename) {
             break;
     }
 
-    // Clear any previous bank cache slots
     for (int i = 0; i < NUM_BANKS; i++) {
         if (cartridge_state->banks[i] && cartridge_state->banks[i] != cartridge_state->ff_bank) {
             heap_caps_free(cartridge_state->banks[i]);
@@ -1322,7 +1310,6 @@ int LoadRomFile(const char* filename) {
         cartridge_state->banks[i] = nullptr;
     }
 
-    // Load the initial fixed startup bank (Bank 255 / BANKFF at $C000) for CPU reset vectors
     uint8_t boot_bank = 255;
     cartridge_state->rom = get_rom_bank(boot_bank);
     cartridge_state->bank_shifter = boot_bank;
@@ -1341,10 +1328,9 @@ int LoadRomFile(const char* filename) {
             printf("Couldn't find %s\n", flashFileFullPath.c_str());
         }
 
-        // Check header magic bytes for RAM32K extension using pointer arrow operator
         uint8_t magic[4] = {0};
-        romFile->seek(0x1FFFF0);
-        romFile->read(magic, 4);
+        romFile.seek(0x1FFFF0);
+        romFile.read(magic, 4);
 
         if ((magic[0] == 'S') &&
             (magic[1] == 'A') &&
@@ -1389,7 +1375,6 @@ int gametank_main(void) {
     }
     Serial.println("*** cartridge_state allocated");
 
-
 		// if (psramFound()) {
 		// 		Serial.printf("PSRAM is initialized. Free heap: %d bytes\n", ESP.getFreeHeap());
 		// 		Serial.printf("Free PSRAM: %d bytes\n", ESP.getFreePsram());
@@ -1415,21 +1400,27 @@ int gametank_main(void) {
     
 		Serial.println("*** Open the 2MB ROM file on SD ");
     
-		if (!gametank_console.filename || gametank_console.filename[0] == '\0') {
+    if (!gametank_console.filename || gametank_console.filename[0] == '\0') {
         gametank_console.filename = "/brickgame.gtr";
         Serial.printf("Warning: filename was empty, defaulting to %s\n", gametank_console.filename);
     }
 
     Serial.printf("Attempting to open: [%s]\n", gametank_console.filename);
-    File tempFile = SD.open(gametank_console.filename, FILE_READ);
-    if (!tempFile) {
+    
+    romFile = SD.open(gametank_console.filename, FILE_READ);
+    if (!romFile) {
         Serial.printf("Error: Failed to open ROM file: %s\n", gametank_console.filename);
         return -1;
     }
     
-    romFile = new File(tempFile);
-    cartridge_state->size = romFile->size();
+    cartridge_state->size = romFile.size();
     cartridge_state->write_mode = false;
+
+    // Ensure ff_bank is valid before fetching boot bank
+    if (!cartridge_state->ff_bank) {
+        cartridge_state->ff_bank = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
+        memset(cartridge_state->ff_bank, 0xFF, BANK_SIZE);
+    }
 
     // Load the initial fixed startup bank (Bank 255 / BANKFF at $C000) for CPU reset vectors
     uint8_t boot_bank = 255;
@@ -1439,21 +1430,31 @@ int gametank_main(void) {
     Serial.printf("Successfully initialized streamed cartridge: %s (%d bytes)\n", 
                   gametank_console.filename, cartridge_state->size);
 
-
-
     // Initialize core hardware subsystems
     srand(time(NULL));
+
+		// Load the ROM file and set loadedRomType FIRST
+    LoadRomFile("/brickgame.gtr");
+
+		// Now initialize hardware and create the CPU core so loadedRomType is already FLASH2M
     soundcard = new AudioCoprocessor();
-		Serial.println("*** AudioCoprocessor Initialized");
+    Serial.println("*** AudioCoprocessor Initialized");
 
-		Serial.println("*** cpu_core Initializing");
+    // Ensure all global state structs are fully ready before instantiating the CPU
+    if (!system_state || !cartridge_state || !cartridge_state->ff_bank) {
+        Serial.println("Error: System or Cartridge state not ready before CPU init!");
+        return -1;
+    }
+
+    Serial.println("*** cpu_core Initializing");
     cpu_core = new mos6502(MemoryRead, MemoryWrite, CPUStopped, MemorySync);
-		Serial.println("*** cpu_core Resetting");
+    Serial.println("*** cpu_core Resetting");
     cpu_core->Reset();
-    cartridge_state->write_mode = false;
-		Serial.println("*** cpu_core Initialized");
 
-		Serial.println("*** Blitter Initializing");
+    cartridge_state->write_mode = false;
+    Serial.println("*** cpu_core Initialized");
+
+    Serial.println("*** Blitter Initializing");
     blitter = new Blitter(cpu_core, &timekeeper, system_state, vRAM_Surface);
     Serial.println("*** Blitter Initialized");
 
