@@ -14,6 +14,8 @@
 #include "gametank_audio_coprocessor.h"
 #include "gametank_blitter.h"
 #include "gametank_palette.h"
+#include "gametank_gametank_palette.h"
+
 
 #include "gametank_timekeeper.h"
 #include "gametank_system_state.h"
@@ -271,6 +273,23 @@ uint8_t open_bus() {
 	return rand() % 256;
 }
 
+int palette_select = PALETTE_SELECT_CAPTURE;
+
+uint16_t Palette::ConvertColor(ScreenBuffer* target, uint8_t index) {
+		int offset = (palette_select * 768) + (index * 3);
+		
+		uint8_t r = gt_palette_vals[offset];
+		uint8_t g = gt_palette_vals[offset + 1];
+		uint8_t b = gt_palette_vals[offset + 2];
+		
+		uint16_t r5 = (r >> 3) & 0x1F;
+		uint16_t g6 = (g >> 2) & 0x3F;
+		uint16_t b5 = (b >> 3) & 0x1F;
+		uint16_t rgb565 = (r5 << 11) | (g6 << 5) | b5;
+		
+		return (rgb565 >> 8) | (rgb565 << 8);
+}
+
 uint8_t VDMA_Read(uint16_t address) {
 	blitter->CatchUp();
 	if(system_state->dma_control & DMA_COPY_ENABLE_BIT) {
@@ -435,6 +454,9 @@ uint8_t MemorySync(uint16_t address) {
 		// 	cpu_core->Freeze();
 		// }
 		uint8_t opcode = MemoryReadResolve(address, false);
+		// if (address >= 0xF79A && address <= 0xF79C) { //testing while porting to esp32s3
+    // 	Serial.printf("PC Fetch at %04X: Value = %02X\n", address, opcode);
+		// }
 		if(opcode == 0x20) { //JSR
 			uint16_t jsr_dest = MemoryReadResolve(address+1, false) | (MemoryReadResolve(address+2, false) << 8);
 			// profiler.LogJSR(address, cartridge_state->bank_mask, jsr_dest);
@@ -1373,6 +1395,55 @@ ScreenBuffer* allocate_screen_buffer(int width, int height) {
     memset(buffer->pixels, 0, buffer_size);
     return buffer;
 }
+
+uint16_t *frame_buffer = nullptr;
+
+void init_gametank_framebuffer(void) {
+    size_t fb_size = GT_WIDTH * GT_HEIGHT * sizeof(uint16_t);
+    if (!frame_buffer) {
+        frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_DEFAULT);
+        if (!frame_buffer) {
+            Serial.println("Failed to allocate GameTank frame_buffer!");
+        } else {
+            memset(frame_buffer, 0, fb_size);
+        }
+    }
+}
+
+inline uint16_t convert_gt_color_to_rgb565(uint8_t index, uint16_t palette_select) {
+    // Each palette has 768 bytes (256 colors * 3 channels: R, G, B)
+    int offset = (palette_select * 768) + (index * 3);
+    
+    uint8_t r = gt_palette_vals[offset];
+    uint8_t g = gt_palette_vals[offset + 1];
+    uint8_t b = gt_palette_vals[offset + 2];
+    
+    // Scale 8-bit channels to 5-6-5 bits
+    uint16_t r5 = (r >> 3) & 0x1F;
+    uint16_t g6 = (g >> 2) & 0x3F;
+    uint16_t b5 = (b >> 3) & 0x1F;
+    uint16_t rgb565 = (r5 << 11) | (g6 << 5) | b5;
+    
+    // Byte-swap to match the SPI display's expected endianness
+    return (rgb565 >> 8) | (rgb565 << 8);
+}
+
+void gametank_osd_blit(ScreenBuffer *surface, uint16_t current_palette_select) {
+    if (!surface || !frame_buffer) return;
+
+    uint32_t *dst32 = (uint32_t *)frame_buffer;
+    uint8_t *src_pixels = surface->pixels;
+
+    for (int y = 0; y < GT_HEIGHT; y++) {
+        for (int x = 0; x < GT_WIDTH; x += 2) {
+            uint16_t p0 = convert_gt_color_to_rgb565(src_pixels[y * GT_WIDTH + x], current_palette_select);
+            uint16_t p1 = convert_gt_color_to_rgb565(src_pixels[y * GT_WIDTH + x + 1], current_palette_select);
+
+            *dst32++ = p0 | ((uint32_t)p1 << 16);
+        }
+    }
+}
+
 
 int gametank_main(void) {
 		Serial.println("*** gametank_main start");
