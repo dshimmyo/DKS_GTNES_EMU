@@ -1308,6 +1308,7 @@ int LoadRomFile(const char* filename) {
     for (int i = 0; i < NUM_BANKS; i++) {
         if (cartridge_state->banks[i] && cartridge_state->banks[i] != cartridge_state->ff_bank) {
             heap_caps_free(cartridge_state->banks[i]);
+						Serial.printf("[DEBUG] LoadRomFile found bank %d\n", i);
         }
         cartridge_state->banks[i] = nullptr;
     }
@@ -1457,13 +1458,13 @@ int gametank_main(void) {
     Serial.printf("Successfully initialized streamed cartridge: %s (%d bytes)\n", 
                   gametank_console.filename, cartridge_state->size);
 
-    // Initialize core hardware subsystems
+// Initialize core hardware subsystems
     srand(time(NULL));
 
-		// Load the ROM file and set loadedRomType FIRST
+    // Load the ROM file and set loadedRomType FIRST
     LoadRomFile("/brickgame.gtr");
 
-		// Now initialize hardware and create the CPU core so loadedRomType is already FLASH2M
+    // Now initialize hardware and create the CPU core so loadedRomType is already FLASH2M
     soundcard = new AudioCoprocessor();
     Serial.println("*** AudioCoprocessor Initialized");
 
@@ -1485,7 +1486,7 @@ int gametank_main(void) {
     blitter = new Blitter(cpu_core, &timekeeper, system_state, vRAM_Surface);
     Serial.println("*** Blitter Initialized");
 
-		Serial.println("*** Allocating Graphics Surfaces");
+    Serial.println("*** Allocating Graphics Surfaces");
     vRAM_Surface = allocate_screen_buffer(GT_WIDTH, GT_HEIGHT * 2);
     gRAM_Surface = allocate_screen_buffer(GT_WIDTH, GT_HEIGHT * 32);
 
@@ -1498,25 +1499,27 @@ int gametank_main(void) {
     Serial.println("*** Randomize VRAM");
     randomize_vram();
 
-    Serial.println("*** Loading Rom...");
-    // Load ROM only once at startup
+    // Emulation state control
     if (gametank_console.filename) {
-        LoadRomFile(gametank_console.filename);
         ResumeEmulation();
     } else {
         PauseEmulation();
     }
 
+    Serial.println("*** GameTank runtime execution loop start");
     // Runtime execution loop
     while (!gametank_console.quit) {
-        // Check for requested system switch (only reload if filename actually changed)
-        if (gametank_console.nextfilename && gametank_console.nextfilename != gametank_console.filename) {
+        // Check for requested system switch using strcmp to prevent address mismatch loops
+        if (gametank_console.nextfilename && gametank_console.filename &&
+            strcmp(gametank_console.nextfilename, gametank_console.filename) != 0) {
+            
             gametank_console.filename = gametank_console.nextfilename;
             LoadRomFile(gametank_console.filename);
         }
 
         vTaskDelay(1);
     }
+    Serial.println("*** GameTank runtime execution loop end");
 
     // Cleanup on exit
     delete soundcard;
