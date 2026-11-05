@@ -51,6 +51,12 @@ int display_scale = 4;
 
 File *romFile = nullptr;
 
+//prototypes
+uint8_t* get_rom_bank(uint8_t bank_index);
+
+
+
+
 int viewport_width(int scale) {
 	return (GT_HEIGHT * scale * VIEWPORT_ASPECT_W + VIEWPORT_ASPECT_H - 1) / VIEWPORT_ASPECT_H;
 }
@@ -339,13 +345,21 @@ void UpdateFlashShiftRegister(uint8_t nextVal) {
 }
 
 uint8_t MemoryRead_Flash2M(uint16_t address) {
-	if(address & 0x4000) {
-		return cartridge_state->rom[0b111111100000000000000 | (address & 0x3FFF)];
-	} else {
-		if(!(cartridge_state->bank_mask & 0x80))
-			return cartridge_state->save_ram[(address & 0x3FFF) | ((cartridge_state->bank_mask & 0x40) << 8)];
-		else return cartridge_state->rom[((cartridge_state->bank_mask & 0x7F) << 14) | (address & 0x3FFF)];
-	}
+  if (address & 0x4000) {
+    // Upper 16KB ($C000 - $FFFF) is always the fixed startup bank (Bank 255 / BANKFF)
+    uint8_t *bank = get_rom_bank(255);
+    return bank[address & 0x3FFF];
+  } else {
+    // Lower 16KB ($8000 - $BFFF) can be save RAM or a switchable ROM bank
+    if (!(cartridge_state->bank_mask & 0x80)) {
+      return cartridge_state->save_ram[(address & 0x3FFF) | ((cartridge_state->bank_mask & 0x40) << 8)];
+    } else {
+      // Reconstruct the 8-bit bank index from the bank mask (banks 128-255)
+      uint8_t bank_index = 0x80 | (cartridge_state->bank_mask & 0x7F);
+      uint8_t *bank = get_rom_bank(bank_index);
+      return bank[address & 0x3FFF];
+    }
+  }
 }
 
 uint8_t MemoryRead_Unknown(uint16_t address) {
@@ -1432,11 +1446,14 @@ int gametank_main(void) {
     soundcard = new AudioCoprocessor();
 		Serial.println("*** AudioCoprocessor Initialized");
 
+		Serial.println("*** cpu_core Initializing");
     cpu_core = new mos6502(MemoryRead, MemoryWrite, CPUStopped, MemorySync);
+		Serial.println("*** cpu_core Resetting");
     cpu_core->Reset();
     cartridge_state->write_mode = false;
 		Serial.println("*** cpu_core Initialized");
 
+		Serial.println("*** Blitter Initializing");
     blitter = new Blitter(cpu_core, &timekeeper, system_state, vRAM_Surface);
     Serial.println("*** Blitter Initialized");
 
