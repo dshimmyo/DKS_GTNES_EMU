@@ -40,6 +40,7 @@
 #include <FS.h>
 #include <Arduino.h>
 #include "tft_driver.h"
+#include "osd.h"
 
 using namespace std;
 extern TFTDriver tft;
@@ -1649,6 +1650,9 @@ int gametank_main(void) {
     // Now initialize hardware and create the CPU core so loadedRomType is already FLASH2M
     soundcard = new AudioCoprocessor();
     Serial.println("*** AudioCoprocessor Initialized");
+		if (osd_init_sound() != 0) { 
+    Serial.println("[OSD] Sound Init FAILED"); 
+  	}
 
     // Ensure all global state structs are fully ready before instantiating the CPU
     if (!system_state || !cartridge_state || !cartridge_state->ff_bank) {

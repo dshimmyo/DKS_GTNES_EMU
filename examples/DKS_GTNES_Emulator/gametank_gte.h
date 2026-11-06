@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "gametank_audio_coprocessor.h"
 
 
 namespace gametank {
@@ -26,7 +27,7 @@ extern gte_t gametank_console;
 extern uint16_t *frame_buffer;
 extern const int GT_WIDTH;
 extern const int GT_HEIGHT;
-
+extern AudioCoprocessor *soundcard;
 int gametank_main(void);
 }
 #endif

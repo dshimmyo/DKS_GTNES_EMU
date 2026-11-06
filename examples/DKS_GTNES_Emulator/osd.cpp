@@ -241,7 +241,7 @@ void IRAM_ATTR timer_callback_handler(void *arg) {
 extern char *global_rom_data;
 extern int global_rom_size;
 
-extern "C" bool vid_preload_rom(const char *path);
+// extern "C" bool vid_preload_rom(const char *path);
 extern "C" int osd_rom_open(const char *path);
 extern "C" int osd_rom_read(void *dst, int len);
 extern "C" void osd_rom_close(void);
@@ -558,18 +558,32 @@ static void audio_task_core0(void *pvParameters) {
   size_t bytes_written = 0;
 
   for (;;) {
-    size_t bytes_read = xStreamBufferReceive(
-      audioStreamBuffer,
-      pcmBuffer,
-      sizeof(pcmBuffer),
-      pdMS_TO_TICKS(10)
-    );
-
-    if (bytes_read > 0) {
-      // Blocking write occurs strictly on Core 0
-      i2s_write(I2S_NUM_0, pcmBuffer, bytes_read, &bytes_written, portMAX_DELAY);
+if (targetSystem == SYSTEM_GAMETANK) {
+      if (gametank::soundcard != nullptr) {
+        int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
+        gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
+        i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
+        
+        // Yield 1 tick to prevent starving IDLE0 / Task Watchdog
+        vTaskDelay(1);
+      } else {
+        vTaskDelay(pdMS_TO_TICKS(10));
+      }
     } else {
-      vTaskDelay(pdMS_TO_TICKS(1)); // Yield to keep Watchdog Timer happy
+      // NES Mode: Original StreamBuffer consumer loop
+      size_t bytes_read = xStreamBufferReceive(
+        audioStreamBuffer,
+        pcmBuffer,
+        sizeof(pcmBuffer),
+        pdMS_TO_TICKS(10)
+      );
+
+      if (bytes_read > 0) {
+        // Blocking write occurs strictly on Core 0
+        i2s_write(I2S_NUM_0, pcmBuffer, bytes_read, &bytes_written, portMAX_DELAY);
+      } else {
+        vTaskDelay(pdMS_TO_TICKS(1)); // Yield to keep Watchdog Timer happy
+      }
     }
   }
 }
@@ -847,64 +861,64 @@ char *global_rom_data = NULL;
 int global_rom_size = 0;
 static File rom_stream_file;
 
-extern "C" bool vid_preload_rom(const char *path) {
-  if (global_rom_data) {
-    free(global_rom_data);
-    global_rom_data = NULL;
-  }
+// extern "C" bool vid_preload_rom(const char *path) {
+//   if (global_rom_data) {
+//     free(global_rom_data);
+//     global_rom_data = NULL;
+//   }
   
-  Serial.printf("[ROM] Opening file: %s\n", path);
-  Serial.flush();
-  delay(100);
+//   Serial.printf("[ROM] Opening file: %s\n", path);
+//   Serial.flush();
+//   delay(100);
   
-  File file;
-  try {
-#if USE_SD_MMC
-    file = SD_MMC.open(path, FILE_READ);
-#else
-    file = SD.open(path, FILE_READ);
-#endif
-  } catch (...) {
-    Serial.println("[ROM] EXCEPTION during SD.open()!");
-    return false;
-  }
+//   File file;
+//   try {
+// #if USE_SD_MMC
+//     file = SD_MMC.open(path, FILE_READ);
+// #else
+//     file = SD.open(path, FILE_READ);
+// #endif
+//   } catch (...) {
+//     Serial.println("[ROM] EXCEPTION during SD.open()!");
+//     return false;
+//   }
   
-  if (!file) {
-    Serial.println("[ROM] Failed to open file");
-    return false;
-  }
+//   if (!file) {
+//     Serial.println("[ROM] Failed to open file");
+//     return false;
+//   }
   
-  global_rom_size = file.size();
-  Serial.printf("[ROM] File size: %d bytes\n", global_rom_size);
+//   global_rom_size = file.size();
+//   Serial.printf("[ROM] File size: %d bytes\n", global_rom_size);
   
-  Serial.println("[ROM] Allocating memory...");
-  global_rom_data = (char *)heap_caps_malloc(global_rom_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  if (!global_rom_data) {
-    Serial.println("[ROM] SPIRAM allocation failed, trying regular heap...");
-    global_rom_data = (char *)malloc(global_rom_size);
-  }
+//   Serial.println("[ROM] Allocating memory...");
+//   global_rom_data = (char *)heap_caps_malloc(global_rom_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+//   if (!global_rom_data) {
+//     Serial.println("[ROM] SPIRAM allocation failed, trying regular heap...");
+//     global_rom_data = (char *)malloc(global_rom_size);
+//   }
   
-  if (!global_rom_data) {
-    Serial.println("[ROM] Memory allocation failed!");
-    file.close();
-    return false;
-  }
+//   if (!global_rom_data) {
+//     Serial.println("[ROM] Memory allocation failed!");
+//     file.close();
+//     return false;
+//   }
   
-  Serial.println("[ROM] Reading file into memory...");
-  size_t bytes_read = file.readBytes(global_rom_data, global_rom_size);
-  file.close();
+//   Serial.println("[ROM] Reading file into memory...");
+//   size_t bytes_read = file.readBytes(global_rom_data, global_rom_size);
+//   file.close();
   
-  Serial.printf("[ROM] Read %d bytes\n", bytes_read);
-  if (bytes_read != global_rom_size) {
-    Serial.printf("[ROM] Error: Expected %d bytes, got %d\n", global_rom_size, bytes_read);
-    free(global_rom_data);
-    global_rom_data = NULL;
-    return false;
-  }
+//   Serial.printf("[ROM] Read %d bytes\n", bytes_read);
+//   if (bytes_read != global_rom_size) {
+//     Serial.printf("[ROM] Error: Expected %d bytes, got %d\n", global_rom_size, bytes_read);
+//     free(global_rom_data);
+//     global_rom_data = NULL;
+//     return false;
+//   }
   
-  Serial.println("[ROM] ROM loaded successfully!");
-  return true;
-}
+//   Serial.println("[ROM] ROM loaded successfully!");
+//   return true;
+// }
 
 #if USE_12BIT
 

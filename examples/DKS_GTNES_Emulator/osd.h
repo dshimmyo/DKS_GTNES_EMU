@@ -57,7 +57,16 @@ extern ActiveSystem targetSystem;
 
 extern void osd_getvideoinfo(vidinfo_t *info);
 extern void osd_getsoundinfo(sndinfo_t *info);
- 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+int osd_init_sound(void);
+
+#ifdef __cplusplus
+}
+#endif
+
 extern int osd_init(void);
 extern void osd_shutdown(void);
 extern int osd_main(int argc, char *argv[]);

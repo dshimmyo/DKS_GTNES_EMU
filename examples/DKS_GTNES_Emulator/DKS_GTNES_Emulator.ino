@@ -28,7 +28,7 @@ static bool emergencyRestart = false;
 
 extern void setup_controller();
 extern "C" int nofrendo_main(int argc, char* argv[]);
-extern "C" bool vid_preload_rom(const char* path);
+// extern "C" bool vid_preload_rom(const char* path);
 extern "C" int show_menu();
 extern "C" const char* get_selected_game();
 const char* rom_file = "";
@@ -64,7 +64,7 @@ void setup() {
   digitalWrite(TFT_BLK_PIN, HIGH);
   delay(100); 
   Serial.println("\n\n====================================");
-  Serial.println("Starting DKS NES Emulator Setup");
+  Serial.println("Starting DKS Emulator Setup");
   Serial.println("====================================\n");
  
   setup_controller();
@@ -152,8 +152,8 @@ void setup() {
     Serial.println("     Set correct board/PSRAM mode in Arduino IDE (Tools menu).");
   }
  
-  Serial.println("\n     ROM preloading DISABLED - emulator will load on demand");
-  Serial.println("     (If emulator crashes, ROM loading is the issue)");
+  // Serial.println("\n     ROM preloading DISABLED - emulator will load on demand");
+  // Serial.println("     (If emulator crashes, ROM loading is the issue)");
  
   Serial.println("\n====================================");
   Serial.println("Setup complete - Showing menu");
