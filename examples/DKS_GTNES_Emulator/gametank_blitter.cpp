@@ -16,7 +16,10 @@ void put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color) {
 
     // Swap the bytes from the emulator (Little-Endian) for the TFT (Big-Endian)
     uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
-    
+    // Force everything the blitter touches to Green (0x07E0 swapped for SPI = 0xE007)
+    //uint16_t swapped_color = 0xE007;
+
+
     // Scale 128x128 to 256x256, shift up by 8 to crop overscan to 240 height
     int scaled_x = x * 2;
     int scaled_y = (y * 2) - 8; 
