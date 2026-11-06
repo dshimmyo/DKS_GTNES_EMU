@@ -341,16 +341,21 @@ uint8_t VDMA_Read(uint16_t address) {
 
 void VDMA_Write(uint16_t address, uint8_t value) {
   blitter->CatchUp();
-  if(system_state->dma_control & DMA_COPY_ENABLE_BIT) {
+  
+  // If writing to the Blitter register control window ($4000-$403F)
+  // or if Blitter Copy Mode is explicitly enabled
+  uint16_t local_offset = address & 0x3FFF;
+  if ((system_state->dma_control & DMA_COPY_ENABLE_BIT) || (local_offset < 0x0040)) {
     blitter->SetParam(address, value);
   } else {
-    uint8_t* bufPtr = nullptr;
+    // Direct VRAM / GRAM Pixel Write (Cubicle Knight & CPU Direct Draw)
+    uint8_t *bufPtr = nullptr;
     uint32_t offset = 0;
     uint32_t yShift = 0;
     
-    if(system_state->dma_control & DMA_CPU_TO_VRAM) {
+    if (system_state->dma_control & DMA_CPU_TO_VRAM) {
       bufPtr = system_state->vram;
-      if(system_state->banking & BANK_VRAM_MASK) {
+      if (system_state->banking & BANK_VRAM_MASK) {
         offset = 0x4000;
         yShift = 128; // Matches the vertical row page offset
       }
@@ -361,16 +366,15 @@ void VDMA_Write(uint16_t address, uint8_t value) {
     }
     
     if (bufPtr) {
-      bufPtr[(address & 0x3FFF) | offset] = value;
+      bufPtr[local_offset | offset] = value;
     }
 
     uint8_t x = address & 127;
     uint8_t y = (address >> 7) & 127;
     
-    // Write directly into our 16-bit DMA frame buffer
-		put_pixel32(x, y + yShift, Palette::ConvertColor(nullptr, value));
+    // Write directly into 16-bit DMA frame buffer
+    put_pixel32(x, y + yShift, Palette::ConvertColor(nullptr, value));
   }
-	
 }
 
 void UpdateFlashShiftRegister(uint8_t nextVal) {
@@ -1694,6 +1698,19 @@ int gametank_main(void) {
 
 		// Runtime execution loop
     while (!gametank_console.quit) {
+			static uint32_t frame_counter = 0;
+			frame_counter++;
+
+			if (frame_counter % 60 == 0) {
+					uint8_t op  = MemoryReadResolve(cpu_core->pc, false);
+					uint8_t b1  = MemoryReadResolve(cpu_core->pc + 1, false);
+					uint8_t b2  = MemoryReadResolve(cpu_core->pc + 2, false);
+
+					Serial.printf("[FRAME TICK] PC: 0x%04X [ %02X %02X %02X ] | Bank: %d\n", 
+												cpu_core->pc, op, b1, b2, cartridge_state->bank_shifter & 0x7F);
+			}
+
+
         // Check for requested system switch using strcmp
         if (gametank_console.nextfilename && gametank_console.filename &&
             strcmp(gametank_console.nextfilename, gametank_console.filename) != 0) {
