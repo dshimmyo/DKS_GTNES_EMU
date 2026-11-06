@@ -1764,7 +1764,31 @@ int gametank_main(void) {
         } else {
             delay(16);
         }
+				static uint16_t last_pc = 0;
+				static uint32_t repeat_count = 0;
 
+				if (cpu_core->pc == last_pc) {
+						repeat_count++;
+				} else {
+						repeat_count = 0;
+						last_pc = cpu_core->pc;
+				}
+
+				// Trigger once after the CPU has been stuck on the exact same PC for 100 consecutive ticks
+				if (repeat_count == 100) {
+						Serial.printf("\n--- LOOP DETECTED AT PC: 0x%04X (Bank %d) ---\n", 
+													cpu_core->pc, cartridge_state->bank_shifter & 0x7F);
+													
+						Serial.printf("Registers -> A: %02X | X: %02X | Y: %02X | SP: %02X | Flags: %02X\n",
+													cpu_core->A, cpu_core->X, cpu_core->Y, cpu_core->sp, cpu_core->status);
+
+						Serial.print("Disassembly window [PC to PC+15]: ");
+						for (int i = 0; i < 16; i++) {
+								uint16_t addr = cpu_core->pc + i;
+								Serial.printf("%02X ", MemoryReadResolve(addr, false));
+						}
+						Serial.println("\n--------------------------------------------\n");
+				}
         if (blitter) {
             blitter->CatchUp();
         }
