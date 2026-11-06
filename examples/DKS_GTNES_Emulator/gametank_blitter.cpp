@@ -64,7 +64,7 @@ extern "C" {
     }
 }
 
-void Blitter::SetParam(uint8_t address, uint8_t value) {
+void Blitter::SetParam(uint16_t address, uint8_t value) {
     if((address % DMA_PARAMS_COUNT) == PARAM_TRIGGER) {
         trigger = value & 1;
         irq = false;

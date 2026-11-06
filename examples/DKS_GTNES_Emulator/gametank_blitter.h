@@ -70,7 +70,7 @@ public:
     Blitter(mos6502*& cpu_core, Timekeeper* timekeeper, SystemState* system_state) 
         : cpu_core(cpu_core), timekeeper(timekeeper), system_state(system_state) {};
 
-    void SetParam(uint8_t address, uint8_t value);
+    void SetParam(uint16_t address, uint8_t value);
     void CatchUp(uint64_t cycles=0);
 };
 }
