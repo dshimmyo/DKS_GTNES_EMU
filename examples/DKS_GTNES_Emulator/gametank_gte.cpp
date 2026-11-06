@@ -395,22 +395,17 @@ void UpdateFlashShiftRegister(uint8_t nextVal) {
 	}
 }
 
-uint8_t MemoryRead_Flash2M(uint16_t address) {	
-    // Fixed upper bank ($C000 - $FFFF) must ALWAYS use Bank 255 (cartridge_state->rom)
+uint8_t MemoryRead_Flash2M(uint16_t address) {  
+    // Fixed upper bank ($C000 - $FFFF): GameTank 2MB uses Bank 127 (or Bank 255)
     if (address >= 0xC000) {
-        if (cartridge_state->rom) {
-            return cartridge_state->rom[address & 0x3FFF];
-        }
-        return 0xFF;
+        uint8_t *fixed_bank = get_rom_bank(127);
+        return fixed_bank ? fixed_bank[address & 0x3FFF] : 0xFF;
     }
     
-    // Switchable bank window ($8000 - $BFFF) uses the dynamic bank selector
-    if (address >= 0x8000 && address <= 0xBFFF) {
-        uint8_t *active_bank = get_rom_bank(cartridge_state->bank_shifter);
-        if (active_bank) {
-            return active_bank[address & 0x3FFF];
-        }
-        return 0xFF;
+    // Switchable bank window ($8000 - $BFFF)
+    if (address >= 0x8000) {
+        uint8_t *active_bank = get_rom_bank(cartridge_state->bank_shifter & 0x7F);
+        return active_bank ? active_bank[address & 0x3FFF] : 0xFF;
     }
     
     return 0xFF;
@@ -1278,39 +1273,28 @@ void init_cartridge_banks() {
 }
 
 uint8_t* get_rom_bank(uint8_t bank_index) {
-#if DEBUG
-    Serial.printf("[DEBUG] get_rom_bank requested for index: %d\n", bank_index);
-#endif
-    if (cartridge_state->banks[bank_index] != nullptr) {
-#if DEBUG
-        Serial.printf("[DEBUG] Bank %d found in cache.\n", bank_index);
-#endif
-        return cartridge_state->banks[bank_index];
+    // Clamp to 2MB boundary (128 banks of 16KB)
+    uint8_t bank_slot = bank_index & 0x7F;
+
+    if (cartridge_state->banks[bank_slot] != nullptr) {
+        return cartridge_state->banks[bank_slot];
     }
-#if DEBUG
-    Serial.printf("[DEBUG] Allocating and loading Bank %d from SD...\n", bank_index);
-#endif
+
     uint8_t *bank_ptr = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
     if (!bank_ptr) {
-        Serial.println("[DEBUG] ERROR: Failed to allocate PSRAM for bank!");
-        return cartridge_state->ff_bank;
+        return cartridge_state->ff_bank; // Fallback to dummy 0xFF page
     }
 
-    size_t bank_slot = (bank_index >= 128) ? (bank_index - 128) : bank_index;
-    size_t file_offset = bank_slot * BANK_SIZE;
+    size_t file_offset = (size_t)bank_slot * BANK_SIZE;
 
-    if (!romFile) {
-        Serial.println("[DEBUG] ERROR: romFile object is invalid/closed!");
+    if (romFile) {
+        romFile.seek(file_offset);
+        romFile.read(bank_ptr, BANK_SIZE);
+    } else {
         memset(bank_ptr, 0xFF, BANK_SIZE);
-        cartridge_state->banks[bank_index] = bank_ptr;
-        return bank_ptr;
     }
 
-    romFile.seek(file_offset);
-    size_t bytes_read = romFile.read(bank_ptr, BANK_SIZE);
-    Serial.printf("[DEBUG] Read %d bytes from offset 0x%X\n", bytes_read, file_offset);
-
-    cartridge_state->banks[bank_index] = bank_ptr;
+    cartridge_state->banks[bank_slot] = bank_ptr;
     return bank_ptr;
 }
 
@@ -1536,8 +1520,9 @@ void update_inputs() {
 
     // Apply button state to the adapter
     joysticks->SetHeldButtons(mask);
- if (hw_buttons & NES_A) Serial.println("Gametank A pressed");
-    // Read paddle position and route to GameTank paddle encoder
+ 		//if (hw_buttons & NES_A) Serial.println("Gametank A pressed");
+    
+		// Read paddle position and route to GameTank paddle encoder
     // uint8_t paddle_val = read_internal_adc_vaus();
     // joysticks.SetPaddleBitsDirect(paddle_val);
 

@@ -5,11 +5,8 @@
 #define NES_SCREEN_HEIGHT 240
 
 #define DEBUG 0
-//#define ENABLE_SOUND 1
 #define BLIT_INTERLACE true
 #define USE_12BIT true //16bit is default
-// #define PINGPONG_BUFFERS_ENABLED 0
-// #define TEST_PATTERN 0
 #define CLOCK_SPEEDZ 80000000
 
 #define NEW_PUSH_MODE 1
