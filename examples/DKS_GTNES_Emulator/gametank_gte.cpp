@@ -277,20 +277,44 @@ uint8_t open_bus() {
 }
 
 int palette_select = 256;//PALETTE_SELECT_CAPTURE;
+// 256 entry lookup table for the currently selected palette
+static uint16_t current_palette_lut[256];
 
+void update_palette_lut() {
+    for (int i = 0; i < 256; i++) {
+        // Compute raw RGB565 for this color index
+        int offset = (palette_select * 3) + (i * 3);
+
+        uint8_t r = gt_palette_vals[offset];
+        uint8_t g = gt_palette_vals[offset + 1];
+        uint8_t b = gt_palette_vals[offset + 2];
+
+        uint16_t r5 = (r >> 3) & 0x1F;
+        uint16_t g6 = (g >> 2) & 0x3F;
+        uint16_t b5 = (b >> 3) & 0x1F;
+
+        uint16_t rgb565 = (r5 << 11) | (g6 << 5) | b5;
+				current_palette_lut[i] = rgb565;
+        // Store pre-swapped byte order for SPI DMA flush
+        //current_palette_lut[i] = (rgb565 >> 8) | (rgb565 << 8);
+    }
+}
+// uint16_t Palette::ConvertColor(ScreenBuffer* target, uint8_t index) {
+//     int offset = (palette_select * 3) + (index * 3);
+    
+//     uint8_t r = gt_palette_vals[offset];
+//     uint8_t g = gt_palette_vals[offset + 1];
+//     uint8_t b = gt_palette_vals[offset + 2];
+    
+//     uint16_t r5 = (r >> 3) & 0x1F;
+//     uint16_t g6 = (g >> 2) & 0x3F;
+//     uint16_t b5 = (b >> 3) & 0x1F;
+    
+//     // Switch back to standard RGB565 layout to fix peach/yellow turning blue
+//     return (r5 << 11) | (g6 << 5) | b5;
+// }
 uint16_t Palette::ConvertColor(ScreenBuffer* target, uint8_t index) {
-    int offset = (palette_select * 3) + (index * 3);
-    
-    uint8_t r = gt_palette_vals[offset];
-    uint8_t g = gt_palette_vals[offset + 1];
-    uint8_t b = gt_palette_vals[offset + 2];
-    
-    uint16_t r5 = (r >> 3) & 0x1F;
-    uint16_t g6 = (g >> 2) & 0x3F;
-    uint16_t b5 = (b >> 3) & 0x1F;
-    
-    // Switch back to standard RGB565 layout to fix peach/yellow turning blue
-    return (r5 << 11) | (g6 << 5) | b5;
+		return current_palette_lut[index];
 }
 
 uint8_t VDMA_Read(uint16_t address) {
@@ -1490,12 +1514,12 @@ void gt_vid_flush() {
 int gametank_main(void) {
 		Serial.println("*** gametank_main start");
 		Serial.println("*** Set display to 16-bit mode");
+		update_palette_lut();
 
 		//Disable 12-bit mode if active:
 		// 0x3A is the COLMOD (Pixel Format Set) register
 		::tft.gametank_set_16bit_mode();
 		::tft.init_gametank_dma_buffers();
-
 		//Allocate the memory for the GameTank screen
 		Serial.println("*** allocating frame_buffer");
     gametank::init_gametank_framebuffer();
