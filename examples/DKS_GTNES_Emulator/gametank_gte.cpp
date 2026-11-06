@@ -39,6 +39,7 @@
 #include <SD.h>
 #include <FS.h>
 #include <Arduino.h>
+#include "tft_driver.h"
 
 using namespace std;
 
@@ -52,6 +53,8 @@ const int MIN_DISPLAY_SCALE = 2;
 int display_scale = 4;
 
 File romFile;
+uint16_t *frame_buffer = nullptr;
+
 
 //prototypes
 uint8_t* get_rom_bank(uint8_t bank_index);
@@ -311,34 +314,37 @@ uint8_t VDMA_Read(uint16_t address) {
 }
 
 void VDMA_Write(uint16_t address, uint8_t value) {
-	blitter->CatchUp();
-	if(system_state->dma_control & DMA_COPY_ENABLE_BIT) {
-		blitter->SetParam(address, value);
-	} else {
-		uint8_t* bufPtr;
-		uint32_t offset = 0;
-		ScreenBuffer* targetSurface = NULL;
-		uint32_t yShift = 0;
-		if(system_state->dma_control & DMA_CPU_TO_VRAM) {
-			bufPtr = system_state->vram;
-			targetSurface = vRAM_Surface;
-			if(system_state->banking & BANK_VRAM_MASK) {
-				offset = 0x4000;
-				yShift = GT_HEIGHT;
-			}
-		} else {
-			bufPtr = system_state->gram;
-			targetSurface = gRAM_Surface;
-			yShift = (((system_state->banking & BANK_GRAM_MASK) << 2) | (blitter->gram_mid_bits)) * GT_HEIGHT;
-			offset = (((system_state->banking & BANK_GRAM_MASK) << 2) | (blitter->gram_mid_bits)) << 14;
-		}
-		bufPtr[(address & 0x3FFF) | offset] = value;
+  blitter->CatchUp();
+  if(system_state->dma_control & DMA_COPY_ENABLE_BIT) {
+    blitter->SetParam(address, value);
+  } else {
+    uint8_t* bufPtr = nullptr;
+    uint32_t offset = 0;
+    uint32_t yShift = 0;
+    
+    if(system_state->dma_control & DMA_CPU_TO_VRAM) {
+      bufPtr = system_state->vram;
+      if(system_state->banking & BANK_VRAM_MASK) {
+        offset = 0x4000;
+        yShift = 128; // Matches the vertical row page offset
+      }
+    } else {
+      bufPtr = system_state->gram;
+      yShift = (((system_state->banking & BANK_GRAM_MASK) << 2) | (blitter->gram_mid_bits)) * 128;
+      offset = (((system_state->banking & BANK_GRAM_MASK) << 2) | (blitter->gram_mid_bits)) << 14;
+    }
+    
+    if (bufPtr) {
+      bufPtr[(address & 0x3FFF) | offset] = value;
+    }
 
-		uint8_t x, y;
-		x = address & 127;
-		y = (address >> 7) & 127;
-		put_pixel32(targetSurface, x, y + yShift, Palette::ConvertColor(targetSurface, value));
-	}
+    uint8_t x = address & 127;
+    uint8_t y = (address >> 7) & 127;
+    
+    // Write directly into our 16-bit DMA frame buffer
+		put_pixel32(x, y + yShift, Palette::ConvertColor(nullptr, value));
+  }
+	
 }
 
 void UpdateFlashShiftRegister(uint8_t nextVal) {
@@ -1396,7 +1402,6 @@ ScreenBuffer* allocate_screen_buffer(int width, int height) {
     return buffer;
 }
 
-uint16_t *frame_buffer = nullptr;
 
 void init_gametank_framebuffer(void) {
     size_t fb_size = GT_WIDTH * GT_HEIGHT * sizeof(uint16_t);
@@ -1555,7 +1560,7 @@ int gametank_main(void) {
     Serial.println("*** cpu_core Initialized");
 
     Serial.println("*** Blitter Initializing");
-    blitter = new Blitter(cpu_core, &timekeeper, system_state, vRAM_Surface);
+    blitter = new Blitter(cpu_core, &timekeeper, system_state);
     Serial.println("*** Blitter Initialized");
 
     Serial.println("*** Allocating Graphics Surfaces");
@@ -1679,7 +1684,7 @@ int main(int argC, char* argV[]) {
 	cpu_core = new mos6502(MemoryRead, MemoryWrite, CPUStopped, MemorySync);
 	cpu_core->Reset();
 	cartridge_state->write_mode = false;
-	blitter = new Blitter(cpu_core, &timekeeper, system_state, vRAM_Surface);
+	blitter = new Blitter(cpu_core, &timekeeper, system_state);
 	randomize_memory();
 	
 	// SDL_Init(SDL_INIT_VIDEO);

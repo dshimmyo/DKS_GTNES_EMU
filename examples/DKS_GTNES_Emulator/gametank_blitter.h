@@ -4,6 +4,7 @@
 //#include "SDL_inc.h"
 #include "gametank_mos6502.h"
 #include "gametank_palette.h"
+
 namespace gametank {
 
 #define DMA_PARAMS_COUNT 8
@@ -17,10 +18,11 @@ namespace gametank {
 #define DMA_COPY_IRQ_BIT 64
 #define DMA_TRANSPARENCY_BIT 128
 
-uint32_t get_pixel32( ScreenBuffer *surface, int x, int y );
-void put_pixel32( ScreenBuffer *surface, int x, int y, uint32_t pixel );
 
 extern "C" {
+    uint32_t get_pixel32( ScreenBuffer *surface, int x, int y );
+    void put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color);
+    
     void put_pixel16(ScreenBuffer *surface, int x, int y, uint16_t pixel);
     uint16_t get_pixel16(ScreenBuffer *surface, int x, int y);
 }
@@ -33,7 +35,6 @@ private:
     mos6502*& cpu_core;
     Timekeeper* timekeeper;
     SystemState* system_state;
-    ScreenBuffer*& vram_surface;
 
     uint8_t counterVX;
     uint8_t counterVY;
@@ -66,7 +67,8 @@ public:
     
     uint8_t gram_mid_bits;
 
-    Blitter(mos6502*& cpu_core, Timekeeper* timekeeper, SystemState* system_state, ScreenBuffer*& vram_surface) : cpu_core(cpu_core), timekeeper(timekeeper), system_state(system_state), vram_surface(vram_surface) {};
+    Blitter(mos6502*& cpu_core, Timekeeper* timekeeper, SystemState* system_state) 
+        : cpu_core(cpu_core), timekeeper(timekeeper), system_state(system_state) {};
 
     void SetParam(uint8_t address, uint8_t value);
     void CatchUp(uint64_t cycles=0);

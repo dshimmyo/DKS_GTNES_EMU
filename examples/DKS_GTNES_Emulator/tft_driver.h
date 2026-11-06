@@ -279,7 +279,7 @@ private:
 #if USE_12BIT
         buscfg.max_transfer_sz = 65536; // Allows chunk transfers up to 64KB
 #else
-        buscfg.max_transfer_sz = 320 * 240 * 2;
+        buscfg.max_transfer_sz = DISPLAY_WIDTH * DISPLAY_HEIGHT * 2;
 #endif
         spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO);
 

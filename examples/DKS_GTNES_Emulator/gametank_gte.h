@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+
+
 namespace gametank {
 
 typedef enum {
@@ -21,6 +23,9 @@ typedef struct {
 
 // Global instance or passed pointer
 extern gte_t gametank_console;
+extern uint16_t *frame_buffer;
+extern const int GT_WIDTH;
+extern const int GT_HEIGHT;
 
 int gametank_main(void);
 }

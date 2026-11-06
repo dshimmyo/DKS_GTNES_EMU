@@ -1,4 +1,5 @@
 #include "gametank_blitter.h"
+#include "gametank_gte.h"
 namespace gametank {
 
 uint32_t get_pixel32( ScreenBuffer *surface, int x, int y )
@@ -10,13 +11,18 @@ uint32_t get_pixel32( ScreenBuffer *surface, int x, int y )
     return pixels[ ( y * surface->w ) + x ];
 }
 
-void put_pixel32( ScreenBuffer *surface, int x, int y, uint32_t pixel )
-{
-    //Convert the pixels to 32 bit
-    uint32_t *pixels = (uint32_t *)surface->pixels;
+// void put_pixel32( ScreenBuffer *surface, int x, int y, uint32_t pixel )
+// {
+//     //Convert the pixels to 32 bit
+//     uint32_t *pixels = (uint32_t *)surface->pixels;
     
-    //Set the pixel
-    pixels[ ( y * surface->w ) + x ] = pixel;
+//     //Set the pixel
+//     pixels[ ( y * surface->w ) + x ] = pixel;
+// }
+
+void put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color) {
+    if (x >= GT_WIDTH || y >= GT_HEIGHT || !frame_buffer) return;
+    frame_buffer[(y * GT_WIDTH) + x] = rgb565_color;
 }
 
 uint8_t get_pixel8(ScreenBuffer *surface, int x, int y) {
@@ -69,6 +75,7 @@ void Blitter::SetParam(uint8_t address, uint8_t value) {
 #define YDIR (!!(params[PARAM_HEIGHT] & 0x80))
 #define GCARRY(val) ((system_state->dma_control & DMA_GCARRY_BIT) ? val+1 : ((val & 0xF0) | ((val+1) & 0x0F)))
 
+//void Blitter::CatchUp(uint64_t cycles) {
 void Blitter::CatchUp(uint64_t cycles) {
     if(cycles == 0) {
         cycles = timekeeper->totalCyclesCount - last_updated_cycle;
@@ -148,11 +155,19 @@ void Blitter::CatchUp(uint64_t cycles) {
                 if(system_state->dma_control & DMA_COPY_ENABLE_BIT) {
                     if(((system_state->dma_control & DMA_TRANSPARENCY_BIT) || (colorbus != 0))
                         && !((counterVX & 0x80) && (system_state->banking & BANK_WRAPX_MASK))
-                        && !((counterVY & 0x80) && system_state->banking & BANK_WRAPY_MASK)) {
+                        && !((counterVY & 0x80) && system_state->banking & BANK_WRAPY_MASK)) 
+                    {
                         int yShift = (system_state->banking & BANK_VRAM_MASK) ? 128 : 0;
                         int vOffset = yShift << 7;
-                        system_state->vram[((counterVY & 0x7F) << 7) | (counterVX & 0x7F) | vOffset] = colorbus;
-                        put_pixel32(vram_surface, counterVX & 0x7F, (counterVY & 0x7F) + yShift, Palette::ConvertColor(vram_surface, colorbus));
+                        uint8_t target_x = counterVX & 0x7F;
+                        uint8_t target_y = (counterVY & 0x7F) + yShift;
+
+                        // Update internal vram array
+                        system_state->vram[(((counterVY & 0x7F) << 7) | target_x) | vOffset] = colorbus;
+
+                        // Render directly into our 16-bit display frame buffer
+                        //put_pixel32(target_x, target_y, Palette::ConvertColor(nullptr, colorbus));
+                        put_pixel32(target_x, target_y, Palette::ConvertColor(nullptr, colorbus));
                     }
                     ++pixels_this_frame;
                 }
