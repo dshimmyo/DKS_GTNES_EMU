@@ -553,47 +553,7 @@ extern "C" const char *get_selected_game() {
   }
   return "/smb.nes";  // Default fallback
 }
-/*
-extern "C" char *osd_getromdata(void) {
-  const char *rom_path = get_selected_game();
-  
-  Serial.printf("[ROM] osd_getromdata loading: %s\n", rom_path);
-  Serial.flush();
-  
-  if (global_rom_data == NULL) {
-    Serial.println("[ROM] global_rom_data is NULL - loading from SD...");
-    Serial.flush();
-    
-    bool loaded = false;
-    try {
-      loaded = vid_preload_rom(rom_path);
-    } catch (...) {
-      Serial.println("[ROM] EXCEPTION during ROM preload!");
-      loaded = false;
-    }
-    
-    if (!loaded) {
-      Serial.printf("[ROM] CRITICAL: Failed to load ROM file: %s\n", rom_path);
-      return NULL;
-    }
-  }
-  
-  if (global_rom_data == NULL) {
-    Serial.println("[ROM] FATAL: Still no ROM data after load attempt!");
-    return NULL;
-  }
 
-  Serial.printf("[ROM] ROM ready: %d bytes\n", global_rom_size);
-  return global_rom_data;
-}
-
-extern "C" void osd_release_romdata(void) {
-  if (global_rom_data) {
-    free(global_rom_data);
-    global_rom_data = NULL;
-    global_rom_size = 0;
-  }
-}*/
 // Private module-scoped variables
 static StreamBufferHandle_t audioStreamBuffer = NULL;
 static TaskHandle_t audioTaskHandle = NULL;
@@ -967,53 +927,6 @@ static inline void pack_2pixels_rgb444(uint8_t *dst, uint16_t pA, uint16_t pB) {
 static uint8_t alternateChunk = 0;
 #define NESSCREENWIDTH_12BIT (int)(NES_SCREEN_WIDTH * 3 / 2)
 
-#if ROLLING_CHUNKS
-inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase) {
-    if (!bmp || !frame_buffer) return;
-
-    uint8_t c1 = phase % 4;
-    uint8_t c2 = (phase + 1) % 4;
-
-    for (int chunk = 0; chunk < 4; chunk++) {
-      if (chunk != c1 && chunk != c2) continue;
-
-      int start_y = chunk * 60;
-      int end_y = start_y + 60;
-
-      for (int y = start_y; y < end_y; y++) {
-        if (!ppu_dirty_lines[y]) {
-            continue; 
-        }
-        if ((y<OVER_SCAN_BORDER) || (y>NES_SCREEN_HEIGHT-OVER_SCAN_BORDER) ) continue;
-        uint8_t *src_row = bmp->line[y];
-        if (!src_row) continue;
-        #if USE_12BIT
-          uint8_t *dst_ptr = ((uint8_t *)frame_buffer) + (y * NESSCREENWIDTH_12BIT);
-          for (int x = 0; x < 256; x += 2) {
-              uint16_t pA = myPalette444[src_row[x]];
-              uint16_t pB = myPalette444[src_row[x + 1]];
-
-              pack_2pixels_rgb444(dst_ptr, pA, pB);
-              dst_ptr += 3;
-          }
-        #else
-          uint32_t *dst32 = (uint32_t *)(frame_buffer + (y * NES_SCREEN_WIDTH));
-
-          for (int x = 0; x < NES_SCREEN_WIDTH; x += 4) {
-              uint32_t p0 = myPalette565_swapped[src_row[x]];// & 0x3F];
-              uint32_t p1 = myPalette565_swapped[src_row[x + 1]];// & 0x3F];
-              uint32_t p2 = myPalette565_swapped[src_row[x + 2]];// & 0x3F];
-              uint32_t p3 = myPalette565_swapped[src_row[x + 3]];// & 0x3F];
-
-              *dst32++ = p0 | (p1 << 16);
-              *dst32++ = p2 | (p3 << 16);
-          }
-        #endif
-        ppu_dirty_lines[y] = 0;
-      }
-  }
-}
-#else //rolling
 //normal mode 
   void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
     if (!bmp || !frame_buffer) return;
@@ -1064,7 +977,6 @@ inline __attribute__((always_inline)) void osd_blit(bitmap_t *bmp, uint8_t phase
       }
     }//chunk
   }
-#endif //rolling
 
 #if USE_12BIT
   #define NES_BYTES_PER_LINE 384 // 256 pixels * 1.5 bytes
@@ -1142,12 +1054,7 @@ extern "C" void vid_flush() {
   }
     // Convert current game bitmap to 16-bit pre-swapped frame buffer
     if (frame_buffer) {
-      #if ROLLING_CHUNKS
-          phase = (phase + 1) % 4;
-          osd_blit(game_bitmap,phase);
-      #else
-        osd_blit(game_bitmap,alternateChunk);
-      #endif
+      osd_blit(game_bitmap,alternateChunk);
     }
 
   unsigned long now = micros();
@@ -1160,19 +1067,11 @@ extern "C" void vid_flush() {
       //const uint8_t *src_buffer = ((const uint8_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_BYTES_PER_LINE);
 #if USE_12BIT
       const uint8_t *src_buffer = ((const uint8_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_BYTES_PER_LINE);
-      #if ROLLING_CHUNKS
-      tft.pushImage12bpp(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH,NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), (uint8_t *)src_buffer,true,phase);
-      #else
       // Render 224 lines starting 8 pixels down
       tft.pushImage12bpp(x_offset, HW_NES_YOFFSET + OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), (uint8_t *)src_buffer, true, alternateChunk);      
-      #endif
 #else
       const uint16_t *src_buffer = frame_buffer + (OVER_SCAN_BORDER * NES_SCREEN_WIDTH);
-      #if ROLLING_CHUNKS
-      tft.pushImage(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), src_buffer,true,phase);
-      #else
       tft.pushImage(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), src_buffer, true,alternateChunk);
-      #endif
 #endif
 
     } else if (low_mem_video_mode && game_bitmap && game_bitmap->line && game_bitmap->line[0]) {

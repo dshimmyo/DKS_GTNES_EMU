@@ -232,24 +232,7 @@ private:
         #endif
     }
 
-    // void detect_st7789_display() { //interesting way to detect pullup on the backlight
-    //     // Configure as input with weak internal pull-up (~45k ohm)
-    //     pinMode(BLK_PIN, INPUT_PULLUP);
-    //     delay(10); // Allow line voltage to settle
-        
-    //     // The transistor on the GMT028 BLK pin pulls the weak internal pull-up LOW.
-    //     // An unconnected or un-pulled pin will stay HIGH.
-    //     bool _is_gmt028 = (digitalRead(BLK_PIN) == LOW);
-
-    //     // Reconfigure pin for output to drive the backlight
-    //     pinMode(BLK_PIN, OUTPUT);
-    //     digitalWrite(BLK_PIN, HIGH);
-    //     is_gmt028 = _is_gmt028;
-    //     //return is_gmt028;
-    // }
-
     void init() {
-        //if (DISPLAY_AUTODETECT) detect_gmt028_display();
         pinMode(TFT_DC, OUTPUT);
         pinMode(TFT_RST, OUTPUT);
         pinMode(TFT_CS, OUTPUT);
@@ -503,26 +486,14 @@ void clearFullPhysicalScreen(uint16_t color565) {
     void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
         uint32_t bytes_per_line = w << 1;
         bool trans_in_flight = false;
-
-        #if ROLLING_CHUNKS && !BYPASS_ALTERNATING_CHUNKS
-            uint8_t c1 = phase % 4;
-            uint8_t c2 = (phase + 1) % 4;
-
-            for (int chunk = 0; chunk < 4; chunk++) {
-                if (chunk != c1 && chunk != c2) continue;
-
-                int line = chunk * 60;
-                int current_lines = 60;
+        #if BYPASS_ALTERNATING_CHUNKS
+            // Push the full frame height sequentially in chunks without skipping
+            for (int line = 0; line < h; line += LINES_PER_CHUNK) {
         #else
-            #if BYPASS_ALTERNATING_CHUNKS
-                // Push the full frame height sequentially in chunks without skipping
-                for (int line = 0; line < h; line += LINES_PER_CHUNK) {
-            #else
-                // Original alternating chunk stride
-                for (int line = phase * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
-            #endif
-                int current_lines = min((int)LINES_PER_CHUNK, h - line);
+            // Original alternating chunk stride
+            for (int line = phase * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
         #endif
+            int current_lines = min((int)LINES_PER_CHUNK, h - line);
             uint32_t chunk_bytes = current_lines * bytes_per_line;
 
             // If a previous DMA transaction is using this buffer index,

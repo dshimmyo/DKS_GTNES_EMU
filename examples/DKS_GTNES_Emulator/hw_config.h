@@ -58,7 +58,6 @@
 #define MADCTL_PORTRAIT_FLIP   0xC0 // Rotated 180° (240x320)
 #define MADCTL_LANDSCAPE_FLIP  0xA0 // Rotated 270° clockwise (320x240)
 #define MADCTL_ORIENTATION MADCTL_LANDSCAPE
-//#define DISPLAY_AUTODETECT false //no longer useful if I'm going to add a BLK pin to the gmt028
 
 //video optimization
 //to test overall performance bypass alternating chunks 1 disable rolling chunks
@@ -69,8 +68,6 @@
 
 #define LINES_PER_CHUNK 60//54//56//60 //rolling has hard-coded chunks
 #define BYPASS_ALTERNATING_CHUNKS 1//should bypass all partial frame rendering, relies on frame skipping
-#define ROLLING_CHUNKS 0//theoretically better for animation
-//#define FIVE_CHUNKS_3ON_2OFF 0//more work, theoretically smoother
 
 #define DOWNSCALE_BLIT false //half res default
 #define DOWNSCALE_THREE_QUARTERS false
