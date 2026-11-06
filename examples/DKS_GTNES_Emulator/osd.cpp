@@ -45,7 +45,7 @@ ActiveSystem targetSystem = SYSTEM_NES;
 int master_volume = 100;
 bool show_fps = false;
 bool select_pressed = false;
-static bool runtime_sound_enabled = false;
+// static bool runtime_sound_enabled = false;
 
 extern TFTDriver tft;
 extern "C" int get_gamepad_state();
@@ -575,10 +575,10 @@ static void audio_task_core0(void *pvParameters) {
 }
 
 extern "C" int osd_init_sound(void) {
-  if (!runtime_sound_enabled) {
-    Serial.println("Audio disabled by runtime config (-sound not set)");
-    return 0;
-  }
+  // if (!runtime_sound_enabled) {
+  //   Serial.println("Audio disabled by runtime config (-sound not set)");
+  //   return 0;
+  // }
 
   Serial.println("Initializing I2S audio...");
   
@@ -646,11 +646,11 @@ extern "C" void osd_getsoundinfo(sndinfo_t *info) {
 }
 
 extern "C" void osd_setsound(void (*playfunc)(void *buffer, int length)) {
-  emulator_audio_callback = runtime_sound_enabled ? playfunc : NULL;
+  emulator_audio_callback =  playfunc;// runtime_sound_enabled ? playfunc : NULL;
 }
 
 extern "C" void osd_stopsound(void) {
-  if (!runtime_sound_enabled) return;
+  // if (!runtime_sound_enabled) return;
   i2s_zero_dma_buffer(I2S_NUM_0);
 }
 
@@ -1184,15 +1184,15 @@ extern "C" void osd_fullname(char *fullname, const char *shortname) {
 }
 
 extern "C" int osd_main(int argc, char *argv[]) {
-  runtime_sound_enabled = false;
-  for (int i = 1; i < argc; i++) {
-    if (argv[i] && strcmp(argv[i], "-sound") == 0) {
-      runtime_sound_enabled = true;
-    }
-    if (argv[i] && strcmp(argv[i], "-nosound") == 0) {
-      runtime_sound_enabled = false;
-    }
-  }
+  // runtime_sound_enabled = false;
+  // for (int i = 1; i < argc; i++) {
+  //   if (argv[i] && strcmp(argv[i], "-sound") == 0) {
+  //     runtime_sound_enabled = true;
+  //   }
+  //   if (argv[i] && strcmp(argv[i], "-nosound") == 0) {
+  //     runtime_sound_enabled = false;
+  //   }
+  // }
 
   char *rom_name = "rom";
   if (argc > 0) rom_name = argv[argc - 1];
