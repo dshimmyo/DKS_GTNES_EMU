@@ -42,6 +42,7 @@
 #include "tft_driver.h"
 
 using namespace std;
+extern TFTDriver tft;
 
 namespace gametank {
 
@@ -54,7 +55,6 @@ int display_scale = 4;
 
 File romFile;
 uint16_t *frame_buffer = nullptr;
-extern TFTDriver tft;
 
 //prototypes
 uint8_t* get_rom_bank(uint8_t bank_index);
@@ -1479,7 +1479,7 @@ void gt_vid_flush() {
             int y_offset = (DISPLAY_HEIGHT - 240) / 2;
             
             // Push 256 and 240 instead of GT_WIDTH/GT_HEIGHT
-            tft.pushImageGameTank(x_offset, y_offset, 256, 240, frame_buffer);
+            ::tft.pushImageGameTank(x_offset, y_offset, 256, 240, frame_buffer);
         }
         last_display_update = now;
     }
@@ -1493,7 +1493,8 @@ int gametank_main(void) {
 
 		//Disable 12-bit mode if active:
 		// 0x3A is the COLMOD (Pixel Format Set) register
-		tft.gametank_set_16bit_mode();
+		::tft.gametank_set_16bit_mode();
+		::tft.init_gametank_dma_buffers();
 
 		//Allocate the memory for the GameTank screen
 		Serial.println("*** allocating frame_buffer");

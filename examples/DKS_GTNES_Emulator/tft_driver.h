@@ -640,7 +640,7 @@ void clearFullPhysicalScreen(uint16_t color565) {
 //     }
 // }
 
-//setAddrWindow only once
+/*
 void pushImageGameTank(int x, int y, int w, int h, const uint16_t *data) {
     if (!data || w <= 0 || h <= 0) return;
 
@@ -669,7 +669,77 @@ void pushImageGameTank(int x, int y, int w, int h, const uint16_t *data) {
 
     // Release the bus ONLY after the entire frame is done
     CS_HIGH();
-}
+}*/
+
+    // inline static spi_transaction_t trans_gt[2];
+    // inline static uint16_t *dma_buf_gt[2] = { NULL, NULL };
+
+    void init_gametank_dma_buffers(void) {
+        // 256 pixels wide * LINES_PER_CHUNK * 2 bytes per pixel
+        size_t chunk_bytes = 256 * LINES_PER_CHUNK * sizeof(uint16_t);
+        
+        if (!dma_buf[0]) {
+            dma_buf[0] = (uint16_t *)heap_caps_malloc(chunk_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        }
+        if (!dma_buf[1]) {
+            dma_buf[1] = (uint16_t *)heap_caps_malloc(chunk_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        }
+    }
+
+    void pushImageGameTank(int x, int y, int w, int h, const uint16_t *data) {
+        if (!data || w <= 0 || h <= 0) return;
+
+        static bool trans_in_flight = false;
+        uint32_t bytes_per_line = w * sizeof(uint16_t);
+        int buf_idx = 0;
+
+        // Drain any transaction left over from the PREVIOUS frame before touching CS/DC lines
+        if (trans_in_flight) {
+            spi_transaction_t *rtrans;
+            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+            trans_in_flight = false;
+        }
+
+        // Set display address window ONCE for the frame
+        setAddrWindow(x, y, w, h);
+
+        // Lock Chip Select low for uninterrupted streaming
+        CS_LOW();
+        DC_HIGH();
+
+        // Queue line chunks via ping-pong buffers
+        for (int line = 0; line < h; line += LINES_PER_CHUNK) {
+            int current_lines = min((int)LINES_PER_CHUNK, h - line);
+            uint32_t chunk_bytes = current_lines * bytes_per_line;
+            const uint8_t *src_ptr = (const uint8_t *)data + (line * bytes_per_line);
+
+            // Copy pixel chunk into internal DMA-capable SRAM buffer
+            memcpy(dma_buf[buf_idx], src_ptr, chunk_bytes);
+
+            // If the previous ping-pong buffer is still transferring, wait for completion
+            if (trans_in_flight) {
+                spi_transaction_t *rtrans;
+                spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+                trans_in_flight = false;
+            }
+
+            // Set up next asynchronous transaction
+            memset(&trans[buf_idx], 0, sizeof(spi_transaction_t));
+            trans[buf_idx].length = chunk_bytes * 8; // Bits
+            trans[buf_idx].tx_buffer = dma_buf[buf_idx];
+
+            // Dispatch chunk to the SPI hardware without blocking the CPU
+            if (spi_device_queue_trans(spi_handle, &trans[buf_idx], portMAX_DELAY) == ESP_OK) {
+                trans_in_flight = true;
+            }
+
+            // Swap buffer index (0 -> 1 -> 0)
+            buf_idx ^= 1;
+        }
+
+        // Return immediately to 6502 emulation without blocking on the tail chunk!
+        // CS line will remain driven low until the next frame's drain step finishes.
+    }
 
     void drawFilledRect_12bit(int x, int y, int w, int h, uint16_t color) {
         if (w <= 0 || h <= 0) return;
