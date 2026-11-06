@@ -43,6 +43,8 @@
 
 using namespace std;
 extern TFTDriver tft;
+extern "C" int get_gamepad_state();
+extern "C" uint8_t read_internal_adc_vaus();
 
 namespace gametank {
 
@@ -457,10 +459,17 @@ uint8_t MemoryReadResolve(const uint16_t address, bool stateful) {
         return system_state->VIA_regs[address & 0xF];
     } else if(address < 0x2000) {
         return *GetRAM(address);
-    } else if((address == 0x2008) || (address == 0x2009)) {
-        // Return joystick states (ensure joysticks->read is implemented when ready)
-        return 0; 
+		} else if (address == 0x2008) {
+        // Player 1 Controller Read
+        return joysticks ? joysticks->read(0, stateful) : 0xFF;
+    } else if (address == 0x2009) {
+        // Player 2 Controller Read
+        return joysticks ? joysticks->read(1, stateful) : 0xFF;
     }
+    // } else if((address == 0x2008) || (address == 0x2009)) {
+    //     // Return joystick states (ensure joysticks->read is implemented when ready)
+    //     return 0; 
+    // }
 
     if(stateful) {
         // Safe to print here since hitting open bus is rare/unintended
@@ -1509,6 +1518,34 @@ void gt_vid_flush() {
     }
 }
 
+void update_inputs() {
+    // Read hardware shift register (active high bits from get_gamepad_state)
+    int hw_buttons = get_gamepad_state();
+
+    uint16_t mask = 0;
+
+    // Map NES bit flags to GameTank 16-bit mask constants
+    if (hw_buttons & NES_UP)     mask |= GameTankButtons::UP;
+    if (hw_buttons & NES_DOWN)   mask |= GameTankButtons::DOWN;
+    if (hw_buttons & NES_LEFT)   mask |= GameTankButtons::LEFT;
+    if (hw_buttons & NES_RIGHT)  mask |= GameTankButtons::RIGHT;
+    if (hw_buttons & NES_A)      mask |= GameTankButtons::A;
+    if (hw_buttons & NES_B)      mask |= GameTankButtons::B;
+    if (hw_buttons & NES_SELECT) mask |= GameTankButtons::C;     // Map SELECT -> GameTank C button
+    if (hw_buttons & NES_START)  mask |= GameTankButtons::START;
+
+    // Apply button state to the adapter
+    joysticks->SetHeldButtons(mask);
+ if (hw_buttons & NES_A) Serial.println("Gametank A pressed");
+    // Read paddle position and route to GameTank paddle encoder
+    // uint8_t paddle_val = read_internal_adc_vaus();
+    // joysticks.SetPaddleBitsDirect(paddle_val);
+
+    // Synchronize fire button with A
+    // bool a_pressed = (hw_buttons & NES_A) != 0;
+    // joysticks.SetPaddleAButtonDirect(a_pressed);
+}
+
 //#define DEBUGRED
 
 int gametank_main(void) {
@@ -1653,6 +1690,8 @@ int gametank_main(void) {
     if (!vRAM_Surface || !gRAM_Surface) {
         Serial.println("ERROR: Failed to allocate VRAM or GRAM surfaces in PSRAM!");
     }
+    Serial.println("*** Instantiate JoystickAdapter");
+		joysticks = new JoystickAdapter();
 
     Serial.println("*** Randomize Memory");
     randomize_memory();
@@ -1695,7 +1734,7 @@ int gametank_main(void) {
                     intended_cycles = 0;
                     break;
             }
-
+						update_inputs();
             if(intended_cycles) {
                 cpu_core->Run(intended_cycles, timekeeper.totalCyclesCount);
             }

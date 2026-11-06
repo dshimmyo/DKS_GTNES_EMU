@@ -36,7 +36,7 @@ using namespace std;
 namespace BindingTypes {
 	enum BindingType {
 		//KEYBOARD,
-		//JOYSTICK_AXIS,
+		JOYSTICK_AXIS,
 		JOYSTICK_BUTTON,
 		JOYSTICK_HAT,
 		JOYSTICK_BUTTON_SYSTEM,
@@ -52,7 +52,7 @@ typedef struct InputBinding {
 	BindingTypes::BindingType type;
 	union host_input {
 		//SDL_Keycode key;
-		//JoyAxisInput axis;
+		JoyAxisInput axis;
 		uint8_t joy_button;
 	} host_input;
     GameTankButtons::ButtonId button;

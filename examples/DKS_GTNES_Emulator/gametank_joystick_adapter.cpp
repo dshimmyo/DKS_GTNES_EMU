@@ -7,7 +7,7 @@
 
 namespace gametank {
 
-// JoystickAdapter::JoystickAdapter() {
+JoystickAdapter::JoystickAdapter() {
 
 // 	load_joystick_config(this->bindings);
 
@@ -24,42 +24,42 @@ namespace gametank {
 // 			printf("Joystick NOT found\n");
 // 		}
 // 	}
-// }
+}
 
-// JoystickAdapter::~JoystickAdapter() {
-// 	if(gGameController != NULL) {
-// 		SDL_GameControllerClose(gGameController);
-// 		gGameController = NULL;
-// 	}
-// }
+JoystickAdapter::~JoystickAdapter() {
+	// if(gGameController != NULL) {
+	// 	//SDL_GameControllerClose(gGameController);
+	// 	gGameController = NULL;
+	// }
+}
 
-// uint8_t JoystickAdapter::read(uint8_t portNum, bool stateful) {
-// 	uint8_t outbyte = 0xFF;
-// 	if(portNum % 2) {
+uint8_t JoystickAdapter::read(uint8_t portNum, bool stateful) {
+	uint8_t outbyte = 0xFF;
+	if(portNum % 2) {
 		
-// 		if(pad2State) {
-// 			outbyte = (uint8_t) (pad2Mask >> 8);
-// 		} else {
-// 			outbyte = (uint8_t) pad2Mask;
-// 		}
-// 		if(stateful) {
-// 			pad1State = false;
-// 			pad2State = !pad2State;
-// 		}
-// 	} else {
+		if(pad2State) {
+			outbyte = (uint8_t) (pad2Mask >> 8);
+		} else {
+			outbyte = (uint8_t) pad2Mask;
+		}
+		if(stateful) {
+			pad1State = false;
+			pad2State = !pad2State;
+		}
+	} else {
 		
-// 		if(pad1State) {
-// 			outbyte = (uint8_t) ((pad1Mask | held1Mask) >> 8);
-// 		} else {
-// 			outbyte = (uint8_t) (pad1Mask | held1Mask);
-// 		}
-// 		if(stateful) {
-// 			pad2State = false;
-// 			pad1State = !pad1State;
-// 		}
-// 	}
-// 	return ~outbyte;
-// }
+		if(pad1State) {
+			outbyte = (uint8_t) ((pad1Mask | held1Mask) >> 8);
+		} else {
+			outbyte = (uint8_t) (pad1Mask | held1Mask);
+		}
+		if(stateful) {
+			pad2State = false;
+			pad1State = !pad1State;
+		}
+	}
+	return ~outbyte;
+}
 
 uint16_t button_masks[BUTTON_COUNT] = {
 	GameTankButtons::UP,

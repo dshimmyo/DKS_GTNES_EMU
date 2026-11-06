@@ -773,7 +773,6 @@ extern "C" void osd_getinput(void) {
   if (hw & HW_MASK_RIGHT) nes_data |= INP_PAD_RIGHT;
   joypad_p1.data = nes_data;
 
-
   uint8_t prevPaddle = osd_paddle_adc;
   // Read potentiometer on GPIO 7
   osd_paddle_adc = read_internal_adc_vaus();// analogRead(PADDLE_ADC_PIN);
@@ -785,7 +784,6 @@ extern "C" void osd_getinput(void) {
       }
     //#endif
   #endif
-
 }
 
 void ppu_reset_dirty_lines(void) {

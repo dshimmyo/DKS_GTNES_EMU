@@ -47,39 +47,6 @@ extern "C" int IRAM_ATTR get_gamepad_state() {
   digitalWrite(GPAD_SHIFT_REG_LATCH, LOW);
   delayMicroseconds(1);
   
-  // #if USE_HYBRID_ADC_VAUS
-  // uint16_t raw = 0;
-  // for (int i = 0; i < 16; i++) {
-  //   raw <<= 1;
-    
-  //   // Read current bit
-  //   if (digitalRead(GPAD_SHIFT_REG_DATA) == HIGH) {
-  //     raw |= 1;
-  //   }
-
-  //   // Pulse clock to shift the next bit onto Q8
-  //   digitalWrite(GPAD_SHIFT_REG_CLOCK, HIGH);
-  //   delayMicroseconds(1); // 1,000 ns pulse width
-  //   digitalWrite(GPAD_SHIFT_REG_CLOCK, LOW);
-  //   delayMicroseconds(1); // 1,000 ns propagation wait for next iteration
-  // }
-
-  // // Active-low buttons (clocks 1-8 / upper byte)
-  // uint8_t buttons = ~(raw >> 8);
-
-  // // Vaus ADC byte (clocks 9-16 / lower byte)
-  // uint8_t prevPaddle = hybrid_vaus_paddle_byte;
-  // hybrid_vaus_paddle_byte = (uint8_t)(raw & 0xFF);
-
-  // #if DEBUG_PADDLE
-  //   // Prevent unsigned wraparound false positives at 0/255 boundaries
-  //   int delta = (int)hybrid_vaus_paddle_byte - (int)prevPaddle;
-  //   if (delta > 1 || delta < -1) {
-  //       printf("[controller.cpp] VAUS: %d\n", hybrid_vaus_paddle_byte);
-  //   }
-  // #endif
-
-  // #else // Standard 8-bit controller
   uint8_t raw = 0;  
   for (int i = 0; i < 8; i++) {
     raw <<= 1;
