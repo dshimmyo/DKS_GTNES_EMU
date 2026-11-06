@@ -543,12 +543,6 @@ extern "C" const char *get_selected_game() {
     } else {
       snprintf(game_path, 64, "/%s", name);
     }
-    // if (((String) game_path).endsWith(".gtr")) {
-    //   Serial.println("GameTank Game Selected!");
-    //   targetSystem = SYSTEM_GAMETANK;
-    // } else {
-    //   targetSystem = SYSTEM_NES;
-    // }
     return game_path;
   }
   return "/smb.nes";  // Default fallback
@@ -1065,14 +1059,14 @@ extern "C" void vid_flush() {
     if (frame_buffer) {
       // Offset source pointer past the top 8 scanlines (8 * 256 pixels)
       //const uint8_t *src_buffer = ((const uint8_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_BYTES_PER_LINE);
-#if USE_12BIT
+      #if USE_12BIT
       const uint8_t *src_buffer = ((const uint8_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_BYTES_PER_LINE);
       // Render 224 lines starting 8 pixels down
       tft.pushImage12bpp(x_offset, HW_NES_YOFFSET + OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), (uint8_t *)src_buffer, true, alternateChunk);      
-#else
+      #else
       const uint16_t *src_buffer = frame_buffer + (OVER_SCAN_BORDER * NES_SCREEN_WIDTH);
       tft.pushImage(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), src_buffer, true,alternateChunk);
-#endif
+      #endif
 
     } else if (low_mem_video_mode && game_bitmap && game_bitmap->line && game_bitmap->line[0]) {
       static bool lowmem_logged = false;

@@ -54,7 +54,7 @@ int display_scale = 4;
 
 File romFile;
 uint16_t *frame_buffer = nullptr;
-
+extern TFTDriver tft;
 
 //prototypes
 uint8_t* get_rom_bank(uint8_t bank_index);
@@ -369,10 +369,7 @@ void UpdateFlashShiftRegister(uint8_t nextVal) {
 	}
 }
 
-uint8_t MemoryRead_Flash2M(uint16_t address) {
-	Serial.printf("[DEBUG] MemoryRead_Flash2M at 0x%04X\n", address);
-	Serial.flush();
-	
+uint8_t MemoryRead_Flash2M(uint16_t address) {	
     // Fixed upper bank ($C000 - $FFFF) must ALWAYS use Bank 255 (cartridge_state->rom)
     if (address >= 0xC000) {
         if (cartridge_state->rom) {
@@ -394,8 +391,6 @@ uint8_t MemoryRead_Flash2M(uint16_t address) {
 }
 
 uint8_t MemoryRead_Unknown(uint16_t address) {
-	Serial.printf("[DEBUG] MemoryRead_Unknown at 0x%04X\n", address);
-	Serial.flush();
 	//If cartridge_state->size is smaller than unbanked ROM range, align end with 0xFFFF and wrap
 	//If cartridge_state->size is bigger than unbanked ROM range, access mainWindow at end of file.
 	//TODO: Decide if unknown ROM type should just terminate emulator :P
@@ -411,44 +406,50 @@ uint8_t* GetRAM(const uint16_t address) {
 }
 
 uint8_t MemoryReadResolve(const uint16_t address, bool stateful) {
-	Serial.printf("[DEBUG] MemoryReadResolve at 0x%04X\n", address);
-	Serial.flush();
-	if(address & 0x8000) {
-		switch(loadedRomType) {
-			case RomType::EEPROM8K:
-			return cartridge_state->rom[address & 0x1FFF];
-			case RomType::EEPROM32K:
-			return cartridge_state->rom[address & 0x7FFF];
-			case RomType::FLASH2M:
-			case RomType::FLASH2M_RAM32K:
-			return MemoryRead_Flash2M(address);
-			case RomType::UNKNOWN:
-			return MemoryRead_Unknown(address);
-		}
-	} else if(address & 0x4000) {
-		return VDMA_Read(address);
-	} else if((address >= 0x3000) && (address <= 0x3FFF)) {
-		return soundcard->ram_read(address);
-	} else if((address >= 0x2800) && (address <= 0x2FFF)) {
-		return system_state->VIA_regs[address & 0xF];
-	} else if(address < 0x2000) {
-		if(stateful) {
-			if(!system_state->ram_initialized[FULL_RAM_ADDRESS(address & 0x1FFF)]) {
-				//printf("WARNING! Uninitialized RAM read at %x (Bank %x)\n", address, system_state->banking >> 5);
-			}
-		}
-		return *GetRAM(address);
-	} else if((address == 0x2008) || (address == 0x2009)) {
-		return 0; //joysticks->read((uint8_t) address, stateful);
-	}
-	if(stateful) {
-		printf("Attempted to read write-only device, may be unintended? %x\n", address);
-	}
-	return open_bus();
+    // DO NOT use Serial.print or Serial.flush() here during normal execution!
+    
+    if(address & 0x8000) { // $8000 to $FFFF (ROM Space)
+        switch(loadedRomType) {
+            case RomType::EEPROM8K:
+                // This perfectly mirrors Cubicle Knight 4 times across the 32K window!
+                return cartridge_state->rom[address & 0x1FFF];
+                
+            case RomType::EEPROM32K:
+                return cartridge_state->rom[address & 0x7FFF];
+                
+            case RomType::FLASH2M:
+            case RomType::FLASH2M_RAM32K:
+                // Brick Game goes here
+                return MemoryRead_Flash2M(address);
+                
+            case RomType::UNKNOWN:
+                return 0; // Fallback
+        }
+    } else if(address & 0x4000) {
+        return VDMA_Read(address);
+    } else if((address >= 0x3000) && (address <= 0x3FFF)) {
+        return soundcard->ram_read(address);
+    } else if((address >= 0x2800) && (address <= 0x2FFF)) {
+        return system_state->VIA_regs[address & 0xF];
+    } else if(address < 0x2000) {
+        return *GetRAM(address);
+    } else if((address == 0x2008) || (address == 0x2009)) {
+        // Return joystick states (ensure joysticks->read is implemented when ready)
+        return 0; 
+    }
+
+    if(stateful) {
+        // Safe to print here since hitting open bus is rare/unintended
+        printf("Attempted to read write-only or open bus device: %x\n", address);
+    }
+    return open_bus();
 }
 
+
 uint8_t MemoryRead(uint16_t address) {
+#if DEBUG
 	Serial.printf("[DEBUG] MemoryRead called at address: 0x%04X\n", address);
+#endif
 	return MemoryReadResolve(address, true);
 }
 
@@ -1244,14 +1245,18 @@ void init_cartridge_banks() {
 }
 
 uint8_t* get_rom_bank(uint8_t bank_index) {
+#if DEBUG
     Serial.printf("[DEBUG] get_rom_bank requested for index: %d\n", bank_index);
-    
+#endif
     if (cartridge_state->banks[bank_index] != nullptr) {
+#if DEBUG
         Serial.printf("[DEBUG] Bank %d found in cache.\n", bank_index);
+#endif
         return cartridge_state->banks[bank_index];
     }
-
+#if DEBUG
     Serial.printf("[DEBUG] Allocating and loading Bank %d from SD...\n", bank_index);
+#endif
     uint8_t *bank_ptr = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
     if (!bank_ptr) {
         Serial.println("[DEBUG] ERROR: Failed to allocate PSRAM for bank!");
@@ -1341,9 +1346,23 @@ int LoadRomFile(const char* filename) {
         cartridge_state->banks[i] = nullptr;
     }
 
-    uint8_t boot_bank = 255;
-    cartridge_state->rom = get_rom_bank(boot_bank);
-    cartridge_state->bank_shifter = boot_bank;
+		if (loadedRomType == RomType::EEPROM8K || loadedRomType == RomType::EEPROM32K) {
+        // Flat load for small non-banked ROMs
+        cartridge_state->rom = (uint8_t *)heap_caps_malloc(cartridge_state->size, MALLOC_CAP_SPIRAM);
+        romFile.seek(0);
+        romFile.read(cartridge_state->rom, cartridge_state->size);
+        cartridge_state->bank_shifter = 0; // Not used, but clean to init
+    } else {
+        // Bank 255 boot for 2MB Flash ROMs
+        uint8_t boot_bank = 255;
+        cartridge_state->rom = get_rom_bank(boot_bank);
+        cartridge_state->bank_shifter = boot_bank;
+    }
+
+
+    // uint8_t boot_bank = 255;
+    // cartridge_state->rom = get_rom_bank(boot_bank);
+    // cartridge_state->bank_shifter = boot_bank;
 
     if (cpu_core) {
         ResumeEmulation();
@@ -1402,13 +1421,13 @@ ScreenBuffer* allocate_screen_buffer(int width, int height) {
     return buffer;
 }
 
-
 void init_gametank_framebuffer(void) {
-    size_t fb_size = GT_WIDTH * GT_HEIGHT * sizeof(uint16_t);
+    // Allocate for the SCALED 256x240 size, not 128x128
+    size_t fb_size = 256 * 240 * sizeof(uint16_t);
     if (!frame_buffer) {
-        frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_DEFAULT);
+        frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
         if (!frame_buffer) {
-            Serial.println("Failed to allocate GameTank frame_buffer!");
+            Serial.println("Failed to allocate GameTank frame_buffer in DMA RAM!");
         } else {
             memset(frame_buffer, 0, fb_size);
         }
@@ -1449,9 +1468,48 @@ void gametank_osd_blit(ScreenBuffer *surface, uint16_t current_palette_select) {
     }
 }
 
+void gt_vid_flush() {
+    static unsigned long last_display_update = 0;
+    unsigned long now = micros();
+
+    if (now - last_display_update >= 16666) {
+        if (frame_buffer) {
+            // Center the 256x240 image on your 320x240 display
+            int x_offset = (DISPLAY_WIDTH - 256) / 2;
+            int y_offset = (DISPLAY_HEIGHT - 240) / 2;
+            
+            // Push 256 and 240 instead of GT_WIDTH/GT_HEIGHT
+            tft.pushImageGameTank(x_offset, y_offset, 256, 240, frame_buffer);
+        }
+        last_display_update = now;
+    }
+}
+
+//#define DEBUGRED
 
 int gametank_main(void) {
 		Serial.println("*** gametank_main start");
+		Serial.println("*** Set display to 16-bit mode");
+
+		//Disable 12-bit mode if active:
+		// 0x3A is the COLMOD (Pixel Format Set) register
+		tft.gametank_set_16bit_mode();
+
+		//Allocate the memory for the GameTank screen
+		Serial.println("*** allocating frame_buffer");
+    gametank::init_gametank_framebuffer();
+
+#ifdef DEBUGRED
+		// 0xF800 is Red. We swap the bytes so the ESP32 stores it as [0xF8, 0x00] in RAM
+		uint16_t debug_color = 0xF800;
+		uint16_t swapped_red = (debug_color >> 8) | (debug_color << 8); 
+
+		// Fill the scaled 256x240 buffer
+		for (int i = 0; i < 256 * 240; i++) {
+				frame_buffer[i] = swapped_red;
+		}
+#endif
+
     gametank_console.refresh_rate = 60;
     gametank_console.quit = false;
 
@@ -1644,7 +1702,7 @@ int gametank_main(void) {
         if (blitter) {
             blitter->CatchUp();
         }
-
+				gt_vid_flush();
         // Yield slightly to let FreeRTOS background tasks (WiFi/BLE/IDLE) breathe
         vTaskDelay(1);
     }

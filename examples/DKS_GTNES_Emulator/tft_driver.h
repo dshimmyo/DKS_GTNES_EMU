@@ -562,103 +562,169 @@ void clearFullPhysicalScreen(uint16_t color565) {
         }
     }
     
-    // void pushImage12bpp(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t *data, bool a=true, bool b=true) {
-    //     if (!data) return;
-
-    //     setAddrWindow(x, y, w, h);
-
-    //     // 12bpp byte stride per row (1.5 bytes per pixel)
-    //     // 192px = 288 bytes, 256px = 384 bytes
-    //     size_t line_bytes = (w * 3) / 2;
-
-    //     DC_HIGH();
-
-    //     for (uint16_t line = 0; line < h; line++) {
-    //         spi_transaction_t t = {};
-    //         t.flags = 0; // Prevent SPI_TRANS_USE_TXDATA
-    //         t.length = line_bytes * 8; // Bits
-    //         t.tx_buffer = data + (line * line_bytes);
-
-    //         spi_device_polling_transmit(spi_handle, &t);
-    //     }
-    // }
     void pushImage12bpp(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t *data, bool a=true, bool b=true) {
-    if (!data) return;
+        if (!data) return;
 
+        setAddrWindow(x, y, w, h);
+
+        // Stride per row: 192px = 288 bytes; 256px = 384 bytes
+        size_t line_bytes = (w * 3) / 2;
+        const uint16_t chunk_lines = 60;
+
+        DC_HIGH();
+
+        for (uint16_t current_line = 0; current_line < h; current_line += chunk_lines) {
+            uint16_t lines_in_chunk = (h - current_line < chunk_lines) ? (h - current_line) : chunk_lines;
+            size_t current_chunk_bytes = line_bytes * lines_in_chunk;
+
+            spi_transaction_t t = {};
+            t.flags = 0;                        // Explicitly 0: DO NOT set SPI_TRANS_USE_TXDATA
+            t.length = current_chunk_bytes * 8; // Length in bits
+            t.tx_buffer = data + (current_line * line_bytes);
+
+            spi_device_polling_transmit(spi_handle, &t);
+        }
+    }
+
+    void gametank_set_16bit_mode() {
+        // Command 0x3A (COLMOD: Pixel Format Set)
+        uint8_t cmd = 0x3A;
+        uint8_t data = 0x55; // 0x55 = 16-bit RGB565 (0x03 is 12-bit)
+
+        CS_LOW();
+        
+        // Send Command (DC LOW)
+        DC_LOW(); 
+        spi_transaction_t t_cmd = {};
+        t_cmd.length = 8;
+        t_cmd.tx_buffer = &cmd;
+        spi_device_polling_transmit(spi_handle, &t_cmd);
+
+        // Send Data (DC HIGH)
+        DC_HIGH();
+        spi_transaction_t t_data = {};
+        t_data.length = 8;
+        t_data.tx_buffer = &data;
+        spi_device_polling_transmit(spi_handle, &t_data);
+
+        CS_HIGH();
+    }
+
+// void pushImageGameTank(int x, int y, int w, int h, const uint16_t *data) {
+//     if (!data || w <= 0 || h <= 0) return;
+
+//     uint32_t bytes_per_line = w * sizeof(uint16_t);
+
+//     // Strictly sequential chunks, using your optimized window logic
+//     for (int line = 0; line < h; line += LINES_PER_CHUNK) {
+//         int current_lines = min(LINES_PER_CHUNK, h - line);
+//         uint32_t chunk_bytes = current_lines * bytes_per_line;
+
+//         // 1. Set the hardware address window specifically for THIS chunk
+//         // (CS is guaranteed to be HIGH here)
+//         setAddrWindow(x, y + line, w, current_lines);
+
+//         // 2. Lock the bus for raw pixel data transmission
+//         CS_LOW();
+//         DC_HIGH();
+
+//         spi_transaction_t t = {};
+//         t.length = chunk_bytes * 8; // Bit length
+//         t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
+
+//         // 3. Blast the chunk
+//         spi_device_polling_transmit(spi_handle, &t);
+
+//         // 4. CRITICAL: De-assert CS so the next setAddrWindow can initialize cleanly
+//         CS_HIGH(); 
+//     }
+// }
+
+//setAddrWindow only once
+void pushImageGameTank(int x, int y, int w, int h, const uint16_t *data) {
+    if (!data || w <= 0 || h <= 0) return;
+
+    uint32_t bytes_per_line = w * sizeof(uint16_t);
+
+    // Set the hardware address window ONCE for the full 256x240 frame
     setAddrWindow(x, y, w, h);
 
-    // Stride per row: 192px = 288 bytes; 256px = 384 bytes
-    size_t line_bytes = (w * 3) / 2;
-    const uint16_t chunk_lines = 60;
-
-    DC_HIGH();
-
-    for (uint16_t current_line = 0; current_line < h; current_line += chunk_lines) {
-        uint16_t lines_in_chunk = (h - current_line < chunk_lines) ? (h - current_line) : chunk_lines;
-        size_t current_chunk_bytes = line_bytes * lines_in_chunk;
-
-        spi_transaction_t t = {};
-        t.flags = 0;                        // Explicitly 0: DO NOT set SPI_TRANS_USE_TXDATA
-        t.length = current_chunk_bytes * 8; // Length in bits
-        t.tx_buffer = data + (current_line * line_bytes);
-
-        spi_device_polling_transmit(spi_handle, &t);
-    }
-}
-
-void drawFilledRect_12bit(int x, int y, int w, int h, uint16_t color) {
-    if (w <= 0 || h <= 0) return;
-
-    int x0 = max(0, x);
-    int y0 = max(0, y);
-    int x1 = min(DISPLAY_WIDTH - 1, x + w - 1);
-    int y1 = min(DISPLAY_HEIGHT - 1, y + h - 1);
-
-    if (x1 < x0 || y1 < y0) return;
-
-    int clipped_w = x1 - x0 + 1;
-    int clipped_h = y1 - y0 + 1;
-
-    setAddrWindow(x0, y0, clipped_w, clipped_h);
-
-    // Convert RGB565 to 12-bit 0x0RGB format
-    uint16_t r4 = ((color >> 11) & 0x1F) >> 1; // 5-bit -> 4-bit Red
-    uint16_t g4 = ((color >> 5)  & 0x3F) >> 2; // 6-bit -> 4-bit Green
-    uint16_t b4 = (color & 0x1F) >> 1;        // 5-bit -> 4-bit Blue
-    uint16_t color444 = (r4 << 8) | (g4 << 4) | b4;
-
-    // Pack 256 pixels into 384 bytes (1.5 bytes per pixel)
-    static uint8_t block[384];
-
-    uint8_t b0 = (color444 >> 4) & 0xFF;                             // R1 (4b) | G1 (4b)
-    uint8_t b1 = ((color444 & 0x0F) << 4) | ((color444 >> 8) & 0x0F);    // B1 (4b) | R2 (4b)
-    uint8_t b2 = color444 & 0xFF;                                    // G2 (4b) | B2 (4b)
-
-    for (int i = 0; i < 384; i += 3) {
-        block[i]     = b0;
-        block[i + 1] = b1;
-        block[i + 2] = b2;
-    }
-
+    // Lock the bus for continuous pixel data
     CS_LOW();
     DC_HIGH();
 
-    uint32_t total_pixels = (uint32_t)clipped_w * clipped_h;
-
-    for (uint32_t i = 0; i < total_pixels; i += 256) {
-        uint32_t chunk_pixels = (total_pixels - i > 256) ? 256 : (total_pixels - i);
-        uint32_t chunk_bytes = (chunk_pixels * 3) / 2; // 12bpp byte sizing
+    // Blast the chunks sequentially without interrupting the display state
+    for (int line = 0; line < h; line += LINES_PER_CHUNK) {
+        int current_lines = min((int)LINES_PER_CHUNK, h - line);
+        uint32_t chunk_bytes = current_lines * bytes_per_line;
+        const uint8_t *src_ptr = (const uint8_t *)data + (line * bytes_per_line);
 
         spi_transaction_t t = {};
-        t.flags = 0;
-        t.tx_buffer = block;
-        t.length = chunk_bytes * 8; // Length in bits
+        t.length = chunk_bytes * 8; // Bit length
+        t.tx_buffer = src_ptr;
 
+        // Poll blocking transfer for this chunk
         spi_device_polling_transmit(spi_handle, &t);
     }
 
+    // Release the bus ONLY after the entire frame is done
     CS_HIGH();
-}      
+}
+
+    void drawFilledRect_12bit(int x, int y, int w, int h, uint16_t color) {
+        if (w <= 0 || h <= 0) return;
+
+        int x0 = max(0, x);
+        int y0 = max(0, y);
+        int x1 = min(DISPLAY_WIDTH - 1, x + w - 1);
+        int y1 = min(DISPLAY_HEIGHT - 1, y + h - 1);
+
+        if (x1 < x0 || y1 < y0) return;
+
+        int clipped_w = x1 - x0 + 1;
+        int clipped_h = y1 - y0 + 1;
+
+        setAddrWindow(x0, y0, clipped_w, clipped_h);
+
+        // Convert RGB565 to 12-bit 0x0RGB format
+        uint16_t r4 = ((color >> 11) & 0x1F) >> 1; // 5-bit -> 4-bit Red
+        uint16_t g4 = ((color >> 5)  & 0x3F) >> 2; // 6-bit -> 4-bit Green
+        uint16_t b4 = (color & 0x1F) >> 1;        // 5-bit -> 4-bit Blue
+        uint16_t color444 = (r4 << 8) | (g4 << 4) | b4;
+
+        // Pack 256 pixels into 384 bytes (1.5 bytes per pixel)
+        static uint8_t block[384];
+
+        uint8_t b0 = (color444 >> 4) & 0xFF;                             // R1 (4b) | G1 (4b)
+        uint8_t b1 = ((color444 & 0x0F) << 4) | ((color444 >> 8) & 0x0F);    // B1 (4b) | R2 (4b)
+        uint8_t b2 = color444 & 0xFF;                                    // G2 (4b) | B2 (4b)
+
+        for (int i = 0; i < 384; i += 3) {
+            block[i]     = b0;
+            block[i + 1] = b1;
+            block[i + 2] = b2;
+        }
+
+        CS_LOW();
+        DC_HIGH();
+
+        uint32_t total_pixels = (uint32_t)clipped_w * clipped_h;
+
+        for (uint32_t i = 0; i < total_pixels; i += 256) {
+            uint32_t chunk_pixels = (total_pixels - i > 256) ? 256 : (total_pixels - i);
+            uint32_t chunk_bytes = (chunk_pixels * 3) / 2; // 12bpp byte sizing
+
+            spi_transaction_t t = {};
+            t.flags = 0;
+            t.tx_buffer = block;
+            t.length = chunk_bytes * 8; // Length in bits
+
+            spi_device_polling_transmit(spi_handle, &t);
+        }
+
+        CS_HIGH();
+    }
+
     void drawFilledRect(int x, int y, int w, int h, uint16_t color) {
         if (w <= 0 || h <= 0) return;
 
@@ -708,7 +774,7 @@ void drawChar(int x, int y, char c, uint16_t fg565, uint16_t bg565, int scale = 
     // Screen bounds check
     if (x >= DISPLAY_WIDTH || y >= DISPLAY_HEIGHT || (x + char_w) <= 0 || (y + char_h) <= 0) return;
 
-#if USE_12BIT
+    #if USE_12BIT
     // 1. Convert RGB565 to 12-bit 0x0RGB format once
     auto to12bit = [](uint16_t color) -> uint16_t {
         uint16_t r4 = ((color >> 11) & 0x1F) >> 1;
@@ -774,17 +840,17 @@ void drawChar(int x, int y, char c, uint16_t fg565, uint16_t bg565, int scale = 
 
     CS_HIGH();
 
-#else
-    // Legacy 16-bit fallback
-    for (int cy = 0; cy < 7; cy++) {
-        for (int cx = 0; cx < 5; cx++) {
-            uint8_t line = pgm_read_byte(&glyph[cx]);
-            uint16_t color = (line & (1 << cy)) ? fg565 : bg565;
-            drawFilledRect(x + cx * scale, y + cy * scale, scale, scale, color);
+    #else
+        // Legacy 16-bit fallback
+        for (int cy = 0; cy < 7; cy++) {
+            for (int cx = 0; cx < 5; cx++) {
+                uint8_t line = pgm_read_byte(&glyph[cx]);
+                uint16_t color = (line & (1 << cy)) ? fg565 : bg565;
+                drawFilledRect(x + cx * scale, y + cy * scale, scale, scale, color);
+            }
         }
+    #endif
     }
-#endif
-}
     void drawNumber(int x, int y, int num, uint16_t fg, uint16_t bg, int scale = 1) {
         if (num < 0) num = 0;
         char buf[10];

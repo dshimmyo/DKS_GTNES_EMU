@@ -4,7 +4,7 @@
 #define NES_SCREEN_WIDTH 256
 #define NES_SCREEN_HEIGHT 240
 
-#define DEBUG 1
+#define DEBUG 0
 //#define ENABLE_SOUND 1
 #define BLIT_INTERLACE true
 #define USE_12BIT true //16bit is default

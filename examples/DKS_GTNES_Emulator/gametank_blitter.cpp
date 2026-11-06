@@ -11,18 +11,28 @@ uint32_t get_pixel32( ScreenBuffer *surface, int x, int y )
     return pixels[ ( y * surface->w ) + x ];
 }
 
-// void put_pixel32( ScreenBuffer *surface, int x, int y, uint32_t pixel )
-// {
-//     //Convert the pixels to 32 bit
-//     uint32_t *pixels = (uint32_t *)surface->pixels;
-    
-//     //Set the pixel
-//     pixels[ ( y * surface->w ) + x ] = pixel;
-// }
-
 void put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color) {
-    if (x >= GT_WIDTH || y >= GT_HEIGHT || !frame_buffer) return;
-    frame_buffer[(y * GT_WIDTH) + x] = rgb565_color;
+    if (!frame_buffer) return;
+
+    // Swap the bytes from the emulator (Little-Endian) for the TFT (Big-Endian)
+    uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
+    
+    // Scale 128x128 to 256x256, shift up by 8 to crop overscan to 240 height
+    int scaled_x = x * 2;
+    int scaled_y = (y * 2) - 8; 
+
+    // Draw the 2x2 pixel block directly into the DMA buffer
+    for (int dy = 0; dy < 2; dy++) {
+        int draw_y = scaled_y + dy;
+        if (draw_y < 0 || draw_y >= 240) continue; 
+
+        for (int dx = 0; dx < 2; dx++) {
+            int draw_x = scaled_x + dx;
+            if (draw_x >= 0 && draw_x < 256) {
+                frame_buffer[(draw_y * 256) + draw_x] = swapped_color;
+            }
+        }
+    }
 }
 
 uint8_t get_pixel8(ScreenBuffer *surface, int x, int y) {
