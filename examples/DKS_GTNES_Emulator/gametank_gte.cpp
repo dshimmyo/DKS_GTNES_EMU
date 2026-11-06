@@ -302,20 +302,7 @@ void update_palette_lut() {
         //current_palette_lut[i] = (rgb565 >> 8) | (rgb565 << 8);
     }
 }
-// uint16_t Palette::ConvertColor(ScreenBuffer* target, uint8_t index) {
-//     int offset = (palette_select * 3) + (index * 3);
-    
-//     uint8_t r = gt_palette_vals[offset];
-//     uint8_t g = gt_palette_vals[offset + 1];
-//     uint8_t b = gt_palette_vals[offset + 2];
-    
-//     uint16_t r5 = (r >> 3) & 0x1F;
-//     uint16_t g6 = (g >> 2) & 0x3F;
-//     uint16_t b5 = (b >> 3) & 0x1F;
-    
-//     // Switch back to standard RGB565 layout to fix peach/yellow turning blue
-//     return (r5 << 11) | (g6 << 5) | b5;
-// }
+
 uint16_t Palette::ConvertColor(ScreenBuffer* target, uint8_t index) {
 		return current_palette_lut[index];
 }
@@ -773,38 +760,8 @@ void doRamDump() {
 	dumpfile.close();
 }
 
-// void toggleControllerOptionsWindow() {
-// 	if(!toolTypeIsOpen<ControllerOptionsWindow>()) {
-// 		toolWindows.push_back(new ControllerOptionsWindow(joysticks));
-// 	} else {
-// 		closeToolByType<ControllerOptionsWindow>();
-// 	}
-// }
 
 
-// void toggleFullScreen() {
-// 	if(isFullScreen) {
-// 		SDL_SetWindowFullscreen(mainWindow, 0);
-// 		isFullScreen = false;
-// 	} else {
-// 		SDL_SetWindowFullscreen(mainWindow, SDL_WINDOW_FULLSCREEN_DESKTOP);
-// 		isFullScreen = true;
-// 	}
-// 	timekeeper.scaling_increment = INITIAL_SCALING_INCREMENT;
-// }
-
-// void toggleMute() {
-// 	muteMask = muteMask ^ MUTE_SOURCE_MANUAL;
-// 	AudioCoprocessor::singleton_acp_state->isMuted = (muteMask != 0);
-// }
-
-// void setMenuMute(bool muted) {
-// 	muteMask &= ~MUTE_SOURCE_MENU;
-// 	if(muted) {
-// 		muteMask |= MUTE_SOURCE_MENU;
-// 	}
-// 	AudioCoprocessor::singleton_acp_state->isMuted = (muteMask != 0);
-// }
 
 #ifndef EM_BOOL
 #define EM_BOOL int

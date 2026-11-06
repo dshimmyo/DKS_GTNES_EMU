@@ -11,31 +11,34 @@ uint32_t get_pixel32( ScreenBuffer *surface, int x, int y )
     return pixels[ ( y * surface->w ) + x ];
 }
 
-void put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color) {
+// Add IRAM_ATTR to run this from fast internal RAM instead of Flash
+void IRAM_ATTR put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color) {
     if (!frame_buffer) return;
 
-    // Swap the bytes from the emulator (Little-Endian) for the TFT (Big-Endian)
+    // Early Cull: Since y maps to (y*2)-8, y=0,1,2,3 and y=124,125,126,127 
+    // are entirely off the 240px screen. Drop them immediately.
+    // Also protect against out-of-bounds X.
+    if (y < 4 || y > 123 || x > 127) return;
+
+    // Endian swap
     uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
-    // Force everything the blitter touches to Green (0x07E0 swapped for SPI = 0xE007)
-    //uint16_t swapped_color = 0xE007;
 
+    // 32-bit write trick: Pack two 16-bit pixels into a single 32-bit variable
+    // This allows us to draw two horizontal pixels at exactly the same time.
+    uint32_t color32 = (swapped_color << 16) | swapped_color;
 
-    // Scale 128x128 to 256x256, shift up by 8 to crop overscan to 240 height
-    int scaled_x = x * 2;
-    int scaled_y = (y * 2) - 8; 
+    // Direct Memory Offset Math (No Loops)
+    // Cast frame_buffer to 32-bit so each index moves by 2 pixels
+    uint32_t* fb32 = (uint32_t*)frame_buffer;
+    
+    // (y - 4) shifts the starting Y down to 0.
+    // * 256 moves down by rows (in 32-bit indexing, 256 is exactly 2 rows of 256 pixels)
+    int base_idx_32 = ((y - 4) * 256) + x;
 
-    // Draw the 2x2 pixel block directly into the DMA buffer
-    for (int dy = 0; dy < 2; dy++) {
-        int draw_y = scaled_y + dy;
-        if (draw_y < 0 || draw_y >= 240) continue; 
-
-        for (int dx = 0; dx < 2; dx++) {
-            int draw_x = scaled_x + dx;
-            if (draw_x >= 0 && draw_x < 256) {
-                frame_buffer[(draw_y * 256) + draw_x] = swapped_color;
-            }
-        }
-    }
+    // Write top 2 pixels
+    fb32[base_idx_32] = color32;
+    // Write bottom 2 pixels (stride is 128 32-bit words for a 256-pixel width row)
+    fb32[base_idx_32 + 128] = color32;
 }
 
 uint8_t get_pixel8(ScreenBuffer *surface, int x, int y) {
