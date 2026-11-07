@@ -415,7 +415,7 @@ uint8_t* GetRAM(const uint16_t address) {
 	return &(system_state->ram[FULL_RAM_ADDRESS(address & 0x1FFF)]);
 }
 
-uint8_t MemoryReadResolve(const uint16_t address, bool stateful) {
+uint8_t IRAM_ATTR MemoryReadResolve(const uint16_t address, bool stateful) {
     // DO NOT use Serial.print or Serial.flush() here during normal execution!
     
     if(address & 0x8000) { // $8000 to $FFFF (ROM Space)
@@ -463,7 +463,7 @@ uint8_t MemoryReadResolve(const uint16_t address, bool stateful) {
 }
 
 
-uint8_t MemoryRead(uint16_t address) {
+uint8_t IRAM_ATTR MemoryRead(uint16_t address) {
 //#if DEBUG
 	//Serial.printf("[DEBUG] MemoryRead called at address: 0x%04X\n", address);
 //#endif
@@ -491,7 +491,7 @@ uint8_t MemorySync(uint16_t address) {
 	return MemoryRead(address);
 }
 
-void MemoryWrite(uint16_t address, uint8_t value) {
+void IRAM_ATTR MemoryWrite(uint16_t address, uint8_t value) {
   if(address & 0x8000) {
     if(loadedRomType == RomType::FLASH2M_RAM32K) {
       if(!(address & 0x4000)) {
