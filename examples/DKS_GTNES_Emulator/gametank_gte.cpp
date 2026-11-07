@@ -1,3 +1,4 @@
+#include <iostream>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1640,8 +1641,17 @@ int gametank_main(void) {
     }
 
     Serial.println("*** cpu_core Initializing");
-    cpu_core = new mos6502(MemoryRead, MemoryWrite, CPUStopped, MemorySync);
+    //cpu_core = new mos6502(MemoryRead, MemoryWrite, CPUStopped, MemorySync);
+    gametank::mos6502::FastRAMConfig mainCfg = {
+        system_state->ram,                                       // 8KB at $0000
+        AudioCoprocessor::singleton_acp_state
+            ? AudioCoprocessor::singleton_acp_state->ram : nullptr, // 4KB at $3000
+        nullptr,
+        0
+    };
+    cpu_core = new mos6502(MemoryRead, MemoryWrite, CPUStopped, MemorySync, &mainCfg);    
     Serial.println("*** cpu_core Resetting");
+
     cpu_core->Reset();
 
     cartridge_state->write_mode = false;

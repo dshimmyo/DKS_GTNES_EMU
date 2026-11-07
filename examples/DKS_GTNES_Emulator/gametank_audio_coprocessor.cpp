@@ -35,7 +35,13 @@ void ACP_CPUStopped() {
 AudioCoprocessor::AudioCoprocessor() {
     AudioCoprocessor::singleton_acp_state = &state;
 
-    state.cpu = new mos6502(ACP_MemoryRead, ACP_MemoryWrite, ACP_CPUStopped, ACP_CPUSync);
+    gametank::mos6502::FastRAMConfig acpCfg = {
+        nullptr,                        // ram_main
+        nullptr,                        // ram_audio
+        state.ram,                      // ram_mirror (audio RAM, 4KB)
+        4096                            // mirror_size
+    };
+    state.cpu = new mos6502(ACP_MemoryRead, ACP_MemoryWrite, ACP_CPUStopped, ACP_CPUSync, &acpCfg);
 
     state.irqCounter = 0;
     state.irqRate = 0;
