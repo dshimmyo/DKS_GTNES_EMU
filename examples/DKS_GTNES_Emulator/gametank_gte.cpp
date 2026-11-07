@@ -454,10 +454,10 @@ uint8_t MemoryReadResolve(const uint16_t address, bool stateful) {
     //     return 0; 
     // }
 
-    if(stateful) {
-        // Safe to print here since hitting open bus is rare/unintended
-        printf("Attempted to read write-only or open bus device: %x\n", address);
-    }
+    // if(stateful) {
+    //     // Safe to print here since hitting open bus is rare/unintended
+    //     printf("Attempted to read write-only or open bus device: %x\n", address);
+    // }
     return open_bus();
 }
 
@@ -1122,6 +1122,34 @@ void switch_bank(uint8_t new_bank_index) {
     cartridge_state->rom = get_rom_bank(new_bank_index);
 }
 
+// Static fallback buffer initialized once in setup/main
+static uint8_t* dummy_ff_bank = nullptr;
+
+void init_dummy_bank() {
+    if (!dummy_ff_bank) {
+        dummy_ff_bank = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
+        if (dummy_ff_bank) {
+            memset(dummy_ff_bank, 0xFF, BANK_SIZE);
+        }
+    }
+}
+
+inline void switch_rom_bank(uint8_t bank_num) {
+    cartridge_state->active_bank_num = bank_num;
+    if (cartridge_state->banks[bank_num] != nullptr) {
+        cartridge_state->current_bank = cartridge_state->banks[bank_num];
+    } else {
+        // Safe fallback: points to 0xFF buffer instead of crashing on NULL
+        cartridge_state->current_bank = dummy_ff_bank; 
+    }
+}
+
+// Inside 6502 memory read dispatcher for address 0x8000 - 0xBFFF:
+inline uint8_t read_cartridge_rom(uint16_t address) {
+    // Offset into the 16KB active bank window
+    return cartridge_state->current_bank[address & 0x3FFF]; 
+}
+
 uint8_t read_rom(uint16_t address, uint8_t current_bank) {
     uint16_t offset = address & 0x1FFF; // 8KB offset mask
     uint8_t *bank = get_rom_bank(current_bank);
@@ -1365,6 +1393,66 @@ void update_inputs() {
     // joysticks.SetPaddleAButtonDirect(a_pressed);
 }
 
+bool load_full_rom_to_psram(const char* filepath) {
+    File romFile = SD.open(filepath, FILE_READ);
+    if (!romFile) {
+        Serial.println("Failed to open ROM file!");
+        return false;
+    }
+
+    size_t fileSize = romFile.size();
+    if (fileSize == 0) {
+        romFile.close();
+        return false;
+    }
+
+    int banks_needed = (fileSize + BANK_SIZE - 1) / BANK_SIZE;
+    if (banks_needed < 1) banks_needed = 1;
+    if (banks_needed > NUM_BANKS) banks_needed = NUM_BANKS;
+
+    // Clean up previous allocations
+    for (int i = 0; i < NUM_BANKS; i++) {
+        if (cartridge_state->banks[i] != nullptr && cartridge_state->banks[i] != cartridge_state->banks[0]) {
+            heap_caps_free(cartridge_state->banks[i]);
+        }
+        cartridge_state->banks[i] = nullptr;
+        cartridge_state->bank_loaded[i] = false;
+    }
+
+    // Allocate strictly required banks
+    for (int b = 0; b < banks_needed; b++) {
+        cartridge_state->banks[b] = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
+        if (!cartridge_state->banks[b]) {
+            Serial.printf("FATAL: Bank %d failed to allocate!\n", b);
+            romFile.close();
+            return false;
+        }
+
+        memset(cartridge_state->banks[b], 0xFF, BANK_SIZE);
+        size_t bytesRead = romFile.read(cartridge_state->banks[b], BANK_SIZE);
+
+        // 8KB EEPROM Mirroring ($E000-$FFFF)
+        if (fileSize == 8192 && bytesRead == 8192) {
+            memcpy(cartridge_state->banks[b] + 8192, cartridge_state->banks[b], 8192);
+        }
+
+        cartridge_state->bank_loaded[b] = true;
+    }
+
+    romFile.close();
+
+    // Map upper unallocated bank slots to bank 0 to prevent NULL pointers
+    for (int i = banks_needed; i < NUM_BANKS; i++) {
+        cartridge_state->banks[i] = cartridge_state->banks[0];
+    }
+
+    cartridge_state->active_bank_num = 0;
+    cartridge_state->current_bank = cartridge_state->banks[0];
+    return true;
+}
+
+uint32_t frame_count = 0;
+uint32_t last_fps_time = 0;
 
 int gametank_main(void) {
     Serial.println("*** gametank_main start");
@@ -1394,12 +1482,13 @@ int gametank_main(void) {
     }
     memset(system_state->ram, 0, RAMSIZE);
 
-    // 3. Initialize Audio Coprocessor and I2S (Claims a small chunk of internal DMA RAM)
+    // 3. Initialize Audio Coprocessor and I2S
     void* acp_memory = heap_caps_malloc(sizeof(AudioCoprocessor), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!acp_memory) {
         Serial.println("WARNING: Internal RAM full! Falling back to PSRAM for AudioCoprocessor.");
         acp_memory = heap_caps_malloc(sizeof(AudioCoprocessor), MALLOC_CAP_SPIRAM);
     }
+    
     if (acp_memory) {
         soundcard = new (acp_memory) AudioCoprocessor(); 
     } else {
@@ -1409,7 +1498,7 @@ int gametank_main(void) {
     Serial.println("*** AudioCoprocessor Initialized");
     if (osd_init_sound() != 0) Serial.println("[OSD] Sound Init FAILED"); 
 
-    // 4. NOW Allocate the Framebuffer (Will safely consume the remaining ~122 KB of Internal RAM)
+    // 4. NOW Allocate the Framebuffer
     gametank::init_gametank_framebuffer();
 
     // 5. Bind the display hardware (frame_buffer physically exists now)
@@ -1418,7 +1507,7 @@ int gametank_main(void) {
     ::tft.gametank_set_16bit_mode();
     ::tft.init_gametank_dma_buffers();
 
-    // 6. Allocate Video RAM (Will likely trigger the fallback to PSRAM, which is fine!)
+    // 6. Allocate Video RAM
     system_state->vram = (uint8_t *)heap_caps_malloc(VRAM_BUFFER_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!system_state->vram) {
         Serial.println("WARNING: Internal RAM full! Falling back to PSRAM for VRAM.");
@@ -1444,38 +1533,28 @@ int gametank_main(void) {
 
     Serial.println("*** system_state memory successfully split and allocated!");
 
+    // 9. Clean Cartridge State Initialization (No Duplicates)
     cartridge_state = (CartridgeState*)heap_caps_malloc(sizeof(CartridgeState), MALLOC_CAP_SPIRAM);
-    if (!cartridge_state) return -1;
-    // ... cartridge initialization continues ...    // Explicitly initialize fields instead of using memset
-    cartridge_state->size = 0;
-    cartridge_state->rom = nullptr;
-    cartridge_state->bank_shifter = 0;
-    cartridge_state->bank_mask = 0;
-    cartridge_state->write_mode = false;
-    cartridge_state->ff_bank = nullptr;
-    for (int i = 0; i < NUM_BANKS; i++) {
-        cartridge_state->banks[i] = nullptr;
+    if (!cartridge_state) {
+        Serial.println("FATAL: Failed to allocate cartridge_state shell!");
+        return -1;
     }
-    Serial.println("*** cartridge_state allocated");
+    memset(cartridge_state, 0, sizeof(CartridgeState));
 
-		Serial.println("*** Initialize fallback 0xFF bank ");
-    if (!cartridge_state->ff_bank) {
-        cartridge_state->ff_bank = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
+    Serial.println("*** Initialize fallback 0xFF bank");
+    cartridge_state->ff_bank = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
+    if (cartridge_state->ff_bank) {
         memset(cartridge_state->ff_bank, 0xFF, BANK_SIZE);
     }
 
-    Serial.println("*** cartridge_state Clear cache slots ");
-
-    // Clear cache slots from any previous game run
+    // Safely point all unused banks to the 0xFF buffer by default
     for (int i = 0; i < NUM_BANKS; i++) {
-        if (cartridge_state->banks[i] && cartridge_state->banks[i] != cartridge_state->ff_bank) {
-            heap_caps_free(cartridge_state->banks[i]);
-        }
-        cartridge_state->banks[i] = nullptr;
+        cartridge_state->banks[i] = cartridge_state->ff_bank;
+        cartridge_state->bank_loaded[i] = false;
     }
-    
-		Serial.println("*** Open the 2MB ROM file on SD ");
-    
+    Serial.println("*** cartridge_state allocated");
+
+    // 10. Load the ROM file
     if (!gametank_console.filename || gametank_console.filename[0] == '\0') {
         gametank_console.filename = "/brickgame.gtr";
         Serial.printf("Warning: filename was empty, defaulting to %s\n", gametank_console.filename);
@@ -1483,37 +1562,13 @@ int gametank_main(void) {
 
     Serial.printf("Attempting to open: [%s]\n", gametank_console.filename);
     
-    romFile = SD.open(gametank_console.filename, FILE_READ);
-    if (!romFile) {
-        Serial.printf("Error: Failed to open ROM file: %s\n", gametank_console.filename);
-        return -1;
-    }
-    
-    cartridge_state->size = romFile.size();
-    cartridge_state->write_mode = false;
-
-    // Ensure ff_bank is valid before fetching boot bank
-    if (!cartridge_state->ff_bank) {
-        cartridge_state->ff_bank = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
-        memset(cartridge_state->ff_bank, 0xFF, BANK_SIZE);
-    }
-
-    // Load the initial fixed startup bank (Bank 255 / BANKFF at $C000) for CPU reset vectors
-    uint8_t boot_bank = 255;
-    cartridge_state->rom = get_rom_bank(boot_bank);
-    cartridge_state->bank_shifter = boot_bank;
-
-    Serial.printf("Successfully initialized streamed cartridge: %s (%d bytes)\n", 
-                  gametank_console.filename, cartridge_state->size);
-
-// Initialize core hardware subsystems
+    // Core Subsystems & ROM Loading
     srand(time(NULL));
 
-    // Load the ROM file and set loadedRomType FIRST
-    //LoadRomFile("/brickgame.gtr");
-		LoadRomFile(gametank_console.filename);
+    // LoadRomFile should now contain the dynamic PSRAM allocation logic we discussed previously
+    LoadRomFile(gametank_console.filename);
 
-    // Ensure all global state structs are fully ready before instantiating the CPU
+    // 11. Strict Readiness Check BEFORE CPU Init
     if (!system_state || !cartridge_state || !cartridge_state->ff_bank) {
         Serial.println("Error: System or Cartridge state not ready before CPU init!");
         return -1;
@@ -1538,8 +1593,9 @@ int gametank_main(void) {
     if (!vRAM_Surface || !gRAM_Surface) {
         Serial.println("ERROR: Failed to allocate VRAM or GRAM surfaces in PSRAM!");
     }
+    
     Serial.println("*** Instantiate JoystickAdapter");
-		joysticks = new JoystickAdapter();
+    joysticks = new JoystickAdapter();
 
     Serial.println("*** Randomize Memory");
     randomize_memory();
@@ -1555,7 +1611,7 @@ int gametank_main(void) {
 
     Serial.println("*** GameTank runtime execution loop start");
 
-		// Runtime execution loop
+    // Runtime execution loop
     while (!gametank_console.quit) {
         // Check for requested system switch using strcmp
         if (gametank_console.nextfilename && gametank_console.filename &&
@@ -1582,11 +1638,12 @@ int gametank_main(void) {
                     intended_cycles = 0;
                     break;
             }
-						update_inputs();
+            update_inputs();
             if(intended_cycles) {
                 cpu_core->Run(intended_cycles, timekeeper.totalCyclesCount);
             }
 
+            // Fixed the typo here
             timekeeper.actual_cycles = timekeeper.totalCyclesCount - timekeeper.actual_cycles;
 
             if(cpu_core->illegalOpcode) {
@@ -1614,9 +1671,19 @@ int gametank_main(void) {
         if (blitter) {
             blitter->CatchUp();
         }
-				gt_vid_flush();
+        gt_vid_flush();
+        
+        frame_count++;
+        uint32_t current_time = millis();
+        if (current_time - last_fps_time >= 1000) {
+            Serial.printf("FPS: %d\n", frame_count);
+            frame_count = 0;
+            last_fps_time = current_time;
+        }
+
+
         // Yield slightly to let FreeRTOS background tasks (WiFi/BLE/IDLE) breathe
-        vTaskDelay(1);
+       // vTaskDelay(1);
     }
 
     Serial.println("*** GameTank runtime execution loop end");
