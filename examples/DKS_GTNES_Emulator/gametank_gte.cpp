@@ -1135,13 +1135,30 @@ void init_dummy_bank() {
     }
 }
 
+// inline void switch_rom_bank(uint8_t bank_num) {
+//     cartridge_state->active_bank_num = bank_num;
+//     if (cartridge_state->banks[bank_num] != nullptr) {
+//         cartridge_state->current_bank = cartridge_state->banks[bank_num];
+//     } else {
+//         // Safe fallback: points to 0xFF buffer instead of crashing on NULL
+//         cartridge_state->current_bank = dummy_ff_bank; 
+//     }
+// }
 inline void switch_rom_bank(uint8_t bank_num) {
     cartridge_state->active_bank_num = bank_num;
-    if (cartridge_state->banks[bank_num] != nullptr) {
-        cartridge_state->current_bank = cartridge_state->banks[bank_num];
+    
+    uint8_t* source_bank = cartridge_state->banks[bank_num];
+    if (!source_bank) {
+        source_bank = cartridge_state->ff_bank; // Fallback
+    }
+
+    // Copy the 16KB bank from PSRAM into fast Internal SRAM
+    if (cartridge_state->active_bank_internal) {
+        memcpy(cartridge_state->active_bank_internal, source_bank, BANK_SIZE);
+        cartridge_state->current_bank = cartridge_state->active_bank_internal;
     } else {
-        // Safe fallback: points to 0xFF buffer instead of crashing on NULL
-        cartridge_state->current_bank = dummy_ff_bank; 
+        // Fallback if internal allocation completely failed
+        cartridge_state->current_bank = source_bank;
     }
 }
 
@@ -1558,6 +1575,13 @@ int gametank_main(void) {
         memset(cartridge_state->ff_bank, 0xFF, BANK_SIZE);
     }
 
+    Serial.println("*** Initialize active bank");
+    cartridge_state->active_bank_internal = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!cartridge_state->active_bank_internal) {
+        Serial.println("WARNING: Internal RAM full for active bank! Falling back to PSRAM.");
+        cartridge_state->active_bank_internal = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_SPIRAM);
+    }
+
     // Safely point all unused banks to the 0xFF buffer by default
     for (int i = 0; i < NUM_BANKS; i++) {
         cartridge_state->banks[i] = cartridge_state->ff_bank;
@@ -1578,7 +1602,7 @@ int gametank_main(void) {
 
     // LoadRomFile should now contain the dynamic PSRAM allocation logic we discussed previously
     LoadRomFile(gametank_console.filename);
-
+    switch_rom_bank(0);
     // 11. Strict Readiness Check BEFORE CPU Init
     if (!system_state || !cartridge_state || !cartridge_state->ff_bank) {
         Serial.println("Error: System or Cartridge state not ready before CPU init!");

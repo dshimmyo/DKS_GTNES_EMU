@@ -53,6 +53,7 @@ struct CartridgeState
     // Internal additions for SD streaming / caching
     //uint8_t *banks[256];   // Cache slots for loaded 16KB banks
     uint8_t *ff_bank;      // Fallback for unmapped slots
+    uint8_t *active_bank_internal;
 
     uint8_t* banks[NUM_BANKS]; // Table of pointers to individual 16KB PSRAM blocks
     uint8_t* current_bank;       // Direct pointer to currently active bank
