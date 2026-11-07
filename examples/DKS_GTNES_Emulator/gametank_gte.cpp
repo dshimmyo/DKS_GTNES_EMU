@@ -385,17 +385,35 @@ void UpdateFlashShiftRegister(uint8_t nextVal) {
 	}
 }
 
-uint8_t MemoryRead_Flash2M(uint16_t address) {  
-    // Fixed upper bank ($C000 - $FFFF): GameTank 2MB uses Bank 127 (or Bank 255)
+uint8_t MemoryRead_Flash2M(uint16_t address) {
+    uint8_t* bank_ptr;
     if (address >= 0xC000) {
-        uint8_t *fixed_bank = get_rom_bank(127);
-        return fixed_bank ? fixed_bank[address & 0x3FFF] : 0xFF;
+        // Fixed upper bank — use bank 127 from PSRAM, but also cache it
+        bank_ptr = get_rom_bank(127);
+        return bank_ptr ? bank_ptr[address & 0x3FFF] : 0xFF;
     }
+    // if (address >= 0xC000) {
+    // return cartridge_state->fixed_bank_internal
+    //     ? cartridge_state->fixed_bank_internal[address & 0x3FFF]
+    //     : (get_rom_bank(127)[address & 0x3FFF]);
+    // }
     
-    // Switchable bank window ($8000 - $BFFF)
     if (address >= 0x8000) {
-        uint8_t *active_bank = get_rom_bank(cartridge_state->bank_shifter & 0x7F);
-        return active_bank ? active_bank[address & 0x3FFF] : 0xFF;
+        // Switchable bank — use the internal cached copy
+        uint8_t bank_num = cartridge_state->bank_shifter & 0x7F;
+        if (bank_num != cartridge_state->active_bank_num) {
+            // Bank switch: reload the internal cache
+            uint8_t* psram_bank = get_rom_bank(bank_num);
+            if (psram_bank) {
+                memcpy(cartridge_state->active_bank_internal,
+                       psram_bank, BANK_SIZE);
+                cartridge_state->active_bank_num = bank_num;
+                cartridge_state->current_bank = cartridge_state->active_bank_internal;
+            } else {
+                return 0xFF;
+            }
+        }
+        return cartridge_state->active_bank_internal[address & 0x3FFF];
     }
     
     return 0xFF;
@@ -1634,6 +1652,13 @@ int gametank_main(void) {
     // LoadRomFile should now contain the dynamic PSRAM allocation logic we discussed previously
     LoadRomFile(gametank_console.filename);
     switch_rom_bank(0);
+
+    cartridge_state->fixed_bank_internal = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (cartridge_state->fixed_bank_internal) {
+        uint8_t* p = get_rom_bank(127);
+        memcpy(cartridge_state->fixed_bank_internal, p, BANK_SIZE);
+    }
+
     // 11. Strict Readiness Check BEFORE CPU Init
     if (!system_state || !cartridge_state || !cartridge_state->ff_bank) {
         Serial.println("Error: System or Cartridge state not ready before CPU init!");
@@ -1691,6 +1716,10 @@ int gametank_main(void) {
 
     Serial.printf("CPU init: pc=%04X sp=%02X status=%02X A=%02X X=%02X Y=%02X\n",
               cpu_core->pc, cpu_core->sp, cpu_core->status, cpu_core->A, cpu_core->X, cpu_core->Y);
+    Serial.printf("ram=%p rom=%p audio_ram=%p\n",
+    system_state->ram,
+    cartridge_state->rom,
+    AudioCoprocessor::singleton_acp_state->ram);
     // Runtime execution loop
     while (!gametank_console.quit) {
         // Check for requested system switch using strcmp
@@ -1721,6 +1750,7 @@ int gametank_main(void) {
             update_inputs();
             if(intended_cycles) {
                 cpu_core->Run(intended_cycles, timekeeper.totalCyclesCount);
+                //timekeeper.totalCyclesCount += intended_cycles;  // keep frame timing intact
             }
 
             timekeeper.actual_cycles = timekeeper.totalCyclesCount - timekeeper.actual_cycles;

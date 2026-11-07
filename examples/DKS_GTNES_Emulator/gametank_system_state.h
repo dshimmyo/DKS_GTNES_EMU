@@ -54,6 +54,8 @@ struct CartridgeState
     //uint8_t *banks[256];   // Cache slots for loaded 16KB banks
     uint8_t *ff_bank;      // Fallback for unmapped slots
     uint8_t *active_bank_internal;
+    uint8_t* fixed_bank_internal;  // 16KB, cached copy of bank 127
+
 
     uint8_t* banks[NUM_BANKS]; // Table of pointers to individual 16KB PSRAM blocks
     uint8_t* current_bank;       // Direct pointer to currently active bank

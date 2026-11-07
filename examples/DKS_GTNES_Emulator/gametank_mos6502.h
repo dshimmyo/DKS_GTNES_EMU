@@ -74,5 +74,9 @@ private:
 
     inline void StackPush(uint8_t byte);
     inline uint8_t StackPop();
+
+		inline uint8_t fast_read(uint16_t addr);
+		inline void    fast_write(uint16_t addr, uint8_t v);
+
 };
 }

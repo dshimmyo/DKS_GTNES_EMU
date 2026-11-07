@@ -89,6 +89,17 @@ inline uint8_t mos6502::StackPop()
     return Read(0x0100 + sp);
 }
 
+inline uint8_t mos6502::fast_read(uint16_t addr) {
+    uint8_t* p = fast_read_page[addr >> 8];
+    return p ? p[addr & 0xFF] : Read(addr);
+}
+
+inline void mos6502::fast_write(uint16_t addr, uint8_t v) {
+    uint8_t* p = fast_write_page[addr >> 8];
+    if (p) { p[addr & 0xFF] = v; }
+    else { Write(addr, v); }
+}
+
 // ---------------------------------------------------------------------------
 // RESET / IRQ / NMI
 // ---------------------------------------------------------------------------
@@ -158,15 +169,8 @@ void mos6502::Freeze() { freeze = true; }
 //   * Memory access is a single pointer-deref for pages covered by the
 //     fast page table; callback otherwise.
 
-#define RD(addr)  (fast_read_page[(addr) >> 8] ? \
-                   fast_read_page[(addr) >> 8][(addr) & 0xFF] : \
-                   Read(addr))
-
-#define WR(addr, v) do { \
-    uint8_t* __p = fast_write_page[(addr) >> 8]; \
-    if (__p) { __p[(addr) & 0xFF] = (v); } \
-    else { Write((addr), (v)); } \
-} while (0)
+#define RD(addr) fast_read(addr)
+#define WR(addr, v) fast_write((addr), (v))
 
 // Pack current flags into a status byte (used by PHP, BRK, IRQ push).
 #define PACK_STATUS() ( \
