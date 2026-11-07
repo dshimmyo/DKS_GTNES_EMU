@@ -1679,6 +1679,8 @@ int gametank_main(void) {
 
     Serial.println("*** GameTank runtime execution loop start");
 
+    Serial.printf("CPU init: pc=%04X sp=%02X status=%02X A=%02X X=%02X Y=%02X\n",
+              cpu_core->pc, cpu_core->sp, cpu_core->status, cpu_core->A, cpu_core->X, cpu_core->Y);
     // Runtime execution loop
     while (!gametank_console.quit) {
         // Check for requested system switch using strcmp
