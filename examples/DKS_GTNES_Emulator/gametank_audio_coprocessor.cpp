@@ -103,10 +103,10 @@ void AudioCoprocessor::fill_audio(void *udata, uint8_t *stream, int len) {
     int sampleCount = len / sizeof(int16_t);
     int16_t *stream16 = (int16_t*) stream;
 
-    if (st->isEmulationPaused) {
-        memset(stream, 0, len);
-        return;
-    }
+    // if (st->isEmulationPaused) {
+    //     memset(stream, 0, len);
+    //     return;
+    // }
 
     for (int i = 0; i < sampleCount; i++) {
         int16_t sample = st->dacReg;
@@ -141,7 +141,7 @@ uint8_t AudioCoprocessor::ram_read(uint16_t address) {
     return state.ram[address & 0xFFF];
 }
 
-void AudioCoprocessor::register_write(uint16_t address, uint8_t value) {
+void IRAM_ATTR AudioCoprocessor::register_write(uint16_t address, uint8_t value) {
     switch (address & 7) {
         case ACP_RESET:
             state.resetting = true;

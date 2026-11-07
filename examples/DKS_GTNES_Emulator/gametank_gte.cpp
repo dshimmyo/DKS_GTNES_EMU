@@ -384,7 +384,7 @@ void UpdateFlashShiftRegister(uint8_t nextVal) {
 	}
 }
 
-uint8_t MemoryRead_Flash2M(uint16_t address) {  
+uint8_t IRAM_ATTR MemoryRead_Flash2M(uint16_t address) {  
     // Fixed upper bank ($C000 - $FFFF): GameTank 2MB uses Bank 127 (or Bank 255)
     if (address >= 0xC000) {
         uint8_t *fixed_bank = get_rom_bank(127);
@@ -400,7 +400,7 @@ uint8_t MemoryRead_Flash2M(uint16_t address) {
     return 0xFF;
 }
 
-uint8_t MemoryRead_Unknown(uint16_t address) {
+uint8_t IRAM_ATTR MemoryRead_Unknown(uint16_t address) {
 	//If cartridge_state->size is smaller than unbanked ROM range, align end with 0xFFFF and wrap
 	//If cartridge_state->size is bigger than unbanked ROM range, access mainWindow at end of file.
 	//TODO: Decide if unknown ROM type should just terminate emulator :P
