@@ -61,8 +61,8 @@ extern void osd_getsoundinfo(sndinfo_t *info);
 extern "C" {
 #endif
 
-int osd_init_sound(void);
-
+extern int osd_init_sound(void);
+extern void osd_init_fast_adc(void);
 #ifdef __cplusplus
 }
 #endif

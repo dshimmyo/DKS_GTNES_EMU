@@ -477,8 +477,8 @@ void clearFullPhysicalScreen(uint16_t color565) {
     //always async mode
     //#if ASYNC_MODE && !DOWNSCALE
     // Two small DMA-capable chunk buffers (e.g., 256 x 48 x 2 bytes = 24.5 KB each)
-    uint16_t *chunk_buf_A = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA);
-    uint16_t *chunk_buf_B = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA);
+    uint16_t *chunk_buf_A = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    uint16_t *chunk_buf_B = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
 
     uint16_t *dma_buffers[4] = { chunk_buf_A, chunk_buf_B };
     int active_buf_idx = 0;

@@ -66,7 +66,7 @@
 #define BYPASS_SPRITE_LIMIT_CHECKING false //made things even worse
 #define OVER_SCAN_BORDER 12//8,12, experimental, not supported with rolling, 
 
-#define LINES_PER_CHUNK 60//54//56//60 //rolling has hard-coded chunks
+#define LINES_PER_CHUNK 1//15//54//56//60 //rolling has hard-coded chunks
 #define BYPASS_ALTERNATING_CHUNKS 1//should bypass all partial frame rendering, relies on frame skipping
 
 #define DOWNSCALE_BLIT false //half res default

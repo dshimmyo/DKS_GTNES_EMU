@@ -267,11 +267,7 @@ uint8 ppu_readhigh(uint32 address)
       break;
 
    case PPU_JOY1: 
-      //if (g_is_arkanoid_game) {
-         value = input_get(INP_ARKANOID);
-      // } else {
-      //    value = input_get(INP_JOYPAD1);
-      // }
+      value = input_get(INP_ARKANOID);//arkanoid controller always in port 2
       break;
 
    default:

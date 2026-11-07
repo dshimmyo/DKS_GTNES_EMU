@@ -44,6 +44,7 @@
 
 using namespace std;
 extern TFTDriver tft;
+extern uint8_t g_paddle_requested;
 extern "C" int get_gamepad_state();
 extern "C" uint8_t read_internal_adc_vaus();
 
@@ -463,9 +464,9 @@ uint8_t MemoryReadResolve(const uint16_t address, bool stateful) {
 
 
 uint8_t MemoryRead(uint16_t address) {
-#if DEBUG
-	Serial.printf("[DEBUG] MemoryRead called at address: 0x%04X\n", address);
-#endif
+//#if DEBUG
+	//Serial.printf("[DEBUG] MemoryRead called at address: 0x%04X\n", address);
+//#endif
 	return MemoryReadResolve(address, true);
 }
 
@@ -1300,10 +1301,11 @@ ScreenBuffer* allocate_screen_buffer(int width, int height) {
 //     }
 // }
 void init_gametank_framebuffer(void) {
+  Serial.println("*** allocating frame_buffer");
     size_t fb_size = 256 * 240 * sizeof(uint16_t);
     if (!frame_buffer) {
         // Change from MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA to MALLOC_CAP_SPIRAM
-        frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_SPIRAM);
+        frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_SPIRAM);//gives priority to vram
         if (!frame_buffer) {
             Serial.println("FATAL: Failed to allocate GameTank frame_buffer in PSRAM!");
             vTaskDelete(NULL);
@@ -1384,10 +1386,11 @@ void update_inputs() {
     joysticks->SetHeldButtons(mask);
  		//if (hw_buttons & NES_A) Serial.println("Gametank A pressed");
     
+    if (g_paddle_requested){
 		// Read paddle position and route to GameTank paddle encoder
-    // uint8_t paddle_val = read_internal_adc_vaus();
-    // joysticks.SetPaddleBitsDirect(paddle_val);
-
+    uint8_t paddle_val = read_internal_adc_vaus();
+    joysticks->SetPaddleBitsDirect(paddle_val);
+    } 
     // Synchronize fire button with A
     // bool a_pressed = (hw_buttons & NES_A) != 0;
     // joysticks.SetPaddleAButtonDirect(a_pressed);
@@ -1461,7 +1464,10 @@ int gametank_main(void) {
 
     // 1. Allocate the tiny struct shell itself in internal RAM
     system_state = (SystemState *)heap_caps_malloc(sizeof(SystemState), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    if (!system_state) system_state = (SystemState *)heap_caps_malloc(sizeof(SystemState), MALLOC_CAP_SPIRAM);
+    if (!system_state) {
+      Serial.println("*** SystemState falling back to slow SPIRAM");
+      system_state = (SystemState *)heap_caps_malloc(sizeof(SystemState), MALLOC_CAP_SPIRAM);
+    }
     if (!system_state) {
         Serial.println("FATAL: Failed to allocate SystemState shell anywhere!");
         vTaskDelete(NULL);
@@ -1497,6 +1503,7 @@ int gametank_main(void) {
     }
     Serial.println("*** AudioCoprocessor Initialized");
     if (osd_init_sound() != 0) Serial.println("[OSD] Sound Init FAILED"); 
+    osd_init_fast_adc();
     #if !GAMETANK_AUDIO
     Serial.println("*** AudioCoprocessor Muted");
     soundcard->Mute();
