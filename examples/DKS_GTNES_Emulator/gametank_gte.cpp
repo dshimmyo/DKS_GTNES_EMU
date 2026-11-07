@@ -1608,6 +1608,9 @@ int gametank_main(void) {
     } else {
         PauseEmulation();
     }
+    // Frame skip configuration
+    const int target_frame_skip = 1; // 0 = render every frame, 1 = skip every other frame, etc.
+    int frame_skip_tracker = 0;
 
     Serial.println("*** GameTank runtime execution loop start");
 
@@ -1643,7 +1646,6 @@ int gametank_main(void) {
                 cpu_core->Run(intended_cycles, timekeeper.totalCyclesCount);
             }
 
-            // Fixed the typo here
             timekeeper.actual_cycles = timekeeper.totalCyclesCount - timekeeper.actual_cycles;
 
             if(cpu_core->illegalOpcode) {
@@ -1668,11 +1670,18 @@ int gametank_main(void) {
             delay(16);
         }
 
+        // Always update blitter state even if skipping visual flush
         if (blitter) {
             blitter->CatchUp();
         }
-        gt_vid_flush();
-        
+
+        // --- FRAME SKIPPING LOGIC ---
+        if (frame_skip_tracker >= target_frame_skip) {
+            gt_vid_flush(); // Push pixels over SPI only on allowed frames
+            frame_skip_tracker = 0;
+        } else {
+            frame_skip_tracker++; // Skip video output this frame to reclaim CPU time for audio/logic
+        }
         frame_count++;
         uint32_t current_time = millis();
         if (current_time - last_fps_time >= 1000) {
@@ -1681,9 +1690,7 @@ int gametank_main(void) {
             last_fps_time = current_time;
         }
 
-
-        // Yield slightly to let FreeRTOS background tasks (WiFi/BLE/IDLE) breathe
-       // vTaskDelay(1);
+        // Remove vTaskDelay(1) entirely from hot loop to prevent artificial throttling
     }
 
     Serial.println("*** GameTank runtime execution loop end");
