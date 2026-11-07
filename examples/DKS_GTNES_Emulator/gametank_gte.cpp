@@ -384,7 +384,7 @@ void UpdateFlashShiftRegister(uint8_t nextVal) {
 	}
 }
 
-uint8_t IRAM_ATTR MemoryRead_Flash2M(uint16_t address) {  
+uint8_t MemoryRead_Flash2M(uint16_t address) {  
     // Fixed upper bank ($C000 - $FFFF): GameTank 2MB uses Bank 127 (or Bank 255)
     if (address >= 0xC000) {
         uint8_t *fixed_bank = get_rom_bank(127);
@@ -400,7 +400,7 @@ uint8_t IRAM_ATTR MemoryRead_Flash2M(uint16_t address) {
     return 0xFF;
 }
 
-uint8_t IRAM_ATTR MemoryRead_Unknown(uint16_t address) {
+uint8_t MemoryRead_Unknown(uint16_t address) {
 	//If cartridge_state->size is smaller than unbanked ROM range, align end with 0xFFFF and wrap
 	//If cartridge_state->size is bigger than unbanked ROM range, access mainWindow at end of file.
 	//TODO: Decide if unknown ROM type should just terminate emulator :P
@@ -415,7 +415,7 @@ uint8_t* GetRAM(const uint16_t address) {
 	return &(system_state->ram[FULL_RAM_ADDRESS(address & 0x1FFF)]);
 }
 
-uint8_t IRAM_ATTR MemoryReadResolve(const uint16_t address, bool stateful) {
+uint8_t MemoryReadResolve(const uint16_t address, bool stateful) {
     // DO NOT use Serial.print or Serial.flush() here during normal execution!
     
     if(address & 0x8000) { // $8000 to $FFFF (ROM Space)
@@ -450,23 +450,11 @@ uint8_t IRAM_ATTR MemoryReadResolve(const uint16_t address, bool stateful) {
         // Player 2 Controller Read
         return joysticks ? joysticks->read(1, stateful) : 0xFF;
     }
-    // } else if((address == 0x2008) || (address == 0x2009)) {
-    //     // Return joystick states (ensure joysticks->read is implemented when ready)
-    //     return 0; 
-    // }
-
-    // if(stateful) {
-    //     // Safe to print here since hitting open bus is rare/unintended
-    //     printf("Attempted to read write-only or open bus device: %x\n", address);
-    // }
     return open_bus();
 }
 
 
-uint8_t IRAM_ATTR MemoryRead(uint16_t address) {
-//#if DEBUG
-	//Serial.printf("[DEBUG] MemoryRead called at address: 0x%04X\n", address);
-//#endif
+uint8_t MemoryRead(uint16_t address) {
 	return MemoryReadResolve(address, true);
 }
 
@@ -491,7 +479,7 @@ uint8_t MemorySync(uint16_t address) {
 	return MemoryRead(address);
 }
 
-void IRAM_ATTR MemoryWrite(uint16_t address, uint8_t value) {
+void MemoryWrite(uint16_t address, uint8_t value) {
   if(address & 0x8000) {
     if(loadedRomType == RomType::FLASH2M_RAM32K) {
       if(!(address & 0x4000)) {
@@ -1319,7 +1307,11 @@ ScreenBuffer* allocate_screen_buffer(int width, int height) {
 // }
 void init_gametank_framebuffer(void) {
   Serial.println("*** allocating frame_buffer");
+    #if RENDER_SCALE_2X
     size_t fb_size = 256 * 240 * sizeof(uint16_t);
+    #else
+    size_t fb_size = 128 * 120 * sizeof(uint16_t);
+    #endif
     if (!frame_buffer) {
         // Change from MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA to MALLOC_CAP_SPIRAM
         frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_SPIRAM);//gives priority to vram
@@ -1350,34 +1342,72 @@ inline uint16_t convert_gt_color_to_rgb565(uint8_t index, uint16_t palette_selec
     return (rgb565 >> 8) | (rgb565 << 8);
 }
 
-void gametank_osd_blit(ScreenBuffer *surface, uint16_t current_palette_select) {
+void IRAM_ATTR gametank_osd_blit(ScreenBuffer *surface, uint16_t current_palette_select) {
     if (!surface || !frame_buffer) return;
 
-    uint32_t *dst32 = (uint32_t *)frame_buffer;
     uint8_t *src_pixels = surface->pixels;
+
+#if RENDER_SCALE_2X
+    // 2X SCALING PATH: Target is 256x240 (512 bytes / 128 uint32_t words per row)
+    uint32_t *dst32 = (uint32_t *)frame_buffer;
+
+    for (int y = 0; y < GT_HEIGHT; y++) {
+        // Skip off-screen vertical lines if matching the put_pixel32 early cull
+        if (y < 4 || y > 123) continue;
+
+        // Calculate base index for row y (2 rows per source line, 128 words wide)
+        int base_row_word = (y - 4) * 256; 
+
+        for (int x = 0; x < GT_WIDTH; x++) {
+            uint16_t raw_color = convert_gt_color_to_rgb565(src_pixels[y * GT_WIDTH + x], current_palette_select);
+            uint16_t swapped = (raw_color >> 8) | (raw_color << 8);
+            
+            // Duplicate pixel horizontally into a 32-bit word (2 pixels wide)
+            uint32_t color32 = (swapped << 16) | swapped;
+
+            // Write 2x2 block
+            dst32[base_row_word + x] = color32;       // Top 2 pixels
+            dst32[base_row_word + x + 128] = color32; // Bottom 2 pixels (stride 128 words)
+        }
+    }
+
+#else
+    // NATIVE 1:1 PATH: Target is 128x128 (256 bytes / 64 uint32_t words per row)
+    uint32_t *dst32 = (uint32_t *)frame_buffer;
 
     for (int y = 0; y < GT_HEIGHT; y++) {
         for (int x = 0; x < GT_WIDTH; x += 2) {
             uint16_t p0 = convert_gt_color_to_rgb565(src_pixels[y * GT_WIDTH + x], current_palette_select);
             uint16_t p1 = convert_gt_color_to_rgb565(src_pixels[y * GT_WIDTH + x + 1], current_palette_select);
 
+            // Byte swap for SPI display controller
+            p0 = (p0 >> 8) | (p0 << 8);
+            p1 = (p1 >> 8) | (p1 << 8);
+
             *dst32++ = p0 | ((uint32_t)p1 << 16);
         }
     }
+#endif
 }
 
 void gt_vid_flush() {
     static unsigned long last_display_update = 0;
     unsigned long now = micros();
-
+    
     if (now - last_display_update >= 16666) {
         if (frame_buffer) {
+          #if RENDER_SCALE_2X
             // Center the 256x240 image on your 320x240 display
             int x_offset = (DISPLAY_WIDTH - 256) / 2;
             int y_offset = (DISPLAY_HEIGHT - 240) / 2;
             
             // Push 256 and 240 instead of GT_WIDTH/GT_HEIGHT
             ::tft.pushImageGameTank(x_offset, y_offset, 256, 240, frame_buffer);
+          #else
+            int x_offset = (DISPLAY_WIDTH - 128) / 2;
+            int y_offset = (DISPLAY_HEIGHT - 120) / 2;
+            ::tft.pushImageGameTank(x_offset, y_offset, 128, 120, frame_buffer);
+          #endif
         }
         last_display_update = now;
     }

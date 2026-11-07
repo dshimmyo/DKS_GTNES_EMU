@@ -12,33 +12,34 @@ uint32_t get_pixel32( ScreenBuffer *surface, int x, int y )
 }
 
 // Add IRAM_ATTR to run this from fast internal RAM instead of Flash
+// Define scaling mode: 1 for 2x upscale, 0 for native resolution
 void IRAM_ATTR put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color) {
     if (!frame_buffer) return;
 
-    // Early Cull: Since y maps to (y*2)-8, y=0,1,2,3 and y=124,125,126,127 
-    // are entirely off the 240px screen. Drop them immediately.
-    // Also protect against out-of-bounds X.
+#if RENDER_SCALE_2X
+    // --- 2X SCALING PATH ---
     if (y < 4 || y > 123 || x > 127) return;
 
-    // Endian swap
     uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
-
-    // 32-bit write trick: Pack two 16-bit pixels into a single 32-bit variable
-    // This allows us to draw two horizontal pixels at exactly the same time.
     uint32_t color32 = (swapped_color << 16) | swapped_color;
 
-    // Direct Memory Offset Math (No Loops)
-    // Cast frame_buffer to 32-bit so each index moves by 2 pixels
     uint32_t* fb32 = (uint32_t*)frame_buffer;
-    
-    // (y - 4) shifts the starting Y down to 0.
-    // * 256 moves down by rows (in 32-bit indexing, 256 is exactly 2 rows of 256 pixels)
     int base_idx_32 = ((y - 4) * 256) + x;
 
-    // Write top 2 pixels
     fb32[base_idx_32] = color32;
-    // Write bottom 2 pixels (stride is 128 32-bit words for a 256-pixel width row)
-    fb32[base_idx_32 + 128] = color32;
+    fb32[base_idx_32 + 128] = color32; // Vertical duplication
+
+#else
+    // --- NATIVE 1:1 PATH ---
+    // Assuming native dimensions (e.g., 128x120 or standard GameTank native width)
+    if (y >= GT_HEIGHT || x >= GT_WIDTH) return;
+
+    uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
+    uint16_t* fb16 = (uint16_t*)frame_buffer;
+    
+    int base_idx_16 = (y * GT_WIDTH) + x;
+    fb16[base_idx_16] = swapped_color;
+#endif
 }
 
 uint8_t get_pixel8(ScreenBuffer *surface, int x, int y) {
