@@ -1259,6 +1259,8 @@ ScreenBuffer* allocate_screen_buffer(int width, int height) {
 
 void init_gametank_framebuffer(void) {
     // Allocate for the SCALED 256x240 size, not 128x128
+		Serial.println("*** allocating frame_buffer");
+
     size_t fb_size = 256 * 240 * sizeof(uint16_t);
     if (!frame_buffer) {
         frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
@@ -1350,7 +1352,6 @@ void update_inputs() {
     // joysticks.SetPaddleAButtonDirect(a_pressed);
 }
 
-//#define DEBUGRED
 
 int gametank_main(void) {
 		Serial.println("*** gametank_main start");
@@ -1362,31 +1363,63 @@ int gametank_main(void) {
 		::tft.gametank_set_16bit_mode();
 		::tft.init_gametank_dma_buffers();
 		//Allocate the memory for the GameTank screen
-		Serial.println("*** allocating frame_buffer");
     gametank::init_gametank_framebuffer();
-
-#ifdef DEBUGRED
-		// 0xF800 is Red. We swap the bytes so the ESP32 stores it as [0xF8, 0x00] in RAM
-		uint16_t debug_color = 0xF800;
-		uint16_t swapped_red = (debug_color >> 8) | (debug_color << 8); 
-
-		// Fill the scaled 256x240 buffer
-		for (int i = 0; i < 256 * 240; i++) {
-				frame_buffer[i] = swapped_red;
-		}
-#endif
 
     gametank_console.refresh_rate = 60;
     gametank_console.quit = false;
 
-		system_state = (SystemState *)heap_caps_malloc(sizeof(SystemState), MALLOC_CAP_SPIRAM);
+		// 1. Allocate the tiny struct shell itself in internal RAM
+		system_state = (SystemState *)heap_caps_malloc(sizeof(SystemState), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 		if (!system_state) {
-				Serial.println("Failed to allocate system_state in PSRAM!");
-				vTaskDelete(NULL); // Safely kill the task instead of crashing the ESP32
-				while(1);
+				Serial.println("Failed to allocate SystemState shell!");
+				vTaskDelete(NULL);
 		}
 		memset(system_state, 0, sizeof(SystemState));
-		Serial.println("*** system_state allocated in SPIRAM");
+
+		Serial.printf("Internal Free: %d bytes\n", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+		Serial.printf("Internal Largest Block: %d bytes\n", heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+
+		// 2. Allocate 6502 main memory to FAST Internal RAM
+		system_state->ram = (uint8_t *)heap_caps_malloc(RAMSIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+		if (system_state->ram) memset(system_state->ram, 0, RAMSIZE);
+		if (!system_state->ram) {
+				Serial.println("FATAL: Failed to allocate 6502 RAM in Internal Memory!");
+				vTaskDelete(NULL);
+		}
+
+		// 3. Allocate Video RAM to FAST Internal RAM
+		system_state->vram = (uint8_t *)heap_caps_malloc(VRAM_BUFFER_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+		if (system_state->vram) memset(system_state->vram, 0, VRAM_BUFFER_SIZE);
+		if (!system_state->vram) {
+				Serial.println("FATAL: Failed to allocate VRAM in Internal Memory!");
+				vTaskDelete(NULL);
+		}
+		// 4. Allocate massive Graphics RAM to PSRAM
+		system_state->gram = (uint8_t *)heap_caps_malloc(GRAM_BUFFER_SIZE, MALLOC_CAP_SPIRAM);
+		if (system_state->gram) memset(system_state->gram, 0, GRAM_BUFFER_SIZE);
+		if (!system_state->gram) {
+				Serial.println("FATAL: Failed to allocate GRAM in PSRAM!");
+				vTaskDelete(NULL);
+		}
+		// 5. Allocate initialization tracker to PSRAM (or remove it if unused)
+		system_state->ram_initialized = (bool *)heap_caps_malloc(RAMSIZE, MALLOC_CAP_SPIRAM);
+		if (system_state->ram_initialized) memset(system_state->ram_initialized, 0, RAMSIZE);
+
+		Serial.println("*** system_state memory successfully split and allocated!");
+
+    // Now initialize hardware and create the CPU core so loadedRomType is already FLASH2M
+    // soundcard = new AudioCoprocessor();
+		void* acp_memory = heap_caps_malloc(sizeof(AudioCoprocessor), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+		if (acp_memory) {
+				soundcard = new (acp_memory) AudioCoprocessor(); // Placement new
+		} else {
+				Serial.println("Failed to allocate AudioCoprocessor in Internal RAM!");
+		}
+
+    Serial.println("*** AudioCoprocessor Initialized");
+		if (osd_init_sound() != 0) { 
+    Serial.println("[OSD] Sound Init FAILED"); 
+  	}
 
     cartridge_state = (CartridgeState*)heap_caps_malloc(sizeof(CartridgeState), MALLOC_CAP_SPIRAM);
     if (!cartridge_state) return -1;
@@ -1457,20 +1490,6 @@ int gametank_main(void) {
     // Load the ROM file and set loadedRomType FIRST
     //LoadRomFile("/brickgame.gtr");
 		LoadRomFile(gametank_console.filename);
-
-    // Now initialize hardware and create the CPU core so loadedRomType is already FLASH2M
-    // soundcard = new AudioCoprocessor();
-		void* acp_memory = heap_caps_malloc(sizeof(AudioCoprocessor), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-		if (acp_memory) {
-				soundcard = new (acp_memory) AudioCoprocessor(); // Placement new
-		} else {
-				Serial.println("Failed to allocate AudioCoprocessor in Internal RAM!");
-		}
-
-    Serial.println("*** AudioCoprocessor Initialized");
-		if (osd_init_sound() != 0) { 
-    Serial.println("[OSD] Sound Init FAILED"); 
-  	}
 
     // Ensure all global state structs are fully ready before instantiating the CPU
     if (!system_state || !cartridge_state || !cartridge_state->ff_bank) {

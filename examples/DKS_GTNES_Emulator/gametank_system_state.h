@@ -31,11 +31,11 @@ struct SystemState {
     bool dma_control_irq;
     uint8_t banking;
 
-    uint8_t ram[RAMSIZE];
-    bool ram_initialized[RAMSIZE];
-
-    uint8_t vram[VRAM_BUFFER_SIZE];
-    uint8_t gram[GRAM_BUFFER_SIZE];
+    // Converted from arrays to pointers
+    uint8_t* ram;
+    bool* ram_initialized;
+    uint8_t* vram;
+    uint8_t* gram;
     
     uint8_t VIA_regs[16];
 };
