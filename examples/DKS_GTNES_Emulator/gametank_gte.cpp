@@ -1354,76 +1354,97 @@ void update_inputs() {
 
 
 int gametank_main(void) {
-		Serial.println("*** gametank_main start");
-		Serial.println("*** Set display to 16-bit mode");
-		update_palette_lut();
+    Serial.println("*** gametank_main start");
+    Serial.println("*** Set display to 16-bit mode");
+    update_palette_lut();
 
-		//Disable 12-bit mode if active:
-		// 0x3A is the COLMOD (Pixel Format Set) register
-		::tft.gametank_set_16bit_mode();
-		::tft.init_gametank_dma_buffers();
-		//Allocate the memory for the GameTank screen
+    //Disable 12-bit mode if active:
+    // 0x3A is the COLMOD (Pixel Format Set) register
+    ::tft.gametank_set_16bit_mode();
+    ::tft.init_gametank_dma_buffers();
+    
+    //Allocate the memory for the GameTank screen
     gametank::init_gametank_framebuffer();
 
     gametank_console.refresh_rate = 60;
     gametank_console.quit = false;
 
-		// 1. Allocate the tiny struct shell itself in internal RAM
-		system_state = (SystemState *)heap_caps_malloc(sizeof(SystemState), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-		if (!system_state) {
-				Serial.println("Failed to allocate SystemState shell!");
-				vTaskDelete(NULL);
-		}
-		memset(system_state, 0, sizeof(SystemState));
+    // 1. Allocate the tiny struct shell itself in internal RAM (Fallback to PSRAM just in case)
+    system_state = (SystemState *)heap_caps_malloc(sizeof(SystemState), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!system_state) {
+        system_state = (SystemState *)heap_caps_malloc(sizeof(SystemState), MALLOC_CAP_SPIRAM);
+    }
+    if (!system_state) {
+        Serial.println("FATAL: Failed to allocate SystemState shell anywhere!");
+        vTaskDelete(NULL);
+    }
+    memset(system_state, 0, sizeof(SystemState));
 
-		Serial.printf("Internal Free: %d bytes\n", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
-		Serial.printf("Internal Largest Block: %d bytes\n", heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    Serial.printf("Internal Free: %d bytes\n", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+    Serial.printf("Internal Largest Block: %d bytes\n", heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
 
-		// 2. Allocate 6502 main memory to FAST Internal RAM
-		system_state->ram = (uint8_t *)heap_caps_malloc(RAMSIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-		if (system_state->ram) memset(system_state->ram, 0, RAMSIZE);
-		if (!system_state->ram) {
-				Serial.println("FATAL: Failed to allocate 6502 RAM in Internal Memory!");
-				vTaskDelete(NULL);
-		}
+    // 2. Allocate 6502 main memory (Try FAST Internal RAM, fallback to PSRAM)
+    system_state->ram = (uint8_t *)heap_caps_malloc(RAMSIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!system_state->ram) {
+        Serial.println("WARNING: Internal RAM full! Falling back to PSRAM for 6502 RAM.");
+        system_state->ram = (uint8_t *)heap_caps_malloc(RAMSIZE, MALLOC_CAP_SPIRAM);
+    }
+    if (!system_state->ram) {
+        Serial.println("FATAL: Failed to allocate 6502 RAM anywhere!");
+        vTaskDelete(NULL);
+    }
+    memset(system_state->ram, 0, RAMSIZE);
 
-		// 3. Allocate Video RAM to FAST Internal RAM
-		system_state->vram = (uint8_t *)heap_caps_malloc(VRAM_BUFFER_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-		if (system_state->vram) memset(system_state->vram, 0, VRAM_BUFFER_SIZE);
-		if (!system_state->vram) {
-				Serial.println("FATAL: Failed to allocate VRAM in Internal Memory!");
-				vTaskDelete(NULL);
-		}
-		// 4. Allocate massive Graphics RAM to PSRAM
-		system_state->gram = (uint8_t *)heap_caps_malloc(GRAM_BUFFER_SIZE, MALLOC_CAP_SPIRAM);
-		if (system_state->gram) memset(system_state->gram, 0, GRAM_BUFFER_SIZE);
-		if (!system_state->gram) {
-				Serial.println("FATAL: Failed to allocate GRAM in PSRAM!");
-				vTaskDelete(NULL);
-		}
-		// 5. Allocate initialization tracker to PSRAM (or remove it if unused)
-		system_state->ram_initialized = (bool *)heap_caps_malloc(RAMSIZE, MALLOC_CAP_SPIRAM);
-		if (system_state->ram_initialized) memset(system_state->ram_initialized, 0, RAMSIZE);
+    // 3. Allocate Video RAM (Try FAST Internal RAM, fallback to PSRAM)
+    system_state->vram = (uint8_t *)heap_caps_malloc(VRAM_BUFFER_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!system_state->vram) {
+        Serial.println("WARNING: Internal RAM full! Falling back to PSRAM for VRAM.");
+        system_state->vram = (uint8_t *)heap_caps_malloc(VRAM_BUFFER_SIZE, MALLOC_CAP_SPIRAM);
+    }
+    if (!system_state->vram) {
+        Serial.println("FATAL: Failed to allocate VRAM anywhere!");
+        vTaskDelete(NULL);
+    }
+    memset(system_state->vram, 0, VRAM_BUFFER_SIZE);
 
-		Serial.println("*** system_state memory successfully split and allocated!");
+    // 4. Allocate massive Graphics RAM strictly to PSRAM
+    system_state->gram = (uint8_t *)heap_caps_malloc(GRAM_BUFFER_SIZE, MALLOC_CAP_SPIRAM);
+    if (!system_state->gram) {
+        Serial.println("FATAL: Failed to allocate GRAM in PSRAM!");
+        vTaskDelete(NULL);
+    }
+    memset(system_state->gram, 0, GRAM_BUFFER_SIZE);
 
-    // Now initialize hardware and create the CPU core so loadedRomType is already FLASH2M
-    // soundcard = new AudioCoprocessor();
-		void* acp_memory = heap_caps_malloc(sizeof(AudioCoprocessor), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-		if (acp_memory) {
-				soundcard = new (acp_memory) AudioCoprocessor(); // Placement new
-		} else {
-				Serial.println("Failed to allocate AudioCoprocessor in Internal RAM!");
-		}
+    // 5. Allocate initialization tracker to PSRAM
+    system_state->ram_initialized = (bool *)heap_caps_malloc(RAMSIZE, MALLOC_CAP_SPIRAM);
+    if (system_state->ram_initialized) {
+        memset(system_state->ram_initialized, 0, RAMSIZE);
+    }
+
+    Serial.println("*** system_state memory successfully split and allocated!");
+
+    // 6. Initialize hardware and create the CPU core
+    // Try FAST Internal RAM, fallback to PSRAM for Audio Coprocessor
+    void* acp_memory = heap_caps_malloc(sizeof(AudioCoprocessor), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!acp_memory) {
+        Serial.println("WARNING: Internal RAM full! Falling back to PSRAM for AudioCoprocessor.");
+        acp_memory = heap_caps_malloc(sizeof(AudioCoprocessor), MALLOC_CAP_SPIRAM);
+    }
+    
+    if (acp_memory) {
+        soundcard = new (acp_memory) AudioCoprocessor(); // Placement new
+    } else {
+        Serial.println("FATAL: Failed to allocate AudioCoprocessor anywhere!");
+        vTaskDelete(NULL);
+    }
 
     Serial.println("*** AudioCoprocessor Initialized");
-		if (osd_init_sound() != 0) { 
-    Serial.println("[OSD] Sound Init FAILED"); 
-  	}
+    if (osd_init_sound() != 0) { 
+        Serial.println("[OSD] Sound Init FAILED"); 
+    }
 
     cartridge_state = (CartridgeState*)heap_caps_malloc(sizeof(CartridgeState), MALLOC_CAP_SPIRAM);
     if (!cartridge_state) return -1;
-
     // Explicitly initialize fields instead of using memset
     cartridge_state->size = 0;
     cartridge_state->rom = nullptr;
