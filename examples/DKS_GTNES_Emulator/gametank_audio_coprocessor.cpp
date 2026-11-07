@@ -57,6 +57,9 @@ AudioCoprocessor::AudioCoprocessor() {
     Init(44100);
 }
 
+void AudioCoprocessor::Mute() {
+    state.isMuted = true;
+}
 void AudioCoprocessor::Init(uint32_t sampleRate) {
     state.clksPerHostSample = 315000000 / (88 * sampleRate);
 }

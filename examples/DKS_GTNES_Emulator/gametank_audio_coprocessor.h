@@ -41,7 +41,6 @@ public:
     static ACPState* singleton_acp_state;
     
     AudioCoprocessor();
-    
     void Init(uint32_t sampleRate = 44100);
     void ram_write(uint16_t address, uint8_t value);
     uint8_t ram_read(uint16_t address);
@@ -54,6 +53,9 @@ public:
     
     // Legacy callback wrapper
     static void fill_audio(void *udata, uint8_t *stream, int len);
+
+    void Mute(); 
+
 };
 
 } // namespace gametank
