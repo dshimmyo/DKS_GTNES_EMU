@@ -20,7 +20,7 @@
 // 44100 Hz / 60 FPS = 735 samples. Add margin for timing jitter.
 #define AUDIO_SAMPLE_RATE 44100 //44100//22050 //16000
 #define AUDIO_VOLUME 200 //up to 200
-#define DMA_BUFFER_COUNT 2//4//8
+#define DMA_BUFFER_COUNT 4//8 //2 sounds okay but makes the framerate suffer on nes
 #define DMA_BUFFER_LENGTH (AUDIO_SAMPLE_RATE/60) + 128 //799//512//256
 
 #define NES_A 0x01
