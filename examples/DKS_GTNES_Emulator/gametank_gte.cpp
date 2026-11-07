@@ -770,146 +770,7 @@ void doRamDump() {
 int currentPaddleRawValue = 0;//could be used for esp32s3 , remap raw value (-32768 to 32767) to be 0 to 65535
 
 void refreshScreen() {//builds graphical pane using framebuffer texture
-	//SDL_Rect src, dest, viewport_dest;
-	// int scr_w, scr_h;
-	// src.x = 0;
-	// src.y = (system_state->dma_control & DMA_VID_OUT_PAGE_BIT) ? GT_HEIGHT : 0;
-	// src.w = GT_WIDTH;
-	// src.h = GT_HEIGHT;
-	//SDL_GetWindowSize(mainWindow, &scr_w, &scr_h);
-	// int scale_h = scr_h / GT_HEIGHT;
-	// int scale_w = (scr_w * VIEWPORT_ASPECT_H) / (GT_HEIGHT * VIEWPORT_ASPECT_W);
-	// int scale = min(scale_h, scale_w);
-	// if(scale < MIN_DISPLAY_SCALE) scale = MIN_DISPLAY_SCALE;
-	// viewport_dest.w = viewport_width(scale);
-	// viewport_dest.h = viewport_height(scale);
-	// viewport_dest.x = (scr_w - viewport_dest.w) / 2;
-	// viewport_dest.y = (scr_h - viewport_dest.h) / 2;
-	// dest.w = GT_WIDTH * scale;
-	// dest.h = GT_HEIGHT * scale;
-	// dest.x = viewport_dest.x + (viewport_dest.w - dest.w) / 2;
-	// dest.y = viewport_dest.y;
-	// SDL_UpdateTexture(framebufferTexture, NULL, vRAM_Surface->pixels, vRAM_Surface->pitch);
 
-	// SDL_RenderClear(mainRenderer);
-	// SDL_RenderCopy(mainRenderer, framebufferTexture, &src, &dest);
-
-	// if(grid_mode != GRID_NONE && scale >= MIN_DISPLAY_SCALE) {
-	// 	static const Uint8 grid_alphas[] = { 0, 64, 128, 255 };
-	// 	rebuildGridOverlay(scale);
-	// 	SDL_SetTextureAlphaMod(gridOverlayTexture, grid_alphas[grid_mode]);
-	// 	SDL_SetTextureBlendMode(gridOverlayTexture, SDL_BLENDMODE_BLEND);
-	// 	SDL_RenderCopy(mainRenderer, gridOverlayTexture, NULL, &dest);
-	// }
-	
-	// src.x = GT_WIDTH-1;
-	// src.w = 1;
-	// dest.w = dest.w * 86.0 / 512.0;
-	// dest.x -= dest.w;
-
-	//SDL_RenderCopy(mainRenderer, framebufferTexture, &src, &dest);
-
-	// dest.x += dest.w + dest.h;
-
-	//SDL_RenderCopy(mainRenderer, framebufferTexture, &src, &dest);
-
-//#if !defined(WASM_BUILD)
-	// ImGui::SetCurrentContext(main_imgui_ctx);
-  //   ImGui_ImplSDLRenderer2_NewFrame();
-  //   ImGui_ImplSDL2_NewFrame();
-	// ImGui::NewFrame();
-	// if(showMenu) {
-	// 	if(ImGui::BeginMainMenuBar()) {
-	// 		if (ImGui::BeginMenu("File")) {
-	// 			if(ImGui::MenuItem("Open Rom")) {
-	// 				const char* rom_file_name = open_rom_dialog();
-	// 				if(rom_file_name) {
-	// 					LoadRomFile(rom_file_name);
-	// 				}	
-	// 			}
-	// 			if(ImGui::MenuItem("Exit")) {
-	// 				running = false;
-	// 			}
-	// 			ImGui::EndMenu();
-	// 		}
-	// 		if(ImGui::BeginMenu("Settings")) {
-	// 			if(ImGui::MenuItem("Controllers")) {
-	// 				toggleControllerOptionsWindow();
-	// 			}
-	// 			ImGui::MenuItem("Toggle Instant Blits", NULL, &(blitter->instant_mode));
-	// 			ImGui::SliderInt("Volume", &AudioCoprocessor::singleton_acp_state->volume, 0, 256);
-	// 			ImGui::Checkbox("Mute", &AudioCoprocessor::singleton_acp_state->isMuted);
-	// 			if (ImGui::BeginMenu("Paddle Support")) {
-	// 				if (ImGui::Checkbox("Enable Mouse Paddle", &mouse_paddle_enabled)) {
-	// 					joysticks->SetHeldButtons(0);//clear bits on change just in case
-	// 				}
-	// 				if (ImGui::Checkbox("Enable Joystick Paddle", &joystick_paddle_enabled)) {
-	// 					joysticks->SetHeldButtons(0);//clear bits on change just in case
-	// 				}
-	// 				ImGui::EndMenu();
-	// 			}
-	// 			if(ImGui::BeginMenu("Pallete")) {
-	// 				ImGui::RadioButton("Unscaled Capture", &palette_select, PALETTE_SELECT_CAPTURE);
-	// 				ImGui::RadioButton("Full Contrast", &palette_select, PALETTE_SELECT_SCALED);
-	// 				ImGui::RadioButton("Cheap HDMI converter", &palette_select, PALETTE_SELECT_HDMI);
-	// 				ImGui::RadioButton("Flawed Theory (Legacy)", &palette_select, PALETTE_SELECT_OLD);
-	// 				ImGui::EndMenu();
-	// 			}
-	// 			if(ImGui::BeginMenu("Scale")) {
-	// 				int prev_scale = display_scale;
-	// 				ImGui::RadioButton("2x", &display_scale, 2);
-	// 				ImGui::RadioButton("3x", &display_scale, 3);
-	// 				ImGui::RadioButton("4x", &display_scale, 4);
-	// 				ImGui::RadioButton("5x", &display_scale, 5);
-	// 				ImGui::RadioButton("6x", &display_scale, 6);
-	// 				if(display_scale != prev_scale && !isFullScreen) {
-	// 					SDL_SetWindowSize(mainWindow, viewport_width(display_scale), viewport_height(display_scale));
-	// 				}
-	// 				ImGui::EndMenu();
-	// 			}
-	// 			if(ImGui::BeginMenu("Grid")) {
-	// 				ImGui::RadioButton("No grid", &grid_mode, GRID_NONE);
-	// 				ImGui::RadioButton("25% opacity", &grid_mode, GRID_25);
-	// 				ImGui::RadioButton("50% opacity", &grid_mode, GRID_50);
-	// 				ImGui::RadioButton("Full black grid", &grid_mode, GRID_FULL);
-	// 				ImGui::EndMenu();
-	// 			}
-	// 			ImGui::EndMenu();
-	// 		}
-	// 		if(ImGui::BeginMenu("Tools")) {
-	// 			if(ImGui::MenuItem("Profiler (F12)")) {
-	// 				toggleProfilerWindow();
-	// 			}
-	// 			if(ImGui::MenuItem("Memory Browser (F9)")) {
-	// 				toggleMemBrowserWindow();
-	// 			}
-	// 			if(ImGui::MenuItem("VRAM Viewer (F10)")) {
-	// 				toggleVRAMWindow();
-	// 			}
-	// 			if(ImGui::MenuItem("Code Stepper (F7)")) {
-	// 				toggleSteppingWindow();
-	// 			}
-	// 			if(ImGui::MenuItem("Patching Window")) {
-	// 				togglePatchingWindow();
-	// 			}
-	// 			if(ImGui::MenuItem("Update Patches")) {
-	// 				gameconfig->UpdateAllPatches(cartridge_state->rom);
-	// 			}
-	// 			if(ImGui::MenuItem("Dump RAM to file (F6)")) {
-	// 				doRamDump();
-	// 			}
-	// 			if(ImGui::MenuItem("Deep Profile Single Vsync")) {
-	// 				vsyncProfileArmed = true;
-	// 			}
-	// 			ImGui::EndMenu();
-	// 		}
-	// 		ImGui::EndMainMenuBar();
-	// 	}
-
-	// }
-	//ImGui::Render();
-	//ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), mainRenderer);
-	//SDL_RenderPresent(mainRenderer);
 }
 
 char titlebuf[256];
@@ -1518,14 +1379,14 @@ int gametank_main(void) {
     gametank_console.refresh_rate = 60;
     gametank_console.quit = false;
 
-		// Allocate SystemState in PSRAM
 		system_state = (SystemState *)heap_caps_malloc(sizeof(SystemState), MALLOC_CAP_SPIRAM);
 		if (!system_state) {
-				// Handle allocation failure (PSRAM missing or disabled)
-				return -1;
+				Serial.println("Failed to allocate system_state in PSRAM!");
+				vTaskDelete(NULL); // Safely kill the task instead of crashing the ESP32
+				while(1);
 		}
 		memset(system_state, 0, sizeof(SystemState));
-		Serial.println("*** system_state allocated");
+		Serial.println("*** system_state allocated in SPIRAM");
 
     cartridge_state = (CartridgeState*)heap_caps_malloc(sizeof(CartridgeState), MALLOC_CAP_SPIRAM);
     if (!cartridge_state) return -1;
@@ -1541,13 +1402,6 @@ int gametank_main(void) {
         cartridge_state->banks[i] = nullptr;
     }
     Serial.println("*** cartridge_state allocated");
-
-		// if (psramFound()) {
-		// 		Serial.printf("PSRAM is initialized. Free heap: %d bytes\n", ESP.getFreeHeap());
-		// 		Serial.printf("Free PSRAM: %d bytes\n", ESP.getFreePsram());
-		// } else {
-		// 		Serial.println("ERROR: PSRAM is NOT initialized or detected!");
-		// }
 
 		Serial.println("*** Initialize fallback 0xFF bank ");
     if (!cartridge_state->ff_bank) {
@@ -1605,7 +1459,14 @@ int gametank_main(void) {
 		LoadRomFile(gametank_console.filename);
 
     // Now initialize hardware and create the CPU core so loadedRomType is already FLASH2M
-    soundcard = new AudioCoprocessor();
+    // soundcard = new AudioCoprocessor();
+		void* acp_memory = heap_caps_malloc(sizeof(AudioCoprocessor), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+		if (acp_memory) {
+				soundcard = new (acp_memory) AudioCoprocessor(); // Placement new
+		} else {
+				Serial.println("Failed to allocate AudioCoprocessor in Internal RAM!");
+		}
+
     Serial.println("*** AudioCoprocessor Initialized");
 		if (osd_init_sound() != 0) { 
     Serial.println("[OSD] Sound Init FAILED"); 
