@@ -113,7 +113,13 @@ bool paddle_touch_mode = false;
 
 gte_t gametank_console;
 
-
+// #if defined(__OPTIMIZE_SIZE__)
+// Serial.println("*** -Os ***");
+// #elif defined(__OPTIMIZE__)
+// Serial.println("*** -O1/-O2/-O3 ***");
+// #else
+// Serial.println("*** NO OPTIMIZATION ***");
+// #endif
 
 void SaveNVRAM() {
 	fstream file;
@@ -1142,15 +1148,6 @@ void init_dummy_bank() {
     }
 }
 
-// inline void switch_rom_bank(uint8_t bank_num) {
-//     cartridge_state->active_bank_num = bank_num;
-//     if (cartridge_state->banks[bank_num] != nullptr) {
-//         cartridge_state->current_bank = cartridge_state->banks[bank_num];
-//     } else {
-//         // Safe fallback: points to 0xFF buffer instead of crashing on NULL
-//         cartridge_state->current_bank = dummy_ff_bank; 
-//     }
-// }
 inline void switch_rom_bank(uint8_t bank_num) {
     cartridge_state->active_bank_num = bank_num;
     
@@ -1241,6 +1238,7 @@ int LoadRomFile(const char* filename) {
         romFile.seek(0);
         romFile.read(cartridge_state->rom, cartridge_state->size);
         cartridge_state->bank_shifter = 0; // Not used, but clean to init
+        
     } else {
         // Bank 255 boot for 2MB Flash ROMs
         uint8_t boot_bank = 255;
@@ -1522,9 +1520,22 @@ bool load_full_rom_to_psram(const char* filepath) {
 
 uint32_t frame_count = 0;
 uint32_t last_fps_time = 0;
+uint32_t coreTime = 0;
+
+
 
 int gametank_main(void) {
     Serial.println("*** gametank_main start");
+
+#if defined(__OPTIMIZE_SIZE__)
+    Serial.println("*** COMPILER: -Os (SIZE OPTIMIZED) ***");
+#elif defined(__OPTIMIZE__)
+    Serial.println("*** COMPILER: -O1/-O2/-O3 ***");
+#else
+    Serial.println("*** COMPILER: NO OPTIMIZATION ***");
+#endif
+
+
     gametank_console.refresh_rate = 60;
     gametank_console.quit = false;
 
@@ -1653,6 +1664,18 @@ int gametank_main(void) {
     LoadRomFile(gametank_console.filename);
     switch_rom_bank(0);
 
+// Now cache EEPROM8K in internal SRAM
+if (loadedRomType == RomType::EEPROM8K && cartridge_state->rom) {
+    uint8_t* internal_rom = (uint8_t*)heap_caps_malloc(8192, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (internal_rom) {
+        memcpy(internal_rom, cartridge_state->rom, 8192);
+        cartridge_state->rom = internal_rom;
+        Serial.println("*** EEPROM8K cached in internal SRAM");
+    } else {
+        Serial.println("*** WARNING: Could not cache EEPROM8K — staying in PSRAM");
+    }
+}
+
     cartridge_state->fixed_bank_internal = (uint8_t*)heap_caps_malloc(BANK_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (cartridge_state->fixed_bank_internal) {
         uint8_t* p = get_rom_bank(127);
@@ -1674,7 +1697,9 @@ int gametank_main(void) {
         nullptr,
         0
     };
-    cpu_core = new mos6502(MemoryRead, MemoryWrite, CPUStopped, MemorySync, &mainCfg);    
+    //cpu_core = new mos6502(MemoryRead, MemoryWrite, CPUStopped, MemorySync, &mainCfg);    
+    cpu_core = new mos6502(MemoryRead, MemoryWrite, CPUStopped, nullptr, &mainCfg);
+
     Serial.println("*** cpu_core Resetting");
 
     cpu_core->Reset();
@@ -1749,7 +1774,10 @@ int gametank_main(void) {
             }
             update_inputs();
             if(intended_cycles) {
+                uint32_t t0 = micros();
                 cpu_core->Run(intended_cycles, timekeeper.totalCyclesCount);
+                uint32_t t1 = micros();
+                coreTime = t1 - t0;
                 //timekeeper.totalCyclesCount += intended_cycles;  // keep frame timing intact
             }
 
@@ -1792,7 +1820,7 @@ int gametank_main(void) {
         frame_count++;
         uint32_t current_time = millis();
         if (current_time - last_fps_time >= 1000) {
-            Serial.printf("FPS: %d\n", frame_count);
+            Serial.printf("FPS: %d , Core time: %d\n", frame_count, coreTime);
             frame_count = 0;
             last_fps_time = current_time;
         }
