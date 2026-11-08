@@ -1,6 +1,12 @@
+//============================================================================
+// Name        : mos6502 (optimized for ESP32-S3, computed-goto dispatch)
+// Based on    : Gianluca Ghettini's mos6502, adapted by Clyde for GameTank
+// Optimized   : computed goto, packed status, macro-memory, locals
+//============================================================================
+
 #pragma once
 #include <stdint.h>
-#include <stddef.h>   // for NULL
+#include <stddef.h>
 
 namespace gametank {
 
@@ -74,9 +80,5 @@ private:
 
     inline void StackPush(uint8_t byte);
     inline uint8_t StackPop();
-
-		inline uint8_t fast_read(uint16_t addr);
-		inline void    fast_write(uint16_t addr, uint8_t v);
-
 };
 }

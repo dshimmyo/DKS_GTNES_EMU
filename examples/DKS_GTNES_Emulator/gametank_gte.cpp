@@ -60,6 +60,7 @@ int display_scale = 4;
 
 File romFile;
 uint16_t *frame_buffer = nullptr;
+static uint32_t blitter_calls = 0;
 
 //prototypes
 uint8_t* get_rom_bank(uint8_t bank_index);
@@ -317,6 +318,7 @@ uint16_t Palette::ConvertColor(ScreenBuffer* target, uint8_t index) {
 
 uint8_t VDMA_Read(uint16_t address) {
 	blitter->CatchUp();
+  blitter_calls++;
 	if(system_state->dma_control & DMA_COPY_ENABLE_BIT) {
 		return open_bus();
 	} else {
@@ -337,6 +339,7 @@ uint8_t VDMA_Read(uint16_t address) {
 
 void VDMA_Write(uint16_t address, uint8_t value) {
   blitter->CatchUp();
+  blitter_calls++;
   if(system_state->dma_control & DMA_COPY_ENABLE_BIT) {
     blitter->SetParam(address, value);
   } else {
@@ -604,10 +607,12 @@ void MemoryWrite(uint16_t address, uint8_t value) {
     } else {
       if((address & 0x000F) == 0x0007) {
         blitter->CatchUp();
+        blitter_calls++;
         system_state->dma_control = value;
         system_state->dma_control_irq = (system_state->dma_control & DMA_COPY_IRQ_BIT) != 0;
       } else if((address & 0x000F) == 0x0005) {
         blitter->CatchUp();
+        blitter_calls++;
         system_state->banking = value;
       } else {
         soundcard->register_write(address, value);
@@ -1521,7 +1526,7 @@ bool load_full_rom_to_psram(const char* filepath) {
 uint32_t frame_count = 0;
 uint32_t last_fps_time = 0;
 uint32_t coreTime = 0;
-
+static uint32_t coreCycles = 0;
 
 
 int gametank_main(void) {
@@ -1580,7 +1585,7 @@ int gametank_main(void) {
     }
     Serial.println("*** AudioCoprocessor Initialized");
     if (osd_init_sound() != 0) Serial.println("[OSD] Sound Init FAILED"); 
-    osd_init_fast_adc();
+    osd_init_fast_adc();//for paddle controller
     #if !GAMETANK_AUDIO
     Serial.println("*** AudioCoprocessor Muted");
     soundcard->Mute();
@@ -1734,7 +1739,7 @@ if (loadedRomType == RomType::EEPROM8K && cartridge_state->rom) {
         PauseEmulation();
     }
     // Frame skip configuration
-    const int target_frame_skip = 1; // 0 = render every frame, 1 = skip every other frame, etc.
+    const int target_frame_skip = 0; // 0 = render every frame, 1 = skip every other frame, etc.
     int frame_skip_tracker = 0;
 
     Serial.println("*** GameTank runtime execution loop start");
@@ -1774,9 +1779,10 @@ if (loadedRomType == RomType::EEPROM8K && cartridge_state->rom) {
             }
             update_inputs();
             if(intended_cycles) {
-                uint32_t t0 = micros();
+                uint32_t t0 = xthal_get_ccount();
                 cpu_core->Run(intended_cycles, timekeeper.totalCyclesCount);
-                uint32_t t1 = micros();
+                uint32_t t1 = xthal_get_ccount();
+                coreCycles = t1 - t0;
                 coreTime = t1 - t0;
                 //timekeeper.totalCyclesCount += intended_cycles;  // keep frame timing intact
             }
@@ -1807,6 +1813,7 @@ if (loadedRomType == RomType::EEPROM8K && cartridge_state->rom) {
 
         // Always update blitter state even if skipping visual flush
         if (blitter) {
+            blitter_calls++;
             blitter->CatchUp();
         }
 
@@ -1820,7 +1827,9 @@ if (loadedRomType == RomType::EEPROM8K && cartridge_state->rom) {
         frame_count++;
         uint32_t current_time = millis();
         if (current_time - last_fps_time >= 1000) {
-            Serial.printf("FPS: %d , Core time: %d\n", frame_count, coreTime);
+            Serial.printf("FPS: %d , Core time: %d, Core cycles: %u\n", frame_count, coreTime, coreCycles);
+            Serial.printf("Blitter calls/sec: %u\n", blitter_calls);
+            blitter_calls = 0;
             frame_count = 0;
             last_fps_time = current_time;
         }
