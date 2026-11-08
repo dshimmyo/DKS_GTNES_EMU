@@ -324,9 +324,9 @@ void GT_HOT mos6502::Run(int32_t cyclesRemaining, uint64_t& cycleCount,
         //  OPCODE HANDLERS
         // =========================================================
         // ---- ILLEGAL / UNUSED opcodes ----
-        op_02: op_03: op_04: op_0B: op_13: op_1B: op_22: op_23:
+        op_02: op_03: op_0B: op_13: op_1B: op_22: op_23:
         op_2B: op_33: op_3B: op_42: op_43: op_44: op_4B:
-        op_53: op_54: op_5B: op_5C: op_62: op_63: op_64: op_6B:
+        op_53: op_54: op_5B: op_5C: op_62: op_63: op_6B:
         op_73: op_7B: op_82: op_83: op_8B: op_93: op_9B: op_A3:
         op_AB: op_B3: op_BB: op_C2: op_C3: op_D3: op_D4: op_DC:
         op_E2: op_E3: op_EB: op_F3: op_F4: op_FB: op_FC:
@@ -349,6 +349,11 @@ void GT_HOT mos6502::Run(int32_t cyclesRemaining, uint64_t& cycleCount,
             m = (uint8_t)(RD(pc++) + X);
             addr = RD(m) | (RD((uint8_t)(m+1)) << 8);
             A |= RD(addr); SET_NZ(A); elapsed = 6; goto next_instr;
+
+        op_04: // TSB zp
+            addr = RD(pc++); m = RD(addr);
+            if ((m & A) == 0) status |= ZERO; else status &= ~ZERO;
+            m |= A; WR(addr, m); elapsed = 5; goto next_instr;
 
         op_05: // ORA zp
             addr = RD(pc++); A |= RD(addr); SET_NZ(A); elapsed = 3; goto next_instr;
@@ -776,6 +781,9 @@ void GT_HOT mos6502::Run(int32_t cyclesRemaining, uint64_t& cycleCount,
             addr = RD(m) | (RD((uint8_t)(m+1)) << 8);
             m = RD(addr);
             goto adc_common;
+
+        op_64: // STZ zp
+            addr = RD(pc++); WR(addr, 0); elapsed = 3; goto next_instr;
 
         op_65: // ADC zp
             addr = RD(pc++); m = RD(addr); goto adc_common;
