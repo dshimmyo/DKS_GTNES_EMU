@@ -286,7 +286,7 @@ uint8_t open_bus() {
 
 int palette_select = 256;//PALETTE_SELECT_CAPTURE;
 // 256 entry lookup table for the currently selected palette
-static uint16_t current_palette_lut[256];
+uint16_t current_palette_lut[256];
 
 void update_palette_lut() {
     for (int i = 0; i < 256; i++) {
@@ -306,10 +306,6 @@ void update_palette_lut() {
         // Store pre-swapped byte order for SPI DMA flush
         //current_palette_lut[i] = (rgb565 >> 8) | (rgb565 << 8);
     }
-}
-
-uint16_t Palette::ConvertColor(ScreenBuffer* target, uint8_t index) {
-		return current_palette_lut[index];
 }
 
 uint8_t VDMA_Read(uint16_t address) {

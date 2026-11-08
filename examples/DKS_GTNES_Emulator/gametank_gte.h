@@ -28,6 +28,8 @@ extern uint16_t *frame_buffer;
 extern const int GT_WIDTH;
 extern const int GT_HEIGHT;
 extern AudioCoprocessor *soundcard;
+extern uint16_t current_palette_lut[];
+
 int gametank_main(void);
 }
 #endif

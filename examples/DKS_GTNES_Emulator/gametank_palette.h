@@ -22,6 +22,7 @@ struct ScreenBuffer {
 };
 
 extern int palette_select;
+extern uint16_t current_palette_lut[];
 
 typedef struct RGB_Color {
 	uint8_t r, g, b;
@@ -32,7 +33,13 @@ typedef struct RGB_Color {
 //     static uint16_t ConvertColor(ScreenBuffer* target, uint8_t index);
 // };
 
-struct Palette {
-    static uint16_t ConvertColor(ScreenBuffer* target, uint8_t index);
-};
+//struct Palette {
+//class Palette {
+    //static uint16_t ConvertColor(ScreenBuffer* target, uint8_t index);
+    namespace Palette {
+    inline uint16_t ConvertColor(ScreenBuffer* target, uint8_t index) {
+		return current_palette_lut[index];
+    }
+    }
+//};
 }

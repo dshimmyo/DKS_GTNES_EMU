@@ -11,37 +11,6 @@ uint32_t get_pixel32( ScreenBuffer *surface, int x, int y )
     return pixels[ ( y * surface->w ) + x ];
 }
 
-// Add IRAM_ATTR to run this from fast internal RAM instead of Flash
-// Define scaling mode: 1 for 2x upscale, 0 for native resolution
-void IRAM_ATTR put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color) {
-    if (!frame_buffer) return;
-
-#if RENDER_SCALE_2X
-    // --- 2X SCALING PATH ---
-    if (y < 4 || y > 123 || x > 127) return;
-
-    uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
-    uint32_t color32 = (swapped_color << 16) | swapped_color;
-
-    uint32_t* fb32 = (uint32_t*)frame_buffer;
-    int base_idx_32 = ((y - 4) * 256) + x;
-
-    fb32[base_idx_32] = color32;
-    fb32[base_idx_32 + 128] = color32; // Vertical duplication
-
-#else
-    // --- NATIVE 1:1 PATH ---
-    // Assuming native dimensions (e.g., 128x120 or standard GameTank native width)
-    if (y >= GT_HEIGHT || x >= GT_WIDTH) return;
-
-    uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
-    uint16_t* fb16 = (uint16_t*)frame_buffer;
-    
-    int base_idx_16 = (y * GT_WIDTH) + x;
-    fb16[base_idx_16] = swapped_color;
-#endif
-}
-
 uint8_t get_pixel8(ScreenBuffer *surface, int x, int y) {
     // Use pitch if defined, otherwise fall back to width
     int row_stride = (surface->pitch > 0) ? surface->pitch : surface->w;
@@ -98,98 +67,115 @@ void Blitter::CatchUp(uint64_t cycles) {
         cycles = timekeeper->totalCyclesCount - last_updated_cycle;
     }
     last_updated_cycle = timekeeper->totalCyclesCount;
-    uint8_t colorbus;
+    
+    // ---- HOIST: constants that don't change per pixel ----
+    const uint16_t* palette = current_palette_lut;
+    uint32_t* fb32 = (uint32_t*)frame_buffer;
+    
+    const bool colorfill_en = system_state->dma_control & DMA_COLORFILL_ENABLE_BIT;
+    const bool copy_en    = system_state->dma_control & DMA_COPY_ENABLE_BIT;
+    const bool trans_en   = system_state->dma_control & DMA_TRANSPARENCY_BIT;
+    const bool wrapx     = system_state->banking & BANK_WRAPX_MASK;
+    const bool wrapy     = system_state->banking & BANK_WRAPY_MASK;
+    const int yShift     = (system_state->banking & BANK_VRAM_MASK) ? 128 : 0;
+    const int vOffset    = yShift << 7;
+    const uint32_t gBaseOffset = (system_state->banking & BANK_GRAM_MASK) << 16;
+    
+    uint8_t* vram = system_state->vram;
+    const uint8_t* gram = system_state->gram;
+    
     while(cycles--) {
-        //PHASE 0
-            //Decrement Width Counter
-            //or Load if INIT
-            if(running) {
-                --counterW;
+        // ===== PHASE 0 =====
+        if(running) --counterW;
+        if(init) counterW = params[PARAM_WIDTH] & 0x7F;
+        
+        // ===== PHASE 1 =====
+        if(running) {
+            ++counterVX;
+            counterGX = GCARRY(counterGX);
+            if(ROWCOMPLETE) {
+                ++counterVY;
+                counterGY = GCARRY(counterGY);
+                --counterH;
             }
-
-            if(init) {
-                counterW = params[PARAM_WIDTH] & 0x7F;
+        }
+        if(XRELOAD) {
+            counterVX = params[PARAM_VX];
+            counterGX = params[PARAM_GX];
+        }
+        if(init) {
+            counterVY = params[PARAM_VY];
+            counterGY = params[PARAM_GY];
+            counterH = params[PARAM_HEIGHT] & 0x7F;
+        }
+        if(COPYDONE) { running = false; irq = true; }
+        
+        // ===== PHASE 2 =====
+        running = running || init;
+        if(ROWCOMPLETE) counterW = params[PARAM_WIDTH] & 0x7F;
+        
+        // ===== PHASE 3 =====
+        init = trigger;
+        trigger = trigger && !init;
+        
+        if(running) {
+            // ---- Apply direction negation for G coordinate ----
+            // (this affects the GRAM page selection — DO NOT REMOVE)
+            counterGX = XDIR ? ~counterGX : counterGX;
+            counterGY = YDIR ? ~counterGY : counterGY;
+            
+            // Compute middle bits (page selector) from negated values
+            uint32_t gram_mid_bits = (!!(counterGY & 0x80) * 2) + (!!(counterGX & 0x80) * 1);
+            
+            // Determine color
+            uint8_t colorbus;
+            if(colorfill_en) {
+                colorbus = ~(params[PARAM_COLOR]);
+            } else {
+                uint32_t gOffset = gBaseOffset + (gram_mid_bits << 14);
+                colorbus = gram[((counterGY & 0x7F) << 7) | (counterGX & 0x7F) | gOffset];
             }
-
-        //PHASE 1
-            //Decrement Height counter or load if INIT
-            //Increment counterVX, counterVY, GX, GY counters or load if INIT
-            if(running) {
-                ++counterVX;
-                counterGX = GCARRY(counterGX);
+            
+            // ---- Un-negate before blit write ----
+            counterGX = XDIR ? ~counterGX : counterGX;
+            counterGY = YDIR ? ~counterGY : counterGY;
+            
+            if(copy_en) {
+                // Transparency + wrap bounds check (matches original)
+                bool ok = true;
+                if(!trans_en && colorbus == 0) ok = false;
+                if(ok && wrapx && (counterVX & 0x80)) ok = false;
+                if(ok && wrapy && (counterVY & 0x80)) ok = false;
                 
-                if(ROWCOMPLETE) {
-                    ++counterVY;
-                    counterGY = GCARRY(counterGY);
-                    --counterH;
-                }
-            }
-
-            if(XRELOAD) {
-                counterVX = params[PARAM_VX];
-                counterGX = params[PARAM_GX];
-            }
-
-            if(init) {
-                counterVY = params[PARAM_VY];
-                counterGY = params[PARAM_GY];
-                counterH = params[PARAM_HEIGHT] & 0x7F;
-            }
-
-            if(COPYDONE) {
-                running = false;
-                irq = true;
-            }
-
-        //PHASE 2
-            //Reload width counter if it ran out
-            //Set RUNNING and reset TRIGGER if TRIGGER is set
-            running = running || init;
-            if(ROWCOMPLETE) counterW = params[PARAM_WIDTH] & 0x7F;
-
-        //PHASE 3
-            //Framebuffer write strobe
-            //Depending on spritecolor, transen, offscr_x/y, wrap_x/y
-            //Set INIT if TRIGGER, else reset INIT
-            init = trigger;
-            trigger = trigger && !init;
-
-            if(running) {
-                counterGX = XDIR ? ~counterGX : counterGX;
-                counterGY = YDIR ? ~counterGY : counterGY;
-                gram_mid_bits = (!!(counterGY & 0x80) * 2) + (!!(counterGX & 0x80) * 1);
-                if(system_state->dma_control & DMA_COLORFILL_ENABLE_BIT) {
-                    colorbus = ~(params[PARAM_COLOR]);
-                } else {
-                    uint32_t gOffset = ((system_state->banking & BANK_GRAM_MASK) << 16) + 
-                            (!!(counterGY & 0x80) << 15) +
-                            (!!(counterGX & 0x80) << 14);
-                    colorbus = system_state->gram[((counterGY & 0x7F) << 7) | (counterGX & 0x7F) | gOffset];
-                }
-                counterGX = XDIR ? ~counterGX : counterGX;
-                counterGY = YDIR ? ~counterGY : counterGY;
-
-                if(system_state->dma_control & DMA_COPY_ENABLE_BIT) {
-                    if(((system_state->dma_control & DMA_TRANSPARENCY_BIT) || (colorbus != 0))
-                        && !((counterVX & 0x80) && (system_state->banking & BANK_WRAPX_MASK))
-                        && !((counterVY & 0x80) && system_state->banking & BANK_WRAPY_MASK)) 
-                    {
-                        int yShift = (system_state->banking & BANK_VRAM_MASK) ? 128 : 0;
-                        int vOffset = yShift << 7;
-                        uint8_t target_x = counterVX & 0x7F;
-                        uint8_t target_y = (counterVY & 0x7F) + yShift;
-
-                        // Update internal vram array
-                        system_state->vram[(((counterVY & 0x7F) << 7) | target_x) | vOffset] = colorbus;
-
-                        // Render directly into our 16-bit display frame buffer
-                        //put_pixel32(target_x, target_y, Palette::ConvertColor(nullptr, colorbus));
-                        put_pixel32(target_x, target_y, Palette::ConvertColor(nullptr, colorbus));
+                if(ok) {
+                    uint8_t tx = counterVX & 0x7F;
+                    uint8_t ty_raw = counterVY & 0x7F;
+                    
+                    // vram write
+                    vram[(ty_raw << 7) | tx | vOffset] = colorbus;
+                    
+                    // Framebuffer write (2x scaled)
+                    #if RENDER_SCALE_2X
+                    if ((unsigned)(ty_raw - 4) < 120) {
+                        uint16_t rgb = palette[colorbus];
+                        uint16_t swapped = (rgb >> 8) | (rgb << 8);
+                        uint32_t color32 = ((uint32_t)swapped << 16) | swapped;
+                        int idx = (ty_raw - 4) * 256 + tx;
+                        fb32[idx] = color32;
+                        fb32[idx + 128] = color32;
                     }
-                    ++pixels_this_frame;
+                    #else
+                    if (ty_raw < 120 && tx < 128) {
+                        uint16_t rgb = palette[colorbus];
+                        uint16_t swapped = (rgb >> 8) | (rgb << 8);
+                        uint16_t* fb16 = (uint16_t*)frame_buffer;
+                        fb16[ty_raw * 128 + tx] = swapped;
+                    }
+                    #endif
                 }
+                ++pixels_this_frame;
             }
-
+        }
     }
 }
 }//namespace

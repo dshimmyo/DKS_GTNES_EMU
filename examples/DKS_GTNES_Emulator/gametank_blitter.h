@@ -4,6 +4,7 @@
 //#include "SDL_inc.h"
 #include "gametank_mos6502.h"
 #include "gametank_palette.h"
+#include "gametank_gte.h"
 
 namespace gametank {
 
@@ -21,8 +22,39 @@ namespace gametank {
 
 extern "C" {
     uint32_t get_pixel32( ScreenBuffer *surface, int x, int y );
-    void put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color);
+    // void put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color);
     
+    // Add IRAM_ATTR to run this from fast internal RAM instead of Flash
+    // Define scaling mode: 1 for 2x upscale, 0 for native resolution
+    inline void IRAM_ATTR put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color) {
+        if (!frame_buffer) return;
+
+    #if RENDER_SCALE_2X
+        // --- 2X SCALING PATH ---
+        if (y < 4 || y > 123 || x > 127) return;
+
+        uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
+        uint32_t color32 = (swapped_color << 16) | swapped_color;
+
+        uint32_t* fb32 = (uint32_t*)frame_buffer;
+        int base_idx_32 = ((y - 4) * 256) + x;
+
+        fb32[base_idx_32] = color32;
+        fb32[base_idx_32 + 128] = color32; // Vertical duplication
+
+    #else
+        // --- NATIVE 1:1 PATH ---
+        // Assuming native dimensions (e.g., 128x120 or standard GameTank native width)
+        if (y >= GT_HEIGHT || x >= GT_WIDTH) return;
+
+        uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
+        uint16_t* fb16 = (uint16_t*)frame_buffer;
+        
+        int base_idx_16 = (y * GT_WIDTH) + x;
+        fb16[base_idx_16] = swapped_color;
+    #endif
+    }
+
     void put_pixel16(ScreenBuffer *surface, int x, int y, uint16_t pixel);
     uint16_t get_pixel16(ScreenBuffer *surface, int x, int y);
 }
