@@ -1782,7 +1782,7 @@ if (loadedRomType == RomType::EEPROM8K && cartridge_state->rom) {
                 uint32_t t0 = xthal_get_ccount();
                 cpu_core->Run(intended_cycles, timekeeper.totalCyclesCount);
                 uint32_t t1 = xthal_get_ccount();
-                coreCycles = t1 - t0;
+                coreCycles += t1 - t0;
                 coreTime = t1 - t0;
                 //timekeeper.totalCyclesCount += intended_cycles;  // keep frame timing intact
             }
@@ -1830,6 +1830,7 @@ if (loadedRomType == RomType::EEPROM8K && cartridge_state->rom) {
             Serial.printf("FPS: %d , Core time: %d, Core cycles: %u\n", frame_count, coreTime, coreCycles);
             Serial.printf("Blitter calls/sec: %u\n", blitter_calls);
             blitter_calls = 0;
+            coreCycles = 0;
             frame_count = 0;
             last_fps_time = current_time;
         }
