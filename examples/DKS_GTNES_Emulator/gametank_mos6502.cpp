@@ -5,6 +5,7 @@
 // #include <freertos/task.h>
 // #include <freertos/stream_buffer.h>
 namespace gametank {
+
 mos6502::mos6502(BusRead r, BusWrite w, CPUEvent stp, BusRead sync)
 {
 	Write = (BusWrite)w;
@@ -1280,10 +1281,12 @@ void mos6502::Run(
 	Instr instr;
 
 	if(freeze) return;
+	#if DEBUG
 	if (debugOnce){
 		Serial.printf("Run on core %d\n", xPortGetCoreID());
 		debugOnce = false;
 	}
+	#endif
 
 	while((cyclesRemaining > 0) && !illegalOpcode)
 	{

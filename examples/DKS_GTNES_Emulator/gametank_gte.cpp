@@ -51,6 +51,9 @@ extern "C" uint8_t read_internal_adc_vaus();
 
 namespace gametank {
 
+#define BLITTER_DEBUG 0
+
+
 const int GT_WIDTH = 128;
 const int GT_HEIGHT = 128;
 const int VIEWPORT_ASPECT_W = 4;
@@ -330,7 +333,7 @@ uint8_t VDMA_Read(uint16_t address) {
 }
 
 void VDMA_Write(uint16_t address, uint8_t value) {
-  blitter->CatchUp();
+  blitter->CatchUp();//needed
   if(system_state->dma_control & DMA_COPY_ENABLE_BIT) {
     blitter->SetParam(address, value);
   } else {
@@ -1740,6 +1743,7 @@ int gametank_main(void) {
 
         // Always update blitter state even if skipping visual flush
         if (blitter) {
+          #if BLITTER_DEBUG
           uint32_t t0 = micros();
           uint32_t c0 = xthal_get_ccount();
           blitter->CatchUp();
@@ -1748,6 +1752,9 @@ int gametank_main(void) {
           if ((t1 - t0) > 500) {  // >500 µs is suspicious
               Serial.printf("CatchUp: %u us, %u cycles\n", t1-t0, c1-c0);
           }
+          #else
+            blitter->CatchUp();
+          #endif
         }
 
         // --- FRAME SKIPPING LOGIC ---
