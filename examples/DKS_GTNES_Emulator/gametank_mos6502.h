@@ -46,7 +46,7 @@ class mos6502
 {
 private:
 	
-
+	bool debugOnce = true;//flips to false once debug prints
 	typedef void (mos6502::*CodeExec)(uint16_t);
 	typedef uint16_t (mos6502::*AddrExec)();
 

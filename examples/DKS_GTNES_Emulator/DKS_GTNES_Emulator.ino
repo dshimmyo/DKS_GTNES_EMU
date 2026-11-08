@@ -190,11 +190,24 @@ void setup() {
     1                  // Core 1 (app core)
   );
 
+  TaskStatus_t tasks[20];
+  UBaseType_t count = uxTaskGetSystemState(tasks, 20, NULL);
+  for (UBaseType_t i = 0; i < count; i++) {
+      Serial.printf("Task: %s pri=%d core=%d state=%d\n",
+                    tasks[i].pcTaskName, tasks[i].uxCurrentPriority,
+                    tasks[i].xCoreID, tasks[i].eCurrentState);
+  }
+
 }
 
 void loop() { 
   //delay(1000);
   // Leave loop empty so Core 0 handles system background tasks
+    static bool printed = false;
+    if (!printed) {
+        Serial.println("loop() is running on core " + String(xPortGetCoreID()));
+        printed = true;
+    }
     vTaskDelay(pdMS_TO_TICKS(100));
     if (emergencyRestart){
       esp_restart();                 // System soft-reset

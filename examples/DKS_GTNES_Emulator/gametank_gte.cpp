@@ -42,6 +42,7 @@
 #include "tft_driver.h"
 #include "osd.h"
 
+
 using namespace std;
 extern TFTDriver tft;
 extern uint8_t g_paddle_requested;
@@ -1739,7 +1740,14 @@ int gametank_main(void) {
 
         // Always update blitter state even if skipping visual flush
         if (blitter) {
-            blitter->CatchUp();
+          uint32_t t0 = micros();
+          uint32_t c0 = xthal_get_ccount();
+          blitter->CatchUp();
+          uint32_t t1 = micros();
+          uint32_t c1 = xthal_get_ccount();
+          if ((t1 - t0) > 500) {  // >500 µs is suspicious
+              Serial.printf("CatchUp: %u us, %u cycles\n", t1-t0, c1-c0);
+          }
         }
 
         // --- FRAME SKIPPING LOGIC ---
