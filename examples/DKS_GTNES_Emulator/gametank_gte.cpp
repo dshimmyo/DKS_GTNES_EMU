@@ -1655,6 +1655,7 @@ int gametank_main(void) {
 
     Serial.println("*** Blitter Initializing");
     blitter = new Blitter(cpu_core, &timekeeper, system_state);
+    Blitter::initRTOS();
     Serial.println("*** Blitter Initialized");
 
     Serial.println("*** Allocating Graphics Surfaces");

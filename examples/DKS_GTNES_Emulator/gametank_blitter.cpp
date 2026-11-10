@@ -38,9 +38,13 @@ void Blitter::initRTOS() {
 
 // --- PRODUCER TRIGGER (Called from SetParam on Core 1) ---
 void IRAM_ATTR Blitter::triggerFrom6502() {
+    if (blitterQueue == NULL) {
+        return; // Prevents crash if 6502 triggers a blit before initRTOS completes
+    }
+
     BlitCmd cmd;
 
-    for(int i=0; i<DMA_PARAMS_COUNT; i++) {
+    for(int i = 0; i < DMA_PARAMS_COUNT; i++) {
         cmd.params[i] = params[i];
     }
     cmd.dma_control = system_state->dma_control;
@@ -48,7 +52,6 @@ void IRAM_ATTR Blitter::triggerFrom6502() {
 
     core0_system_state_ptr = system_state;
 
-    // 0 timeout prevents Core 1 from waiting on 10ms FreeRTOS tick penalties
     xQueueSend(blitterQueue, &cmd, 0);
 }
 
