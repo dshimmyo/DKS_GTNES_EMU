@@ -109,8 +109,8 @@ void IRAM_ATTR Blitter::executeBlit(const BlitCmd& cmd, SystemState* state) {
                 uint8_t target_x = cVX & 0x7F;
                 uint8_t target_y = (cVY & 0x7F) + yShift;
 
+                // Write directly to VRAM array only (Fast path)
                 state->vram[(((cVY & 0x7F) << 7) | target_x) | vOffset] = colorbus;
-                put_pixel32(target_x, target_y, Palette::ConvertColor(nullptr, colorbus));
             }
         }
 

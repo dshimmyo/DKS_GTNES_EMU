@@ -584,11 +584,13 @@ void MemoryWrite(uint16_t address, uint8_t value) {
       system_state->VIA_regs[address & 0xF] = value;
     } else {
       if((address & 0x000F) == 0x0007) {
+        blitter->sync();
         //blitter->CatchUp();
         system_state->dma_control = value;
         system_state->dma_control_irq = (system_state->dma_control & DMA_COPY_IRQ_BIT) != 0;
       } else if((address & 0x000F) == 0x0005) {
         //blitter->CatchUp();
+        blitter->sync();
         system_state->banking = value;
       } else {
         soundcard->register_write(address, value);
@@ -1507,6 +1509,31 @@ bool load_full_rom_to_psram(const char* filepath) {
     return true;
 }
 
+
+void render_active_vram_page() {
+    // Determine active display page (Page 0 = offset 0, Page 1 = offset 16384)
+    uint32_t page_offset = (system_state->dma_control & DMA_VID_OUT_PAGE_BIT) ? 16384 : 0;
+
+    for (uint16_t y = 0; y < 128; y++) {
+        uint32_t row_offset = page_offset + (y << 7);
+        for (uint16_t x = 0; x < 128; x++) {
+            uint8_t colorbus = system_state->vram[row_offset + x];
+            put_pixel32(x, y, Palette::ConvertColor(nullptr, colorbus));
+        }
+    }
+}
+
+void render_gametank_frame() {
+    // 1. Wait for Core 0 to finish all pending VRAM blits
+    gametank::Blitter::sync();
+
+    // 2. Render the active VRAM page to the display buffer
+    render_active_vram_page();
+
+    // 3. Push to display panel
+    gt_vid_flush();
+}
+
 uint32_t frame_count = 0;
 uint32_t last_fps_time = 0;
 
@@ -1741,13 +1768,14 @@ int gametank_main(void) {
             delay(16);
         }
 
-        // Always update blitter state even if skipping visual flush
-        if (blitter) {
-          //blitter->CatchUp();
-          Blitter::sync();
-        }
+        // // Always update blitter state even if skipping visual flush
+        // if (blitter) {
+        //   //blitter->CatchUp();
+        //   Blitter::sync();
+        // }
 
-        gt_vid_flush(); // Push pixels over SPI only on allowed frames
+        // gt_vid_flush(); // Push pixels over SPI only on allowed frames
+        render_gametank_frame();
 
         frame_count++;
         uint32_t current_time = millis();
