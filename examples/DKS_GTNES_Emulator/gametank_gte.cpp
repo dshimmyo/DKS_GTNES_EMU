@@ -313,7 +313,8 @@ uint16_t Palette::ConvertColor(ScreenBuffer* target, uint8_t index) {
 }
 
 uint8_t VDMA_Read(uint16_t address) {
-	blitter->CatchUp();
+	// blitter->CatchUp();
+  gametank::Blitter::sync();
 	if(system_state->dma_control & DMA_COPY_ENABLE_BIT) {
 		return open_bus();
 	} else {
@@ -333,7 +334,8 @@ uint8_t VDMA_Read(uint16_t address) {
 }
 
 void VDMA_Write(uint16_t address, uint8_t value) {
-  blitter->CatchUp();//needed
+  //blitter->CatchUp();//needed
+  gametank::Blitter::sync();
   if(system_state->dma_control & DMA_COPY_ENABLE_BIT) {
     blitter->SetParam(address, value);
   } else {
@@ -582,11 +584,11 @@ void MemoryWrite(uint16_t address, uint8_t value) {
       system_state->VIA_regs[address & 0xF] = value;
     } else {
       if((address & 0x000F) == 0x0007) {
-        blitter->CatchUp();
+        //blitter->CatchUp();
         system_state->dma_control = value;
         system_state->dma_control_irq = (system_state->dma_control & DMA_COPY_IRQ_BIT) != 0;
       } else if((address & 0x000F) == 0x0005) {
-        blitter->CatchUp();
+        //blitter->CatchUp();
         system_state->banking = value;
       } else {
         soundcard->register_write(address, value);
@@ -1677,9 +1679,6 @@ int gametank_main(void) {
     } else {
         PauseEmulation();
     }
-    // Frame skip configuration
-    const int target_frame_skip = 1; // 0 = render every frame, 1 = skip every other frame, etc.
-    int frame_skip_tracker = 0;
 
     Serial.println("*** GameTank runtime execution loop start");
 
@@ -1743,27 +1742,12 @@ int gametank_main(void) {
 
         // Always update blitter state even if skipping visual flush
         if (blitter) {
-          #if BLITTER_DEBUG
-          uint32_t t0 = micros();
-          uint32_t c0 = xthal_get_ccount();
-          blitter->CatchUp();
-          uint32_t t1 = micros();
-          uint32_t c1 = xthal_get_ccount();
-          if ((t1 - t0) > 500) {  // >500 µs is suspicious
-              Serial.printf("CatchUp: %u us, %u cycles\n", t1-t0, c1-c0);
-          }
-          #else
-            blitter->CatchUp();
-          #endif
+          //blitter->CatchUp();
+          Blitter::sync();
         }
 
-        // --- FRAME SKIPPING LOGIC ---
-        if (frame_skip_tracker >= target_frame_skip) {
-            gt_vid_flush(); // Push pixels over SPI only on allowed frames
-            frame_skip_tracker = 0;
-        } else {
-            frame_skip_tracker++; // Skip video output this frame to reclaim CPU time for audio/logic
-        }
+        gt_vid_flush(); // Push pixels over SPI only on allowed frames
+
         frame_count++;
         uint32_t current_time = millis();
         if (current_time - last_fps_time >= 1000) {

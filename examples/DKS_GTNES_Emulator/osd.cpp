@@ -26,6 +26,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include "gametank_gte.h"
+#include "gametank_blitter.h"
 
 extern "C" {
 #include "noftypes.h"
@@ -53,6 +54,11 @@ extern "C" int nes_get_ingame_gamepad_state();
 static unsigned long last_print = 0;
 
 spi_device_handle_t spi_handle = NULL;
+
+void init_blitter_subsystem() {
+    gametank::Blitter::initRTOS();
+}
+
 // // Helper function sitting at file scope
 // static void output_pwm_sample(int16_t raw_sample) {
 //   int32_t sample = raw_sample;

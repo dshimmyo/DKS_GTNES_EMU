@@ -1,9 +1,14 @@
+#ifndef GAMETANK_BLITTER_H
+#define GAMETANK_BLITTER_H
+
 #include <cstdint>
 #include "gametank_timekeeper.h"
 #include "gametank_system_state.h"
-//#include "SDL_inc.h"
 #include "gametank_mos6502.h"
 #include "gametank_palette.h"
+#include <Arduino.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 
 namespace gametank {
 
@@ -18,11 +23,9 @@ namespace gametank {
 #define DMA_COPY_IRQ_BIT 64
 #define DMA_TRANSPARENCY_BIT 128
 
-
 extern "C" {
     uint32_t get_pixel32( ScreenBuffer *surface, int x, int y );
-    void put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color);
-    
+    void IRAM_ATTR put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color);
     void put_pixel16(ScreenBuffer *surface, int x, int y, uint16_t pixel);
     uint16_t get_pixel16(ScreenBuffer *surface, int x, int y);
 }
@@ -30,26 +33,23 @@ extern "C" {
 uint8_t get_pixel8(ScreenBuffer *surface, int x, int y);
 void put_pixel8(ScreenBuffer *surface, int x, int y, uint8_t pixel);
 
+struct BlitCmd {
+    uint8_t  params[DMA_PARAMS_COUNT];
+    uint8_t  dma_control;
+    uint8_t  banking;
+};
+
+extern QueueHandle_t blitterQueue;
+
 class Blitter {
 private:
     mos6502*& cpu_core;
     Timekeeper* timekeeper;
     SystemState* system_state;
 
-    uint8_t counterVX;
-    uint8_t counterVY;
-    uint8_t counterGX;
-    uint8_t counterGY;
-    uint8_t counterW;
-    uint8_t counterH;
-
     uint8_t params[DMA_PARAMS_COUNT];
-
     bool trigger;
-    bool init;
     bool irq;
-    bool running;
-
     uint64_t last_updated_cycle = 0;
 
 public:
@@ -63,14 +63,19 @@ public:
     static const uint8_t PARAM_COLOR   = 7;
 
     bool instant_mode = false;
-    uint64_t pixels_this_frame = 0;
+    uint8_t gram_mid_bits = 0;
     
-    uint8_t gram_mid_bits;
-
     Blitter(mos6502*& cpu_core, Timekeeper* timekeeper, SystemState* system_state) 
         : cpu_core(cpu_core), timekeeper(timekeeper), system_state(system_state) {};
 
     void SetParam(uint8_t address, uint8_t value);
     void CatchUp(uint64_t cycles=0);
+
+    static void initRTOS();
+    void IRAM_ATTR triggerFrom6502();
+    static void IRAM_ATTR executeBlit(const BlitCmd& cmd, SystemState* state);
+    static void IRAM_ATTR sync();
 };
-}
+
+} // namespace gametank
+#endif

@@ -1,58 +1,175 @@
 #include "gametank_blitter.h"
 #include "gametank_gte.h"
+
 namespace gametank {
 
-uint32_t get_pixel32( ScreenBuffer *surface, int x, int y )
-{
-    //Convert the pixels to 32 bit
-    uint32_t *pixels = (uint32_t *)surface->pixels;
-    
-    //Get the requested pixel
-    return pixels[ ( y * surface->w ) + x ];
+QueueHandle_t blitterQueue = NULL;
+SystemState* core0_system_state_ptr = nullptr; 
+
+// --- CONSUMER TASK (Runs on Core 0) ---
+void IRAM_ATTR blitter_task_core0(void* pvParameters) {
+    BlitCmd cmd;
+
+    while (1) {
+        if (xQueueReceive(blitterQueue, &cmd, portMAX_DELAY) == pdTRUE) {
+            if (core0_system_state_ptr != nullptr) {
+                Blitter::executeBlit(cmd, core0_system_state_ptr);
+            }
+        }
+    }
 }
 
-// Add IRAM_ATTR to run this from fast internal RAM instead of Flash
-// Define scaling mode: 1 for 2x upscale, 0 for native resolution
-void IRAM_ATTR put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color) {
-    if (!frame_buffer) return;
+// --- INITIALIZER ---
+void Blitter::initRTOS() {
+    if (blitterQueue == NULL) {
+        blitterQueue = xQueueCreate(256, sizeof(BlitCmd));
 
-#if RENDER_SCALE_2X
-    // --- 2X SCALING PATH ---
-    if (y < 4 || y > 123 || x > 127) return;
-
-    uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
-    uint32_t color32 = (swapped_color << 16) | swapped_color;
-
-    uint32_t* fb32 = (uint32_t*)frame_buffer;
-    int base_idx_32 = ((y - 4) * 256) + x;
-
-    fb32[base_idx_32] = color32;
-    fb32[base_idx_32 + 128] = color32; // Vertical duplication
-
-#else
-    // --- NATIVE 1:1 PATH ---
-    // Assuming native dimensions (e.g., 128x120 or standard GameTank native width)
-    if (y >= GT_HEIGHT || x >= GT_WIDTH) return;
-
-    uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
-    uint16_t* fb16 = (uint16_t*)frame_buffer;
-    
-    int base_idx_16 = (y * GT_WIDTH) + x;
-    fb16[base_idx_16] = swapped_color;
-#endif
+        xTaskCreatePinnedToCore(
+            blitter_task_core0,
+            "BlitterCore0",
+            4096,
+            NULL,
+            5,
+            NULL,
+            0 // Core 0
+        );
+    }
 }
 
-uint8_t get_pixel8(ScreenBuffer *surface, int x, int y) {
-    // Use pitch if defined, otherwise fall back to width
-    int row_stride = (surface->pitch > 0) ? surface->pitch : surface->w;
-    return surface->pixels[(y * row_stride) + x];
+// --- PRODUCER TRIGGER (Called from SetParam on Core 1) ---
+void IRAM_ATTR Blitter::triggerFrom6502() {
+    BlitCmd cmd;
+
+    for(int i=0; i<DMA_PARAMS_COUNT; i++) {
+        cmd.params[i] = params[i];
+    }
+    cmd.dma_control = system_state->dma_control;
+    cmd.banking = system_state->banking;
+
+    core0_system_state_ptr = system_state;
+
+    // 0 timeout prevents Core 1 from waiting on 10ms FreeRTOS tick penalties
+    xQueueSend(blitterQueue, &cmd, 0);
 }
 
-void put_pixel8(ScreenBuffer *surface, int x, int y, uint8_t pixel) {
-    int row_stride = (surface->pitch > 0) ? surface->pitch : surface->w;
-    surface->pixels[(y * row_stride) + x] = pixel;
+void Blitter::SetParam(uint8_t address, uint8_t value) {
+    if((address % DMA_PARAMS_COUNT) == PARAM_TRIGGER) {
+        trigger = value & 1;
+        irq = false;
+        cpu_core->ClearIRQ();
+        if(trigger) {
+            uint32_t cycles = ((params[Blitter::PARAM_HEIGHT] & 0x7F) * (params[Blitter::PARAM_WIDTH] & 0x7F));
+            cpu_core->ScheduleIRQ(cycles, &(system_state->dma_control_irq));
+            triggerFrom6502(); 
+        }
+    } else {
+        params[address % DMA_PARAMS_COUNT] = value;
+    }
 }
+
+#define GCARRY(val) ((cmd.dma_control & DMA_GCARRY_BIT) ? val+1 : ((val & 0xF0) | ((val+1) & 0x0F)))
+#define XDIR (!!(cmd.params[PARAM_WIDTH] & 0x80))
+#define YDIR (!!(cmd.params[PARAM_HEIGHT] & 0x80))
+
+void IRAM_ATTR Blitter::executeBlit(const BlitCmd& cmd, SystemState* state) {
+    uint8_t cW = cmd.params[PARAM_WIDTH] & 0x7F;
+    uint8_t cH = cmd.params[PARAM_HEIGHT] & 0x7F;
+    uint8_t cVX = cmd.params[PARAM_VX];
+    uint8_t cVY = cmd.params[PARAM_VY];
+    uint8_t cGX = cmd.params[PARAM_GX];
+    uint8_t cGY = cmd.params[PARAM_GY];
+    uint8_t colorbus;
+
+    while (cH > 0 || cW > 0) {
+        cGX = XDIR ? ~cGX : cGX;
+        cGY = YDIR ? ~cGY : cGY;
+
+        if (cmd.dma_control & DMA_COLORFILL_ENABLE_BIT) {
+            colorbus = ~(cmd.params[PARAM_COLOR]);
+        } else {
+            uint32_t gOffset = ((cmd.banking & BANK_GRAM_MASK) << 16) + 
+                               (!!(cGY & 0x80) << 15) +
+                               (!!(cGX & 0x80) << 14);
+            colorbus = state->gram[((cGY & 0x7F) << 7) | (cGX & 0x7F) | gOffset];
+        }
+
+        cGX = XDIR ? ~cGX : cGX;
+        cGY = YDIR ? ~cGY : cGY;
+
+        if (cmd.dma_control & DMA_COPY_ENABLE_BIT) {
+            if (((cmd.dma_control & DMA_TRANSPARENCY_BIT) || (colorbus != 0))
+                && !((cVX & 0x80) && (cmd.banking & BANK_WRAPX_MASK))
+                && !((cVY & 0x80) && (cmd.banking & BANK_WRAPY_MASK))) 
+            {
+                int yShift = (cmd.banking & BANK_VRAM_MASK) ? 128 : 0;
+                int vOffset = yShift << 7;
+                uint8_t target_x = cVX & 0x7F;
+                uint8_t target_y = (cVY & 0x7F) + yShift;
+
+                state->vram[(((cVY & 0x7F) << 7) | target_x) | vOffset] = colorbus;
+                put_pixel32(target_x, target_y, Palette::ConvertColor(nullptr, colorbus));
+            }
+        }
+
+        if (cW > 0) cW--;
+
+        cVX++;
+        cGX = GCARRY(cGX);
+
+        if (cW == 0) {
+            if (cH > 0) {
+                cVY++;
+                cGY = GCARRY(cGY);
+                cH--;
+                if (cH > 0) {
+                    cW = cmd.params[PARAM_WIDTH] & 0x7F;
+                    cVX = cmd.params[PARAM_VX];
+                    cGX = cmd.params[PARAM_GX];
+                }
+            }
+        }
+    }
+}
+
+void IRAM_ATTR Blitter::sync() {
+    if (blitterQueue != NULL) {
+        while (uxQueueMessagesWaiting(blitterQueue) > 0) {
+            esp_rom_delay_us(5); // Sub-millisecond spin yield
+        }
+    }
+}
+
 extern "C" {
+    uint32_t get_pixel32(ScreenBuffer *surface, int x, int y) {
+        uint32_t *pixels = (uint32_t *)surface->pixels;
+        return pixels[(y * surface->w) + x];
+    }
+
+    void IRAM_ATTR put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color) {
+        if (!frame_buffer) return;
+
+    #if RENDER_SCALE_2X
+        if (y < 4 || y > 123 || x > 127) return;
+
+        uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
+        uint32_t color32 = (swapped_color << 16) | swapped_color;
+
+        uint32_t* fb32 = (uint32_t*)frame_buffer;
+        int base_idx_32 = ((y - 4) * 256) + x;
+
+        fb32[base_idx_32] = color32;
+        fb32[base_idx_32 + 128] = color32;
+    #else
+        if (y >= GT_HEIGHT || x >= GT_WIDTH) return;
+
+        uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
+        uint16_t* fb16 = (uint16_t*)frame_buffer;
+        
+        int base_idx_16 = (y * GT_WIDTH) + x;
+        fb16[base_idx_16] = swapped_color;
+    #endif
+    }
+
     uint16_t get_pixel16(ScreenBuffer *surface, int x, int y) {
         if (!surface || !surface->pixels) return 0;
         uint16_t *pixels = (uint16_t *)surface->pixels;
@@ -68,128 +185,14 @@ extern "C" {
     }
 }
 
-void Blitter::SetParam(uint8_t address, uint8_t value) {
-    if((address % DMA_PARAMS_COUNT) == PARAM_TRIGGER) {
-        trigger = value & 1;
-        irq = false;
-        cpu_core->ClearIRQ();
-        if(trigger) {
-            uint32_t cycles = ((params[Blitter::PARAM_HEIGHT] & 0x7F) * (params[Blitter::PARAM_WIDTH] & 0x7F));
-            cpu_core->ScheduleIRQ(cycles, &(system_state->dma_control_irq));
-            if(instant_mode) {
-                CatchUp(cycles);
-            }
-        }
-    } else {
-        params[address % DMA_PARAMS_COUNT] = value;
-    }
+uint8_t get_pixel8(ScreenBuffer *surface, int x, int y) {
+    int row_stride = (surface->pitch > 0) ? surface->pitch : surface->w;
+    return surface->pixels[(y * row_stride) + x];
 }
 
-#define ROWCOMPLETE (counterW == 0)
-#define XRELOAD (ROWCOMPLETE || init)
-#define COPYDONE (counterH == 0)
-#define XDIR (!!(params[PARAM_WIDTH] & 0x80))
-#define YDIR (!!(params[PARAM_HEIGHT] & 0x80))
-#define GCARRY(val) ((system_state->dma_control & DMA_GCARRY_BIT) ? val+1 : ((val & 0xF0) | ((val+1) & 0x0F)))
-
-//void Blitter::CatchUp(uint64_t cycles) {
-void Blitter::CatchUp(uint64_t cycles) {
-    if(cycles == 0) {
-        cycles = timekeeper->totalCyclesCount - last_updated_cycle;
-    }
-    last_updated_cycle = timekeeper->totalCyclesCount;
-    uint8_t colorbus;
-    while(cycles--) {
-        //PHASE 0
-            //Decrement Width Counter
-            //or Load if INIT
-            if(running) {
-                --counterW;
-            }
-
-            if(init) {
-                counterW = params[PARAM_WIDTH] & 0x7F;
-            }
-
-        //PHASE 1
-            //Decrement Height counter or load if INIT
-            //Increment counterVX, counterVY, GX, GY counters or load if INIT
-            if(running) {
-                ++counterVX;
-                counterGX = GCARRY(counterGX);
-                
-                if(ROWCOMPLETE) {
-                    ++counterVY;
-                    counterGY = GCARRY(counterGY);
-                    --counterH;
-                }
-            }
-
-            if(XRELOAD) {
-                counterVX = params[PARAM_VX];
-                counterGX = params[PARAM_GX];
-            }
-
-            if(init) {
-                counterVY = params[PARAM_VY];
-                counterGY = params[PARAM_GY];
-                counterH = params[PARAM_HEIGHT] & 0x7F;
-            }
-
-            if(COPYDONE) {
-                running = false;
-                irq = true;
-            }
-
-        //PHASE 2
-            //Reload width counter if it ran out
-            //Set RUNNING and reset TRIGGER if TRIGGER is set
-            running = running || init;
-            if(ROWCOMPLETE) counterW = params[PARAM_WIDTH] & 0x7F;
-
-        //PHASE 3
-            //Framebuffer write strobe
-            //Depending on spritecolor, transen, offscr_x/y, wrap_x/y
-            //Set INIT if TRIGGER, else reset INIT
-            init = trigger;
-            trigger = trigger && !init;
-
-            if(running) {
-                counterGX = XDIR ? ~counterGX : counterGX;
-                counterGY = YDIR ? ~counterGY : counterGY;
-                gram_mid_bits = (!!(counterGY & 0x80) * 2) + (!!(counterGX & 0x80) * 1);
-                if(system_state->dma_control & DMA_COLORFILL_ENABLE_BIT) {
-                    colorbus = ~(params[PARAM_COLOR]);
-                } else {
-                    uint32_t gOffset = ((system_state->banking & BANK_GRAM_MASK) << 16) + 
-                            (!!(counterGY & 0x80) << 15) +
-                            (!!(counterGX & 0x80) << 14);
-                    colorbus = system_state->gram[((counterGY & 0x7F) << 7) | (counterGX & 0x7F) | gOffset];
-                }
-                counterGX = XDIR ? ~counterGX : counterGX;
-                counterGY = YDIR ? ~counterGY : counterGY;
-
-                if(system_state->dma_control & DMA_COPY_ENABLE_BIT) {
-                    if(((system_state->dma_control & DMA_TRANSPARENCY_BIT) || (colorbus != 0))
-                        && !((counterVX & 0x80) && (system_state->banking & BANK_WRAPX_MASK))
-                        && !((counterVY & 0x80) && system_state->banking & BANK_WRAPY_MASK)) 
-                    {
-                        int yShift = (system_state->banking & BANK_VRAM_MASK) ? 128 : 0;
-                        int vOffset = yShift << 7;
-                        uint8_t target_x = counterVX & 0x7F;
-                        uint8_t target_y = (counterVY & 0x7F) + yShift;
-
-                        // Update internal vram array
-                        system_state->vram[(((counterVY & 0x7F) << 7) | target_x) | vOffset] = colorbus;
-
-                        // Render directly into our 16-bit display frame buffer
-                        //put_pixel32(target_x, target_y, Palette::ConvertColor(nullptr, colorbus));
-                        put_pixel32(target_x, target_y, Palette::ConvertColor(nullptr, colorbus));
-                    }
-                    ++pixels_this_frame;
-                }
-            }
-
-    }
+void put_pixel8(ScreenBuffer *surface, int x, int y, uint8_t pixel) {
+    int row_stride = (surface->pitch > 0) ? surface->pitch : surface->w;
+    surface->pixels[(y * row_stride) + x] = pixel;
 }
-}//namespace
+
+} // namespace gametank
