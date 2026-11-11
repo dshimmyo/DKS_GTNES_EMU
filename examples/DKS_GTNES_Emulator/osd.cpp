@@ -1023,7 +1023,6 @@ extern "C" void osd_flush_sound() {
 extern "C" void vid_flush() {
   static unsigned long last_display_update = 0;
   static bool tried_frame_buffer_alloc = false;
-  static uint16_t line_buffer[NES_SCREEN_WIDTH];
 
 // Memory allocation check (runs once)
   if (!tried_frame_buffer_alloc && !frame_buffer) {
