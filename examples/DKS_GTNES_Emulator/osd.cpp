@@ -43,9 +43,7 @@ extern "C" {
 ActiveSystem targetSystem = SYSTEM_NES;
 
 int master_volume = 100;
-bool show_fps = false;
-bool select_pressed = false;
-// static bool runtime_sound_enabled = false;
+static File rom_stream_file;
 
 extern TFTDriver tft;
 extern "C" int get_gamepad_state();
@@ -53,23 +51,6 @@ extern "C" int nes_get_ingame_gamepad_state();
 static unsigned long last_print = 0;
 
 spi_device_handle_t spi_handle = NULL;
-// // Helper function sitting at file scope
-// static void output_pwm_sample(int16_t raw_sample) {
-//   int32_t sample = raw_sample;
-
-//   // Apply volume / attenuation math
-//   sample = (sample * master_volume) / 100;
-
-//   // Clamp 16-bit signed limits
-//   if (sample > 32767) sample = 32767;
-//   if (sample < -32768) sample = -32768;
-
-//   // Convert 16-bit signed (-32768..32767) to 8-bit unsigned (0..255)
-//   uint8_t pwm_duty = (uint8_t)(((sample + 32768) >> 8) & 0xFF);
-
-//   // Write duty cycle to hardware timer on GPIO 13
-//   ledcWrite(AUDIO_PWM_PIN, pwm_duty);
-// }
 
 static inline uint16_t scale_color_565(uint16_t color565, uint8_t alpha) {
     // Extract raw 5-6-5 channels
@@ -109,8 +90,6 @@ static uint16_t swap_rb_444(uint16_t color) {
   uint16_t color444 = (r << 8) | (g << 4) | b;
   return color444;//(uint16_t)((b << 11) | (g << 5) | r);
 }
-
-static int phase = 0;
 
 static void draw_magic(uint8_t alpha) {
   int x_offset = (HW_TFT_DISPLAY_WIDTH - SplashScreen_W)>>1;// 20;
@@ -237,9 +216,6 @@ void (*emu_timer_callback)(void) = NULL;
 void IRAM_ATTR timer_callback_handler(void *arg) {
   if (emu_timer_callback) emu_timer_callback();
 }
-
-extern char *global_rom_data;
-extern int global_rom_size;
 
 // extern "C" bool vid_preload_rom(const char *path);
 extern "C" int osd_rom_open(const char *path);
@@ -562,7 +538,7 @@ static void audio_task_core0(void *pvParameters) {
   size_t bytes_written = 0;
 
   for (;;) {
-if (targetSystem == SYSTEM_GAMETANK) {
+    if (targetSystem == SYSTEM_GAMETANK) {
       if (gametank::soundcard != nullptr) {
         int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
         gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
@@ -593,11 +569,6 @@ if (targetSystem == SYSTEM_GAMETANK) {
 }
 
 extern "C" int osd_init_sound(void) {
-  // if (!runtime_sound_enabled) {
-  //   Serial.println("Audio disabled by runtime config (-sound not set)");
-  //   return 0;
-  // }
-
   Serial.println("Initializing I2S audio...");
   
   vTaskDelay(pdMS_TO_TICKS(50)); //let caps fill up
@@ -632,11 +603,6 @@ extern "C" int osd_init_sound(void) {
   }
   i2s_set_clk(I2S_NUM_0, AUDIO_SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
   i2s_zero_dma_buffer(I2S_NUM_0);
-  // uint8_t silence[512] = {0};
-  // size_t bytes_written = 0;
-  // for (int i = 0; i < 4; i++) {
-  //   i2s_write(I2S_NUM_0, silence, sizeof(silence), &bytes_written, portMAX_DELAY);
-  // }
 
 // Allocate ring buffer and spawn Core 0 consumer task
   if (audioStreamBuffer == NULL) {
@@ -777,7 +743,7 @@ extern "C" uint8_t read_internal_adc_vaus() { //over-sampled
     //return (uint8_t) (fast_adc_read_raw()>>4);//raw
 }
 
-extern "C" void osd_getinput(void) {
+extern "C" void osd_getinput(void) { //called by emulator
   int hw = get_gamepad_state();
   int nes_data = 0;
 
@@ -857,69 +823,6 @@ extern "C" void osd_getmouse(int *x, int *y, int *button) {
   *y = 0;
   *button = 0;
 }
-
-char *global_rom_data = NULL;
-int global_rom_size = 0;
-static File rom_stream_file;
-
-// extern "C" bool vid_preload_rom(const char *path) {
-//   if (global_rom_data) {
-//     free(global_rom_data);
-//     global_rom_data = NULL;
-//   }
-  
-//   Serial.printf("[ROM] Opening file: %s\n", path);
-//   Serial.flush();
-//   delay(100);
-  
-//   File file;
-//   try {
-// #if USE_SD_MMC
-//     file = SD_MMC.open(path, FILE_READ);
-// #else
-//     file = SD.open(path, FILE_READ);
-// #endif
-//   } catch (...) {
-//     Serial.println("[ROM] EXCEPTION during SD.open()!");
-//     return false;
-//   }
-  
-//   if (!file) {
-//     Serial.println("[ROM] Failed to open file");
-//     return false;
-//   }
-  
-//   global_rom_size = file.size();
-//   Serial.printf("[ROM] File size: %d bytes\n", global_rom_size);
-  
-//   Serial.println("[ROM] Allocating memory...");
-//   global_rom_data = (char *)heap_caps_malloc(global_rom_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-//   if (!global_rom_data) {
-//     Serial.println("[ROM] SPIRAM allocation failed, trying regular heap...");
-//     global_rom_data = (char *)malloc(global_rom_size);
-//   }
-  
-//   if (!global_rom_data) {
-//     Serial.println("[ROM] Memory allocation failed!");
-//     file.close();
-//     return false;
-//   }
-  
-//   Serial.println("[ROM] Reading file into memory...");
-//   size_t bytes_read = file.readBytes(global_rom_data, global_rom_size);
-//   file.close();
-  
-//   Serial.printf("[ROM] Read %d bytes\n", bytes_read);
-//   if (bytes_read != global_rom_size) {
-//     Serial.printf("[ROM] Error: Expected %d bytes, got %d\n", global_rom_size, bytes_read);
-//     free(global_rom_data);
-//     global_rom_data = NULL;
-//     return false;
-//   }
-  
-//   Serial.println("[ROM] ROM loaded successfully!");
-//   return true;
-// }
 
 #if USE_12BIT
 

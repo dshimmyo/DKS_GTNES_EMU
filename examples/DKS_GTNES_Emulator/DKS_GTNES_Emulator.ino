@@ -77,21 +77,21 @@ void setup() {
 
   static SPIClass spiHS(SPI2_HOST);
 
-  // 1. Force CS pin HIGH so card stays deselected during clock init
+  // Force CS pin HIGH so card stays deselected during clock init
   pinMode(SD_CS, OUTPUT);
   digitalWrite(SD_CS, HIGH);
 
-  // 2. Pass -1 for CS so SD.h has exclusive software control of GPIO 42
+  // Pass -1 for CS so SD.h has exclusive software control of GPIO 42
   spiHS.begin(SD_SCK, SD_MISO, SD_MOSI, -1);
 
-  // 3. Send 80 dummy clocks (10 bytes of 0xFF) to shift card into SPI mode
+  // Send 80 dummy clocks (10 bytes of 0xFF) to shift card into SPI mode
   spiHS.beginTransaction(SPISettings(400000, MSBFIRST, SPI_MODE0));
   for (uint8_t i = 0; i < 10; i++) {
     spiHS.transfer(0xFF);
   }
   spiHS.endTransaction();
 
-  // 4. Mount SPI at 4 MHz for breadboard signal integrity
+  // Mount SPI at 4 MHz for breadboard signal integrity
   if (!SD.begin(SD_CS, spiHS, 4000000)) {
     Serial.println("     SD Mount failed - ROM won't be accessible");
   } else {
@@ -151,9 +151,6 @@ void setup() {
     Serial.println("     WARNING: PSRAM not initialized.");
     Serial.println("     Set correct board/PSRAM mode in Arduino IDE (Tools menu).");
   }
- 
-  // Serial.println("\n     ROM preloading DISABLED - emulator will load on demand");
-  // Serial.println("     (If emulator crashes, ROM loading is the issue)");
  
   Serial.println("\n====================================");
   Serial.println("Setup complete - Showing menu");
