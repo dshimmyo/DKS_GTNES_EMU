@@ -422,7 +422,6 @@ void clearFullPhysicalScreen(uint16_t color565) {
 }
 #endif
 
-#if NEW_PUSH_MODE
     inline static uint16_t *dma_buf[2] = { NULL, NULL };
 
     void init_dma_buffers(void) {
@@ -445,7 +444,7 @@ void clearFullPhysicalScreen(uint16_t color565) {
             trans_in_flight = false;
         }
 
-        // Set display window once for the full frame
+        // Set display window once for the full frame, slightly faster
         setAddrWindow(x, y, w, h);
         DC_HIGH();
 
@@ -473,70 +472,6 @@ void clearFullPhysicalScreen(uint16_t color565) {
 
         // Note: No trailing drain here. Returns immediately to nes.c to start frame N+1 emulation.
     }   
-#else
-    //always async mode
-    //#if ASYNC_MODE && !DOWNSCALE
-    // Two small DMA-capable chunk buffers (e.g., 256 x 48 x 2 bytes = 24.5 KB each)
-    uint16_t *chunk_buf_A = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-    uint16_t *chunk_buf_B = (uint16_t *)heap_caps_malloc(256 * LINES_PER_CHUNK * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-
-    uint16_t *dma_buffers[4] = { chunk_buf_A, chunk_buf_B };
-    int active_buf_idx = 0;
-
-    void pushImage(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true,uint8_t phase=0) {
-        uint32_t bytes_per_line = w << 1;
-        bool trans_in_flight = false;
-        #if BYPASS_ALTERNATING_CHUNKS
-            // Push the full frame height sequentially in chunks without skipping
-            for (int line = 0; line < h; line += LINES_PER_CHUNK) {
-        #else
-            // Original alternating chunk stride
-            for (int line = phase * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
-        #endif
-            int current_lines = min((int)LINES_PER_CHUNK, h - line);
-            uint32_t chunk_bytes = current_lines * bytes_per_line;
-
-            // If a previous DMA transaction is using this buffer index,
-            // wait ONLY now to ensure the hardware is finished reading it.
-            if (trans_in_flight) {
-                spi_transaction_t *rtrans;
-                spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-                trans_in_flight = false;
-            }
-
-            // Set the hardware window for this chunk
-            setAddrWindow(x , y + line, w, current_lines);
-            
-            DC_HIGH();
-
-            // Prepare the active buffer descriptor
-            //uint16_t *current_dma_buf = dma_buffers[active_buf_idx];
-            const uint8_t *src_ptr = (const uint8_t *)data + (line * bytes_per_line);
-            
-            // Copy/Blit palette data into current_dma_buf (CPU work)
-            //memcpy(current_dma_buf, (const uint8_t *)data + (line * bytes_per_line), chunk_bytes);
-
-            // Setup transaction descriptor
-            memset(&trans[active_buf_idx], 0, sizeof(spi_transaction_t));
-            trans[active_buf_idx].length = chunk_bytes << 3; // bits
-            trans[active_buf_idx].tx_buffer = src_ptr;        // Direct pointer pass-through
-            // Queue DMA transaction (non-blocking)
-            esp_err_t ret = spi_device_queue_trans(spi_handle, &trans[active_buf_idx], portMAX_DELAY);
-            if (ret == ESP_OK) {
-                trans_in_flight = true;
-            }
-
-            // Swap active buffer index for the next chunk
-            active_buf_idx ^= 1;
-        }
-
-        // Drain the final chunk's DMA transfer before exiting pushImage
-        if (trans_in_flight) {
-            spi_transaction_t *rtrans;
-            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-        }
-    }
-#endif //newmode
 
     void pushImageBarebones(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
 
@@ -609,70 +544,6 @@ void clearFullPhysicalScreen(uint16_t color565) {
 
         CS_HIGH();
     }
-
-// void pushImageGameTank(int x, int y, int w, int h, const uint16_t *data) {
-//     if (!data || w <= 0 || h <= 0) return;
-
-//     uint32_t bytes_per_line = w * sizeof(uint16_t);
-
-//     // Strictly sequential chunks, using your optimized window logic
-//     for (int line = 0; line < h; line += LINES_PER_CHUNK) {
-//         int current_lines = min(LINES_PER_CHUNK, h - line);
-//         uint32_t chunk_bytes = current_lines * bytes_per_line;
-
-//         // 1. Set the hardware address window specifically for THIS chunk
-//         // (CS is guaranteed to be HIGH here)
-//         setAddrWindow(x, y + line, w, current_lines);
-
-//         // 2. Lock the bus for raw pixel data transmission
-//         CS_LOW();
-//         DC_HIGH();
-
-//         spi_transaction_t t = {};
-//         t.length = chunk_bytes * 8; // Bit length
-//         t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
-
-//         // 3. Blast the chunk
-//         spi_device_polling_transmit(spi_handle, &t);
-
-//         // 4. CRITICAL: De-assert CS so the next setAddrWindow can initialize cleanly
-//         CS_HIGH(); 
-//     }
-// }
-
-/*
-void pushImageGameTank(int x, int y, int w, int h, const uint16_t *data) {
-    if (!data || w <= 0 || h <= 0) return;
-
-    uint32_t bytes_per_line = w * sizeof(uint16_t);
-
-    // Set the hardware address window ONCE for the full 256x240 frame
-    setAddrWindow(x, y, w, h);
-
-    // Lock the bus for continuous pixel data
-    CS_LOW();
-    DC_HIGH();
-
-    // Blast the chunks sequentially without interrupting the display state
-    for (int line = 0; line < h; line += LINES_PER_CHUNK) {
-        int current_lines = min((int)LINES_PER_CHUNK, h - line);
-        uint32_t chunk_bytes = current_lines * bytes_per_line;
-        const uint8_t *src_ptr = (const uint8_t *)data + (line * bytes_per_line);
-
-        spi_transaction_t t = {};
-        t.length = chunk_bytes * 8; // Bit length
-        t.tx_buffer = src_ptr;
-
-        // Poll blocking transfer for this chunk
-        spi_device_polling_transmit(spi_handle, &t);
-    }
-
-    // Release the bus ONLY after the entire frame is done
-    CS_HIGH();
-}*/
-
-    // inline static spi_transaction_t trans_gt[2];
-    // inline static uint16_t *dma_buf_gt[2] = { NULL, NULL };
 
     void init_gametank_dma_buffers(void) {
         // 256 pixels wide * LINES_PER_CHUNK * 2 bytes per pixel

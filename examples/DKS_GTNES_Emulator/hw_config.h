@@ -9,8 +9,6 @@
 #define USE_12BIT true //16bit is default
 #define CLOCK_SPEEDZ 80000000
 
-#define NEW_PUSH_MODE 1
-
 #define IS_GMT028 true //2.8 screen //overrides invert and handles some indents
 // +20 offset looks good universally
 
@@ -60,18 +58,11 @@
 #define MADCTL_ORIENTATION MADCTL_LANDSCAPE
 
 //video optimization
-//to test overall performance bypass alternating chunks 1 disable rolling chunks
-//for best performance do not bypass alternating chunks, can turn on rolling chunks
 #define ENABLE_FRAME_SKIP true
 #define BYPASS_SPRITE_LIMIT_CHECKING false //made things even worse
 #define OVER_SCAN_BORDER 12//8,12, experimental, not supported with rolling, 
 
 #define LINES_PER_CHUNK 1//15//54//56//60 //rolling has hard-coded chunks
-#define BYPASS_ALTERNATING_CHUNKS 1//should bypass all partial frame rendering, relies on frame skipping
-
-#define DOWNSCALE_BLIT false //half res default
-#define DOWNSCALE_THREE_QUARTERS false
-
 
 //paddle settings
 //#define USE_HYBRID_ADC_VAUS false //new vaus using adc + daisy-chained shift register
