@@ -111,6 +111,7 @@ extern uint16_t* fb_front;
 extern uint16_t* fb_back;
 
 extern QueueHandle_t hardwareQueue;
+extern volatile bool sound_ready;
 
 #endif  
 

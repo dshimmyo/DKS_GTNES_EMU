@@ -1553,13 +1553,12 @@ int gametank_main(void) {
         vTaskDelete(NULL);
     }
     Serial.println("*** AudioCoprocessor Initialized");
-    if (osd_init_sound() != 0) Serial.println("[OSD] Sound Init FAILED"); 
     osd_init_fast_adc();
     #if !GAMETANK_AUDIO
     Serial.println("*** AudioCoprocessor Muted");
     soundcard->Mute();
     #endif
-
+    
     // 4. NOW Allocate the Framebuffer
     gametank::init_gametank_framebuffer();
 

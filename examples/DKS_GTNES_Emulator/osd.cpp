@@ -44,6 +44,7 @@ ActiveSystem targetSystem = SYSTEM_NES;
 
 int master_volume = 100;
 static File rom_stream_file;
+volatile bool sound_ready = false;
 
 extern TFTDriver tft;
 extern "C" int get_gamepad_state();
@@ -610,22 +611,11 @@ extern "C" int osd_init_sound(void) {
   i2s_set_clk(I2S_NUM_0, AUDIO_SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
   i2s_zero_dma_buffer(I2S_NUM_0);
 
-// Allocate ring buffer and spawn Core 0 consumer task
-  // if (audioStreamBuffer == NULL) {
-  //   audioStreamBuffer = xStreamBufferCreate(AUDIO_BUF_BYTES, 32);
-  //   xTaskCreatePinnedToCore(
-  //     audio_task_core0,
-  //     "AudioCore0",
-  //     3072,
-  //     NULL,
-  //     5,
-  //     &audioTaskHandle,
-  //     0 // Core 0
-  //   );
-  // }
+  i2s_set_clk(I2S_NUM_0, AUDIO_SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
+  i2s_zero_dma_buffer(I2S_NUM_0);
 
+  sound_ready = true;
   Serial.println("I2S audio initialized successfully");
-
   return 0;
 
 }
@@ -1006,11 +996,11 @@ void hardware_worker_task(void* pvParameters) {
 
         // Service GameTank audio synthesis and I2S DMA on Core 0
         if (targetSystem == SYSTEM_GAMETANK) {
-            if (gametank::soundcard != nullptr) {
+            if (sound_ready && gametank::soundcard != nullptr) {
                 int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
                 gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
                 i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
-                vTaskDelay(1); // Yield 1 tick to keep IDLE0 / Task Watchdog satisfied
+                vTaskDelay(1);
             } else {
                 vTaskDelay(pdMS_TO_TICKS(5));
             }
