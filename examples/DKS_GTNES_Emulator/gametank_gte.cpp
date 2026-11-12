@@ -1394,27 +1394,56 @@ void IRAM_ATTR gametank_osd_blit(ScreenBuffer *surface, uint16_t current_palette
 #endif
 }
 
+static uint16_t* gt_tx_buffer = nullptr;
+static size_t gt_tx_bytes = 0;
+
 void gt_vid_flush() {
-    static unsigned long last_display_update = 0;
-    unsigned long now = micros();
-    
-    if (now - last_display_update >= 16666) {
-        if (frame_buffer) {
-          #if RENDER_SCALE_2X
-            // Center the 256x240 image on your 320x240 display
-            int x_offset = (DISPLAY_WIDTH - 256) / 2;
-            int y_offset = (DISPLAY_HEIGHT - 240) / 2;
-            
-            // Push 256 and 240 instead of GT_WIDTH/GT_HEIGHT
-            ::tft.pushImageGameTank(x_offset, y_offset, 256, 240, frame_buffer);
-          #else
-            int x_offset = (DISPLAY_WIDTH - 128) / 2;
-            int y_offset = (DISPLAY_HEIGHT - 120) / 2;
-            ::tft.pushImageGameTank(x_offset, y_offset, 128, 120, frame_buffer);
-          #endif
+    static unsigned long last_frame_time = 0;
+    static bool tried_tx_alloc = false;
+
+    if (!tried_tx_alloc && frame_buffer) {
+        tried_tx_alloc = true;
+        gt_tx_bytes = heap_caps_get_allocated_size(frame_buffer);
+        gt_tx_buffer = (uint16_t*)heap_caps_malloc(gt_tx_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+        if (!gt_tx_buffer) {
+            gt_tx_buffer = (uint16_t*)heap_caps_malloc(gt_tx_bytes, MALLOC_CAP_SPIRAM);
         }
-        last_display_update = now;
+        Serial.printf("gt_tx_buffer: %p (%u bytes, internal=%d)\n",
+                      gt_tx_buffer, (unsigned)gt_tx_bytes, esp_ptr_internal(gt_tx_buffer));
     }
+
+    if (frame_buffer && gt_tx_buffer && hardwareQueue != NULL) {
+        memcpy(gt_tx_buffer, frame_buffer, gt_tx_bytes);
+
+        FramePayload payload;
+        payload.buffer = gt_tx_buffer;
+        payload.is_12bit = false;
+
+        #if RENDER_SCALE_2X
+            payload.x = (DISPLAY_WIDTH - 256) / 2;
+            payload.y = (DISPLAY_HEIGHT - 240) / 2;
+            payload.width = 256;
+            payload.height = 240;
+        #else
+            payload.x = (DISPLAY_WIDTH - 128) / 2;
+            payload.y = (DISPLAY_HEIGHT - 120) / 2;
+            payload.width = 128;
+            payload.height = 120;
+        #endif
+
+        xQueueOverwrite(hardwareQueue, &payload);
+    }
+
+    unsigned long now = micros();
+    if (last_frame_time != 0) {
+        long remaining_us = 16666 - (long)(now - last_frame_time);
+        if (remaining_us > 1000) {
+            vTaskDelay(pdMS_TO_TICKS(remaining_us / 1000));
+        }
+        while ((long)(micros() - last_frame_time) < 16666) {
+        }
+    }
+    last_frame_time = micros();
 }
 
 void update_inputs() {

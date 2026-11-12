@@ -955,11 +955,20 @@ void hardware_worker_task(void* pvParameters) {
         // In GameTank mode, poll non-blocking so we can service audio continuously.
         TickType_t wait_ticks = (targetSystem == SYSTEM_GAMETANK) ? 0 : portMAX_DELAY;
 
-        if (xQueueReceive(hardwareQueue, &payload, wait_ticks) == pdTRUE) {
+          if (xQueueReceive(hardwareQueue, &payload, wait_ticks) == pdTRUE) {
             if (payload.buffer) {
                 unsigned long t1 = micros();
 
-                if (payload.is_12bit) {
+                if (targetSystem == SYSTEM_GAMETANK) {
+                    // Cast payload.buffer to match pushImageGameTank's parameter type (e.g., uint16_t* or uint8_t*)
+                    tft.pushImageGameTank(
+                        payload.x,
+                        payload.y,
+                        payload.width,
+                        payload.height,
+                        (uint16_t*)payload.buffer
+                    );
+                } else if (payload.is_12bit) {
                     tft.pushImage12bpp(
                         payload.x,
                         payload.y,
@@ -992,7 +1001,7 @@ void hardware_worker_task(void* pvParameters) {
                 }
                 #endif
             }
-        }
+          }
 
         // Service GameTank audio synthesis and I2S DMA on Core 0
         if (targetSystem == SYSTEM_GAMETANK) {
