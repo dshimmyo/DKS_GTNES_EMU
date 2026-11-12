@@ -932,33 +932,34 @@ extern "C" void osd_flush_sound() {
 
 // Called by Nofrendo on Core 1 (Producer)
 void vid_flush() {
-    if (hardwareQueue == NULL) return;
+    if (hardwareQueue == NULL || !frame_buffer) return;
+
+    // Convert 8-bit game_bitmap into internal-SRAM frame_buffer on Core 1
+    // Keeps all PSRAM game_bitmap reads/writes on Core 1
+    osd_blit(game_bitmap);
 
     FramePayload payload = {
         .bitmap = game_bitmap
     };
 
-    // Overwrite queue so Core 0 always gets the freshest frame without lagging
+    // Signal Core 0 to push frame_buffer over SPI
     xQueueOverwrite(hardwareQueue, &payload);
 }
 
 // Runs pinned to Core 0 (Consumer)
 void hardware_worker_task(void* pvParameters) {
+    // Initialize SPI/TFT on Core 0 so the SPI DMA ISR is bound to Core 0
+    // (Remove tft.init() / tft.begin() from setup() on Core 1)
+    tft.init();
+
     FramePayload payload;
-    unsigned long last_display_update = 0;
+    uint32_t disp_frames = 0;
 
     while (1) {
         if (xQueueReceive(hardwareQueue, &payload, portMAX_DELAY) == pdTRUE) {
-            unsigned long now = micros();
-            if (now - last_display_update < 16666) {
-                continue;
-            }
-
-            if (payload.bitmap && frame_buffer) {
+            if (frame_buffer) {
                 int x_offset = (DISPLAY_WIDTH - NES_SCREEN_WIDTH) / 2 + HW_NES_XOFFSET;
-
-                // Convert 8-bit game_bitmap into file-scope frame_buffer on Core 0
-                osd_blit(payload.bitmap);
+                unsigned long t1 = micros();
 
                 #if USE_12BIT
                 const uint8_t *src_buffer = ((const uint8_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_BYTES_PER_LINE);
@@ -982,7 +983,18 @@ void hardware_worker_task(void* pvParameters) {
                 );
                 #endif
 
-                last_display_update = now;
+                unsigned long push_t = micros() - t1;
+                disp_frames++;
+
+                #if DEBUG
+                unsigned long elapsed_ms = millis() - last_print;
+                if (elapsed_ms > 3000) {
+                    uint32_t disp_fps = (disp_frames * 1000) / elapsed_ms;
+                    Serial.printf("push=%luus emul_fps=%d disp_fps=%lu\n", push_t, current_fps, disp_fps);
+                    disp_frames = 0;
+                    last_print = millis();
+                }
+                #endif
             }
         }
     }
