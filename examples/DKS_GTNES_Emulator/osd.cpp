@@ -48,7 +48,7 @@ volatile bool sound_ready = false;
 
 extern TFTDriver tft;
 extern "C" int get_gamepad_state();
-extern "C" int nes_get_ingame_gamepad_state();
+extern int hw_controller_state;
 static unsigned long last_print = 0;
 
 spi_device_handle_t spi_handle = NULL;
@@ -426,8 +426,8 @@ extern "C" int show_menu() {
       draw_menu_item(game_list.selected - top_index, game_list.selected, true);
       last_selected = game_list.selected;
     }
-    
-    int hw = get_gamepad_state();
+    int test = get_gamepad_state();
+    int hw = hw_controller_state;//testing 
     
     if ((millis() - last_input) > 150) {
       if (hw & HW_MASK_UP) {
@@ -491,21 +491,19 @@ extern "C" int show_menu() {
 
             last_menu_volume = menu_volume;
           }
-          
-          int hw2 = get_gamepad_state();
-          
+                    
           if ((millis() - settings_input) > 150) {
-            if (hw2 & HW_MASK_UP) {
+            if (hw & HW_MASK_UP) {
               menu_volume = min(200, menu_volume + 10);
               master_volume = menu_volume;
               settings_input = millis();
             }
-            if (hw2 & HW_MASK_DOWN) {
+            if (hw & HW_MASK_DOWN) {
               menu_volume = max(0, menu_volume - 10);
               master_volume = menu_volume;
               settings_input = millis();
             }
-            if (hw2 & HW_MASK_A || hw2 & HW_MASK_B) {
+            if (hw & HW_MASK_A || hw & HW_MASK_B) {
               in_settings = false;
             }
           }
@@ -740,7 +738,7 @@ extern "C" uint8_t read_internal_adc_vaus() { //over-sampled
 }
 
 extern "C" void osd_getinput(void) { //called by emulator
-  int hw = get_gamepad_state();
+  int hw = hw_controller_state; //gets polled by the hardware_worker_task
   int nes_data = 0;
 
   if (hw & HW_MASK_A) nes_data |= INP_PAD_A;
@@ -945,76 +943,89 @@ void vid_flush() {
 }
 
 void hardware_worker_task(void* pvParameters) {
-    FramePayload payload;
-    uint8_t pcmBuffer[512];
-    size_t bytes_written = 0;
-    uint32_t disp_frames = 0;
+  FramePayload payload;
+  uint8_t pcmBuffer[512];
+  size_t bytes_written = 0;
+  uint32_t disp_frames = 0;
 
-    while (1) {
-        // In NES mode, block until a frame arrives.
-        // In GameTank mode, poll non-blocking so we can service audio continuously.
-        TickType_t wait_ticks = (targetSystem == SYSTEM_GAMETANK) ? 0 : portMAX_DELAY;
+  while (1) {
+      // In NES mode, block until a frame arrives.
+      // In GameTank mode, poll non-blocking so we can service audio continuously.
+      int hw_input = get_gamepad_state();//while emulators are running, this should be the only time this runs
+      // use hw_controller_state to get gamepad inputs and it will cross over to the emulation task
+      TickType_t wait_ticks = (targetSystem == SYSTEM_GAMETANK) ? 0 : portMAX_DELAY;
 
-          if (xQueueReceive(hardwareQueue, &payload, wait_ticks) == pdTRUE) {
-            if (payload.buffer) {
-                unsigned long t1 = micros();
+        if (xQueueReceive(hardwareQueue, &payload, wait_ticks) == pdTRUE) {
+          if (payload.buffer) {
+              unsigned long t1 = micros();
 
-                if (targetSystem == SYSTEM_GAMETANK) {
-                    // Cast payload.buffer to match pushImageGameTank's parameter type (e.g., uint16_t* or uint8_t*)
-                    tft.pushImageGameTank(
-                        payload.x,
-                        payload.y,
-                        payload.width,
-                        payload.height,
-                        (uint16_t*)payload.buffer
-                    );
-                } else if (payload.is_12bit) {
-                    tft.pushImage12bpp(
-                        payload.x,
-                        payload.y,
-                        payload.width,
-                        payload.height,
-                        (uint8_t*)payload.buffer,
-                        true
-                    );
-                } else {
-                    tft.pushImage(
-                        payload.x,
-                        payload.y,
-                        payload.width,
-                        payload.height,
-                        (const uint16_t*)payload.buffer,
-                        true
-                    );
-                }
+              if (targetSystem == SYSTEM_GAMETANK) {
+                  // Cast payload.buffer to match pushImageGameTank's parameter type (e.g., uint16_t* or uint8_t*)
+                  tft.pushImageGameTank(
+                      payload.x,
+                      payload.y,
+                      payload.width,
+                      payload.height,
+                      (uint16_t*)payload.buffer
+                  );
+              } else if (payload.is_12bit) {
+                  tft.pushImage12bpp(
+                      payload.x,
+                      payload.y,
+                      payload.width,
+                      payload.height,
+                      (uint8_t*)payload.buffer,
+                      true
+                  );
+              } else {
+                  tft.pushImage(
+                      payload.x,
+                      payload.y,
+                      payload.width,
+                      payload.height,
+                      (const uint16_t*)payload.buffer,
+                      true
+                  );
+              }
 
-                unsigned long push_t = micros() - t1;
-                disp_frames++;
+              unsigned long push_t = micros() - t1;
+              disp_frames++;
 
-                #if DEBUG
-                unsigned long elapsed_ms = millis() - last_print;
-                if (elapsed_ms > 3000) {
-                    uint32_t disp_fps = (disp_frames * 1000) / elapsed_ms;
-                    Serial.printf("push=%luus emul_fps=%d disp_fps=%lu\n", push_t, current_fps, disp_fps);
-                    disp_frames = 0;
-                    last_print = millis();
-                }
-                #endif
-            }
+              #if DEBUG
+              unsigned long elapsed_ms = millis() - last_print;
+              if (elapsed_ms > 3000) {
+                  uint32_t disp_fps = (disp_frames * 1000) / elapsed_ms;
+                  Serial.printf("push=%luus emul_fps=%d disp_fps=%lu\n", push_t, current_fps, disp_fps);
+                  disp_frames = 0;
+                  last_print = millis();
+              }
+              #endif
           }
-
-        // Service GameTank audio synthesis and I2S DMA on Core 0
-        if (targetSystem == SYSTEM_GAMETANK) {
-            if (sound_ready && gametank::soundcard != nullptr) {
-                int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
-                gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
-                i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
-                //vTaskDelay(1);
-            } else {
-                vTaskDelay(pdMS_TO_TICKS(5));
-            }
         }
+
+      // Service GameTank audio synthesis and I2S DMA on Core 0
+      if (targetSystem == SYSTEM_GAMETANK) {
+          if (sound_ready && gametank::soundcard != nullptr) {
+              int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
+              gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
+              i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
+              //vTaskDelay(1);
+          } else {
+              vTaskDelay(pdMS_TO_TICKS(5));
+          }
+      }
+
+    if (hw_controller_state == IN_GAME_MENU_COMBO ) {
+      //Serial.println("Reset!****************************");
+      Serial.printf("Reset Combo?: %d\n" ,hw_controller_state );
+      osd_stopsound();
+      tft.fillScreen(TFT_BLACK);
+      vTaskDelay(pdMS_TO_TICKS(50)); // Allow I2S buffer to clear
+      esp_restart();                 // System soft-reset
     }
+
+
+  }
 }
 
 extern "C" void init_hardware_pipeline() {
@@ -1035,15 +1046,6 @@ extern "C" void init_hardware_pipeline() {
         );
     }
 }
-
-  // int testReset = nes_get_ingame_gamepad_state();
-  // if (testReset == IN_GAME_MENU_COMBO ) {
-  //   //Serial.println("Reset!****************************");
-  //   Serial.printf("Reset Combo?: %d\n" ,testReset );
-  //   osd_stopsound();
-  //   vTaskDelay(pdMS_TO_TICKS(50)); // Allow I2S buffer to clear
-  //   esp_restart();                 // System soft-reset
-  // }
 
 
 extern "C" int vid_init(int width, int height, viddriver_t *osd_driver) {

@@ -9,7 +9,7 @@
 #define NES_DOWN 0x20
 #define NES_LEFT 0x40
 #define NES_RIGHT 0x80
-static int nes_controller_state = 0;
+volatile int hw_controller_state = 0;
 //extern uint8_t hybrid_vaus_paddle_byte;
 
 void setup_controller() {
@@ -36,9 +36,6 @@ void setup_controller() {
 
 //   return state;
 // }
-extern "C" int nes_get_ingame_gamepad_state(){
-  return nes_controller_state; //assuming 8 bits or lower 8 bits
-}
 
 extern "C" int IRAM_ATTR get_gamepad_state() {
   // Snapshot inputs into shift registers
@@ -73,7 +70,7 @@ extern "C" int IRAM_ATTR get_gamepad_state() {
   if (buttons & (1 << 1)) state |= NES_LEFT;
   if (buttons & (1 << 0)) state |= NES_RIGHT;
   
-  nes_controller_state = state;
+  hw_controller_state = state;
   return state;
 }
 
