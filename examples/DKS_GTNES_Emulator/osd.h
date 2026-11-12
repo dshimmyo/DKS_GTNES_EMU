@@ -66,6 +66,8 @@ extern "C" {
 
 extern int osd_init_sound(void);
 extern void osd_init_fast_adc(void);
+extern void init_hardware_pipeline();
+
 #ifdef __cplusplus
 }
 #endif
@@ -96,7 +98,12 @@ extern void osd_mark_frame_ready(void);
 
 // Structure passed from Core 1 to Core 0 via queue
 struct FramePayload {
-    bitmap_t* bitmap;
+    const void* buffer;
+    int16_t x;
+    int16_t y;
+    int16_t width;
+    int16_t height;
+    bool is_12bit;
 };
 
 // Double-buffered frame memory allocated in heap/PSRAM
@@ -104,7 +111,6 @@ extern uint16_t* fb_front;
 extern uint16_t* fb_back;
 
 extern QueueHandle_t hardwareQueue;
-void init_hardware_pipeline();
 
 #endif  
 

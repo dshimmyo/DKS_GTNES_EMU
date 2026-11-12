@@ -33,9 +33,6 @@ extern "C" int show_menu();
 extern "C" const char* get_selected_game();
 const char* rom_file = "";
 
-
-
-
 void emulator_task(void *pvParameters) {
   ActiveSystem system = *static_cast<ActiveSystem*>(pvParameters);
   // Initialize specific hardware/buffers based on active system
@@ -177,6 +174,7 @@ void setup() {
     targetSystem = SYSTEM_NES;
   }
 
+  init_hardware_pipeline();
   Serial.printf("Starting game: %s\n", rom_file);
 
   xTaskCreatePinnedToCore(

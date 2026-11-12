@@ -539,40 +539,40 @@ static StreamBufferHandle_t audioStreamBuffer = NULL;
 static TaskHandle_t audioTaskHandle = NULL;
 
 // Background I2S DMA worker pinned to Core 0
-static void audio_task_core0(void *pvParameters) {
-  uint8_t pcmBuffer[512];
-  size_t bytes_written = 0;
+// static void audio_task_core0(void *pvParameters) {
+//   uint8_t pcmBuffer[512];
+//   size_t bytes_written = 0;
 
-  for (;;) {
-    if (targetSystem == SYSTEM_GAMETANK) {
-      if (gametank::soundcard != nullptr) {
-        int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
-        gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
-        i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
+//   for (;;) {
+//     if (targetSystem == SYSTEM_GAMETANK) {
+//       if (gametank::soundcard != nullptr) {
+//         int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
+//         gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
+//         i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
         
-        // Yield 1 tick to prevent starving IDLE0 / Task Watchdog
-        vTaskDelay(1);
-      } else {
-        vTaskDelay(pdMS_TO_TICKS(10));
-      }
-    } else {
-      // NES Mode: Original StreamBuffer consumer loop
-      size_t bytes_read = xStreamBufferReceive(
-        audioStreamBuffer,
-        pcmBuffer,
-        sizeof(pcmBuffer),
-        pdMS_TO_TICKS(10)
-      );
+//         // Yield 1 tick to prevent starving IDLE0 / Task Watchdog
+//         vTaskDelay(1);
+//       } else {
+//         vTaskDelay(pdMS_TO_TICKS(10));
+//       }
+//     } else {
+//       // NES Mode: Original StreamBuffer consumer loop
+//       size_t bytes_read = xStreamBufferReceive(
+//         audioStreamBuffer,
+//         pcmBuffer,
+//         sizeof(pcmBuffer),
+//         pdMS_TO_TICKS(10)
+//       );
 
-      if (bytes_read > 0) {
-        // Blocking write occurs strictly on Core 0
-        i2s_write(I2S_NUM_0, pcmBuffer, bytes_read, &bytes_written, portMAX_DELAY);
-      } else {
-        vTaskDelay(pdMS_TO_TICKS(1)); // Yield to keep Watchdog Timer happy
-      }
-    }
-  }
-}
+//       if (bytes_read > 0) {
+//         // Blocking write occurs strictly on Core 0
+//         i2s_write(I2S_NUM_0, pcmBuffer, bytes_read, &bytes_written, portMAX_DELAY);
+//       } else {
+//         vTaskDelay(pdMS_TO_TICKS(1)); // Yield to keep Watchdog Timer happy
+//       }
+//     }
+//   }
+// }
 
 extern "C" int osd_init_sound(void) {
   Serial.println("Initializing I2S audio...");
@@ -611,18 +611,18 @@ extern "C" int osd_init_sound(void) {
   i2s_zero_dma_buffer(I2S_NUM_0);
 
 // Allocate ring buffer and spawn Core 0 consumer task
-  if (audioStreamBuffer == NULL) {
-    audioStreamBuffer = xStreamBufferCreate(AUDIO_BUF_BYTES, 32);
-    xTaskCreatePinnedToCore(
-      audio_task_core0,
-      "AudioCore0",
-      3072,
-      NULL,
-      5,
-      &audioTaskHandle,
-      0 // Core 0
-    );
-  }
+  // if (audioStreamBuffer == NULL) {
+  //   audioStreamBuffer = xStreamBufferCreate(AUDIO_BUF_BYTES, 32);
+  //   xTaskCreatePinnedToCore(
+  //     audio_task_core0,
+  //     "AudioCore0",
+  //     3072,
+  //     NULL,
+  //     5,
+  //     &audioTaskHandle,
+  //     0 // Core 0
+  //   );
+  // }
 
   Serial.println("I2S audio initialized successfully");
 
@@ -795,7 +795,7 @@ extern "C" int osd_init() {
     Serial.println("[OSD] Sound Init FAILED"); 
   }
 
-  init_hardware_pipeline();
+  //init_hardware_pipeline(); //move to setup
 
   Serial.printf("[OSD] Post-init Heap=%u, SPIRAM=%u\n", esp_get_free_heap_size(), heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
   ppu_reset_dirty_lines();
@@ -934,54 +934,60 @@ extern "C" void osd_flush_sound() {
 void vid_flush() {
     if (hardwareQueue == NULL || !frame_buffer) return;
 
-    // Convert 8-bit game_bitmap into internal-SRAM frame_buffer on Core 1
-    // Keeps all PSRAM game_bitmap reads/writes on Core 1
     osd_blit(game_bitmap);
 
-    FramePayload payload = {
-        .bitmap = game_bitmap
-    };
+    int x_offset = (DISPLAY_WIDTH - NES_SCREEN_WIDTH) / 2 + HW_NES_XOFFSET;
+    FramePayload payload;
+    payload.x = x_offset;
+    payload.y = HW_NES_YOFFSET + OVER_SCAN_BORDER;
+    payload.width = NES_SCREEN_WIDTH;
+    payload.height = NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER);
 
-    // Signal Core 0 to push frame_buffer over SPI
+    #if USE_12BIT
+    payload.buffer = ((const uint8_t*)frame_buffer) + (OVER_SCAN_BORDER * NES_BYTES_PER_LINE);
+    payload.is_12bit = true;
+    #else
+    payload.buffer = ((const uint16_t*)frame_buffer) + (OVER_SCAN_BORDER * NES_SCREEN_WIDTH);
+    payload.is_12bit = false;
+    #endif
+
     xQueueOverwrite(hardwareQueue, &payload);
 }
 
-// Runs pinned to Core 0 (Consumer)
 void hardware_worker_task(void* pvParameters) {
-    // Initialize SPI/TFT on Core 0 so the SPI DMA ISR is bound to Core 0
-    // (Remove tft.init() / tft.begin() from setup() on Core 1)
-    tft.init();
-
     FramePayload payload;
+    uint8_t pcmBuffer[512];
+    size_t bytes_written = 0;
     uint32_t disp_frames = 0;
 
     while (1) {
-        if (xQueueReceive(hardwareQueue, &payload, portMAX_DELAY) == pdTRUE) {
-            if (frame_buffer) {
-                int x_offset = (DISPLAY_WIDTH - NES_SCREEN_WIDTH) / 2 + HW_NES_XOFFSET;
+        // In NES mode, block until a frame arrives.
+        // In GameTank mode, poll non-blocking so we can service audio continuously.
+        TickType_t wait_ticks = (targetSystem == SYSTEM_GAMETANK) ? 0 : portMAX_DELAY;
+
+        if (xQueueReceive(hardwareQueue, &payload, wait_ticks) == pdTRUE) {
+            if (payload.buffer) {
                 unsigned long t1 = micros();
 
-                #if USE_12BIT
-                const uint8_t *src_buffer = ((const uint8_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_BYTES_PER_LINE);
-                tft.pushImage12bpp(
-                    x_offset,
-                    HW_NES_YOFFSET + OVER_SCAN_BORDER,
-                    NES_SCREEN_WIDTH,
-                    NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER),
-                    (uint8_t *)src_buffer,
-                    true
-                );
-                #else
-                const uint16_t *src_buffer = ((const uint16_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_SCREEN_WIDTH);
-                tft.pushImage(
-                    x_offset,
-                    OVER_SCAN_BORDER + HW_NES_YOFFSET,
-                    NES_SCREEN_WIDTH,
-                    NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER),
-                    src_buffer,
-                    true
-                );
-                #endif
+                if (payload.is_12bit) {
+                    tft.pushImage12bpp(
+                        payload.x,
+                        payload.y,
+                        payload.width,
+                        payload.height,
+                        (uint8_t*)payload.buffer,
+                        true
+                    );
+                } else {
+                    tft.pushImage(
+                        payload.x,
+                        payload.y,
+                        payload.width,
+                        payload.height,
+                        (const uint16_t*)payload.buffer,
+                        true
+                    );
+                }
 
                 unsigned long push_t = micros() - t1;
                 disp_frames++;
@@ -997,25 +1003,39 @@ void hardware_worker_task(void* pvParameters) {
                 #endif
             }
         }
+
+        // Service GameTank audio synthesis and I2S DMA on Core 0
+        if (targetSystem == SYSTEM_GAMETANK) {
+            if (gametank::soundcard != nullptr) {
+                int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
+                gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
+                i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
+                vTaskDelay(1); // Yield 1 tick to keep IDLE0 / Task Watchdog satisfied
+            } else {
+                vTaskDelay(pdMS_TO_TICKS(5));
+            }
+        }
     }
 }
 
-void init_hardware_pipeline() {
+extern "C" void init_hardware_pipeline() {
     if (hardwareQueue == NULL) {
         hardwareQueue = xQueueCreate(1, sizeof(FramePayload));
     }
 
-    xTaskCreatePinnedToCore(
-        hardware_worker_task,
-        "HardwareWorker",
-        4096,
-        NULL,
-        3,
-        NULL,
-        0 // Core 0
-    );
+    static TaskHandle_t hardwareTaskHandle = NULL;
+    if (hardwareTaskHandle == NULL) {
+        xTaskCreatePinnedToCore(
+            hardware_worker_task,
+            "HardwareWorker",
+            6144, // 6KB stack to accommodate pcmBuffer[512] + ACP/SPI call frames
+            NULL,
+            3,
+            &hardwareTaskHandle,
+            0 // Core 0
+        );
+    }
 }
-
 
   // int testReset = nes_get_ingame_gamepad_state();
   // if (testReset == IN_GAME_MENU_COMBO ) {
