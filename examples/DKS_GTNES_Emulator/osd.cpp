@@ -1009,7 +1009,7 @@ void hardware_worker_task(void* pvParameters) {
                 int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
                 gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
                 i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
-                vTaskDelay(1);
+                //vTaskDelay(1);
             } else {
                 vTaskDelay(pdMS_TO_TICKS(5));
             }

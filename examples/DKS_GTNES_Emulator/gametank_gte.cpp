@@ -1295,37 +1295,26 @@ ScreenBuffer* allocate_screen_buffer(int width, int height) {
     return buffer;
 }
 
-// void init_gametank_framebuffer(void) {
-//     // Allocate for the SCALED 256x240 size, not 128x128
-// 		Serial.println("*** allocating frame_buffer");
+static uint16_t* gt_tx_buffer = nullptr;
+static size_t gt_tx_bytes = 0;
 
-//     size_t fb_size = 256 * 240 * sizeof(uint16_t);
-//     if (!frame_buffer) {
-//         frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
-//         if (!frame_buffer) {
-//             Serial.println("Failed to allocate GameTank frame_buffer in DMA RAM!");
-//         } else {
-//             memset(frame_buffer, 0, fb_size);
-//         }
-//     }
-// }
 void init_gametank_framebuffer(void) {
   Serial.println("*** allocating frame_buffer");
-    #if RENDER_SCALE_2X
-    size_t fb_size = 256 * 240 * sizeof(uint16_t);
-    #else
-    size_t fb_size = 128 * 120 * sizeof(uint16_t);
-    #endif
+  #if RENDER_SCALE_2X
+  size_t fb_size = 256 * 240 * sizeof(uint16_t);
+  #else
+  size_t fb_size = 128 * 120 * sizeof(uint16_t);
+  #endif
+
+  if (!frame_buffer) {
+    frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_SPIRAM); // gives priority to vram
     if (!frame_buffer) {
-        // Change from MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA to MALLOC_CAP_SPIRAM
-        frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_SPIRAM);//gives priority to vram
-        if (!frame_buffer) {
-            Serial.println("FATAL: Failed to allocate GameTank frame_buffer in PSRAM!");
-            vTaskDelete(NULL);
-        } else {
-            memset(frame_buffer, 0, fb_size);
-        }
+      Serial.println("FATAL: Failed to allocate GameTank frame_buffer in PSRAM!");
+      vTaskDelete(NULL);
+    } else {
+      memset(frame_buffer, 0, fb_size);
     }
+  }
 }
 
 inline uint16_t convert_gt_color_to_rgb565(uint8_t index, uint16_t palette_select) {
@@ -1394,56 +1383,54 @@ void IRAM_ATTR gametank_osd_blit(ScreenBuffer *surface, uint16_t current_palette
 #endif
 }
 
-static uint16_t* gt_tx_buffer = nullptr;
-static size_t gt_tx_bytes = 0;
-
 void gt_vid_flush() {
-    static unsigned long last_frame_time = 0;
-    static bool tried_tx_alloc = false;
+  static unsigned long last_frame_time = 0;
+  static bool tried_tx_alloc = false;
 
-    if (!tried_tx_alloc && frame_buffer) {
-        tried_tx_alloc = true;
-        gt_tx_bytes = heap_caps_get_allocated_size(frame_buffer);
-        gt_tx_buffer = (uint16_t*)heap_caps_malloc(gt_tx_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
-        if (!gt_tx_buffer) {
-            gt_tx_buffer = (uint16_t*)heap_caps_malloc(gt_tx_bytes, MALLOC_CAP_SPIRAM);
-        }
-        Serial.printf("gt_tx_buffer: %p (%u bytes, internal=%d)\n",
-                      gt_tx_buffer, (unsigned)gt_tx_bytes, esp_ptr_internal(gt_tx_buffer));
+  if (!tried_tx_alloc && frame_buffer) {
+    tried_tx_alloc = true;
+    #if RENDER_SCALE_2X
+    gt_tx_bytes = 256 * 240 * sizeof(uint16_t);
+    #else
+    gt_tx_bytes = 128 * 120 * sizeof(uint16_t);
+    #endif
+    gt_tx_buffer = (uint16_t *)heap_caps_malloc(gt_tx_bytes, MALLOC_CAP_SPIRAM);
+    Serial.printf("gt_tx_buffer: %p (%u bytes, internal=%d)\n",
+                  gt_tx_buffer, (unsigned)gt_tx_bytes, esp_ptr_internal(gt_tx_buffer));
+  }
+
+  if (frame_buffer && gt_tx_buffer && hardwareQueue != NULL) {
+    memcpy(gt_tx_buffer, frame_buffer, gt_tx_bytes);
+
+    FramePayload payload;
+    payload.buffer = gt_tx_buffer;
+    payload.is_12bit = false;
+
+    #if RENDER_SCALE_2X
+      payload.x = (DISPLAY_WIDTH - 256) / 2;
+      payload.y = (DISPLAY_HEIGHT - 240) / 2;
+      payload.width = 256;
+      payload.height = 240;
+    #else
+      payload.x = (DISPLAY_WIDTH - 128) / 2;
+      payload.y = (DISPLAY_HEIGHT - 120) / 2;
+      payload.width = 128;
+      payload.height = 120;
+    #endif
+
+    xQueueOverwrite(hardwareQueue, &payload);
+  }
+
+  unsigned long now = micros();
+  if (last_frame_time != 0) {
+    long remaining_us = 16666 - (long)(now - last_frame_time);
+    if (remaining_us > 1000) {
+      vTaskDelay(pdMS_TO_TICKS(remaining_us / 1000));
     }
-
-    if (frame_buffer && gt_tx_buffer && hardwareQueue != NULL) {
-        memcpy(gt_tx_buffer, frame_buffer, gt_tx_bytes);
-
-        FramePayload payload;
-        payload.buffer = gt_tx_buffer;
-        payload.is_12bit = false;
-
-        #if RENDER_SCALE_2X
-            payload.x = (DISPLAY_WIDTH - 256) / 2;
-            payload.y = (DISPLAY_HEIGHT - 240) / 2;
-            payload.width = 256;
-            payload.height = 240;
-        #else
-            payload.x = (DISPLAY_WIDTH - 128) / 2;
-            payload.y = (DISPLAY_HEIGHT - 120) / 2;
-            payload.width = 128;
-            payload.height = 120;
-        #endif
-
-        xQueueOverwrite(hardwareQueue, &payload);
+    while ((long)(micros() - last_frame_time) < 16666) {
     }
-
-    unsigned long now = micros();
-    if (last_frame_time != 0) {
-        long remaining_us = 16666 - (long)(now - last_frame_time);
-        if (remaining_us > 1000) {
-            vTaskDelay(pdMS_TO_TICKS(remaining_us / 1000));
-        }
-        while ((long)(micros() - last_frame_time) < 16666) {
-        }
-    }
-    last_frame_time = micros();
+  }
+  last_frame_time = micros();
 }
 
 void update_inputs() {
