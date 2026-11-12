@@ -1556,20 +1556,22 @@ int gametank_main(void) {
     memset(system_state->ram, 0, RAMSIZE);
 
     // 3. Initialize Audio Coprocessor and I2S
+    // Initialize I2S first so sound_ready is true before soundcard is visible to Core 0
+    if (osd_init_sound() != 0) Serial.println("[OSD] Sound Init FAILED");
+
     void* acp_memory = heap_caps_malloc(sizeof(AudioCoprocessor), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!acp_memory) {
         Serial.println("WARNING: Internal RAM full! Falling back to PSRAM for AudioCoprocessor.");
         acp_memory = heap_caps_malloc(sizeof(AudioCoprocessor), MALLOC_CAP_SPIRAM);
     }
-    
+
     if (acp_memory) {
-        soundcard = new (acp_memory) AudioCoprocessor(); 
+        soundcard = new (acp_memory) AudioCoprocessor();
     } else {
         Serial.println("FATAL: Failed to allocate AudioCoprocessor anywhere!");
         vTaskDelete(NULL);
     }
-    Serial.println("*** AudioCoprocessor Initialized");
-    osd_init_fast_adc();
+    Serial.println("*** AudioCoprocessor Initialized");    osd_init_fast_adc();
     #if !GAMETANK_AUDIO
     Serial.println("*** AudioCoprocessor Muted");
     soundcard->Mute();
