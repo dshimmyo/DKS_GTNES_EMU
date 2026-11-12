@@ -834,14 +834,13 @@ static inline void pack_2pixels_rgb444(uint8_t *dst, uint16_t pA, uint16_t pB) {
 }
 #endif
 
-static uint8_t alternateChunk = 0;
 #define NESSCREENWIDTH_12BIT (int)(NES_SCREEN_WIDTH * 3 / 2)
 
 //normal mode 
-  void osd_blit(bitmap_t *bmp, uint8_t chunk_phase) {
+  void osd_blit(bitmap_t *bmp) {
     if (!bmp || !frame_buffer) return;
 
-    for (int chunk = chunk_phase; chunk < 4; chunk += 2) {
+    for (int chunk = 0; chunk < 4; chunk += 2) {
       int start_y = 0;//chunk * LINES_PER_CHUNK;
       int end_y = NES_SCREEN_HEIGHT;//start_y + LINES_PER_CHUNK;
 
@@ -963,7 +962,7 @@ extern "C" void vid_flush() {
   }
     // Convert current game bitmap to 16-bit pre-swapped frame buffer
     if (frame_buffer) {
-      osd_blit(game_bitmap,alternateChunk);
+      osd_blit(game_bitmap);
     }
 
   unsigned long now = micros();
@@ -977,10 +976,10 @@ extern "C" void vid_flush() {
       #if USE_12BIT
       const uint8_t *src_buffer = ((const uint8_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_BYTES_PER_LINE);
       // Render 224 lines starting 8 pixels down
-      tft.pushImage12bpp(x_offset, HW_NES_YOFFSET + OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), (uint8_t *)src_buffer, true, alternateChunk);      
+      tft.pushImage12bpp(x_offset, HW_NES_YOFFSET + OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), (uint8_t *)src_buffer, true);      
       #else
       const uint16_t *src_buffer = frame_buffer + (OVER_SCAN_BORDER * NES_SCREEN_WIDTH);
-      tft.pushImage(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), src_buffer, true,alternateChunk);
+      tft.pushImage(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), src_buffer, true);
       #endif
 
     } else if (low_mem_video_mode && game_bitmap && game_bitmap->line && game_bitmap->line[0]) {
@@ -990,8 +989,6 @@ extern "C" void vid_flush() {
         lowmem_logged = true;
       }
     }
-    alternateChunk ^= 1; // Alternate chunk phase (0 or 1)
-    //field_parity ^= 1; //controlled by nes.c
 
     unsigned long push_t = micros() - t1;
     last_display_update = now;

@@ -473,11 +473,10 @@ void clearFullPhysicalScreen(uint16_t color565) {
         // Note: No trailing drain here. Returns immediately to nes.c to start frame N+1 emulation.
     }   
 
-    void pushImageBarebones(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, uint8_t alternateChunk=0) {
+    void pushImageBarebones(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true) {
 
         uint32_t bytes_per_line = w << 1;
-        // Original alternating chunk stride
-        for (int line = alternateChunk * LINES_PER_CHUNK; line < h; line += LINES_PER_CHUNK << 1) {
+        for (int line = 0; line < h; line += LINES_PER_CHUNK << 1) {
             int current_lines = min((int)LINES_PER_CHUNK, h - line);
             uint32_t chunk_bytes = current_lines * bytes_per_line;
 
