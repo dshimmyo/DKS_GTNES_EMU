@@ -26,6 +26,9 @@
 #if !defined(WIN32) && !defined(__DJGPP__)
 #define stricmp strcasecmp
 #endif  
+
+#include <freertos/FreeRTOS.h>
+
  
 extern void *mem_alloc(int size, bool prefer_fast_memory);
  
@@ -90,6 +93,19 @@ extern void osd_start_frame(void);
 extern void osd_finish_frame(void);
 extern void osd_init_dma_buffers(void);
 extern void osd_mark_frame_ready(void);
+
+// Structure passed from Core 1 to Core 0 via queue
+struct FramePayload {
+    bitmap_t* bitmap;
+};
+
+// Double-buffered frame memory allocated in heap/PSRAM
+extern uint16_t* fb_front;
+extern uint16_t* fb_back;
+
+extern QueueHandle_t hardwareQueue;
+void init_hardware_pipeline();
+
 #endif  
 
 #endif

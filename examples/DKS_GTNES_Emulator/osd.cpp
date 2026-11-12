@@ -52,6 +52,12 @@ static unsigned long last_print = 0;
 
 spi_device_handle_t spi_handle = NULL;
 
+// Double-buffered frame memory allocated in heap/PSRAM
+extern uint16_t* fb_front = nullptr;
+extern uint16_t* fb_back = nullptr;
+
+QueueHandle_t hardwareQueue = NULL;
+
 static inline uint16_t scale_color_565(uint16_t color565, uint8_t alpha) {
     // Extract raw 5-6-5 channels
     uint32_t r = (color565 >> 11) & 0x1F;
@@ -788,7 +794,9 @@ extern "C" int osd_init() {
   if (osd_init_sound() != 0) { 
     Serial.println("[OSD] Sound Init FAILED"); 
   }
-  
+
+  init_hardware_pipeline();
+
   Serial.printf("[OSD] Post-init Heap=%u, SPIRAM=%u\n", esp_get_free_heap_size(), heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
   ppu_reset_dirty_lines();
   Serial.println("[OSD] Initialization complete");
@@ -922,23 +930,103 @@ extern "C" void osd_flush_sound() {
   osd_getsamples(mono_buffer, samples_needed);
 }
 
-extern "C" void vid_flush() {
-  static unsigned long last_display_update = 0;
-  static bool tried_frame_buffer_alloc = false;
+// Called by Nofrendo on Core 1 (Producer)
+void vid_flush() {
+    if (hardwareQueue == NULL) return;
 
-// Memory allocation check (runs once)
-  if (!tried_frame_buffer_alloc && !frame_buffer) {
-    tried_frame_buffer_alloc = true;
-  
-    // Force allocation in internal DMA-capable SRAM instead of external PSRAM
-    #if USE12BIT
-    frame_buffer = (uint8_t *)heap_caps_malloc(
-        (NES_SCREEN_WIDTH * NES_SCREEN_HEIGHT * 3) / 2 * sizeof(uint8_t), 
+    FramePayload payload = {
+        .bitmap = game_bitmap
+    };
+
+    // Overwrite queue so Core 0 always gets the freshest frame without lagging
+    xQueueOverwrite(hardwareQueue, &payload);
+}
+
+// Runs pinned to Core 0 (Consumer)
+void hardware_worker_task(void* pvParameters) {
+    FramePayload payload;
+    unsigned long last_display_update = 0;
+
+    while (1) {
+        if (xQueueReceive(hardwareQueue, &payload, portMAX_DELAY) == pdTRUE) {
+            unsigned long now = micros();
+            if (now - last_display_update < 16666) {
+                continue;
+            }
+
+            if (payload.bitmap && frame_buffer) {
+                int x_offset = (DISPLAY_WIDTH - NES_SCREEN_WIDTH) / 2 + HW_NES_XOFFSET;
+
+                // Convert 8-bit game_bitmap into file-scope frame_buffer on Core 0
+                osd_blit(payload.bitmap);
+
+                #if USE_12BIT
+                const uint8_t *src_buffer = ((const uint8_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_BYTES_PER_LINE);
+                tft.pushImage12bpp(
+                    x_offset,
+                    HW_NES_YOFFSET + OVER_SCAN_BORDER,
+                    NES_SCREEN_WIDTH,
+                    NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER),
+                    (uint8_t *)src_buffer,
+                    true
+                );
+                #else
+                const uint16_t *src_buffer = ((const uint16_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_SCREEN_WIDTH);
+                tft.pushImage(
+                    x_offset,
+                    OVER_SCAN_BORDER + HW_NES_YOFFSET,
+                    NES_SCREEN_WIDTH,
+                    NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER),
+                    src_buffer,
+                    true
+                );
+                #endif
+
+                last_display_update = now;
+            }
+        }
+    }
+}
+
+void init_hardware_pipeline() {
+    if (hardwareQueue == NULL) {
+        hardwareQueue = xQueueCreate(1, sizeof(FramePayload));
+    }
+
+    xTaskCreatePinnedToCore(
+        hardware_worker_task,
+        "HardwareWorker",
+        4096,
+        NULL,
+        3,
+        NULL,
+        0 // Core 0
+    );
+}
+
+
+  // int testReset = nes_get_ingame_gamepad_state();
+  // if (testReset == IN_GAME_MENU_COMBO ) {
+  //   //Serial.println("Reset!****************************");
+  //   Serial.printf("Reset Combo?: %d\n" ,testReset );
+  //   osd_stopsound();
+  //   vTaskDelay(pdMS_TO_TICKS(50)); // Allow I2S buffer to clear
+  //   esp_restart();                 // System soft-reset
+  // }
+
+
+extern "C" int vid_init(int width, int height, viddriver_t *osd_driver) {
+  if (!game_bitmap) game_bitmap = bmp_create(NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, 0);
+
+  if (!frame_buffer) {
+    #if USE_12BIT
+    frame_buffer = (uint16_t *)heap_caps_malloc(
+        (NES_SCREEN_WIDTH * NES_SCREEN_HEIGHT * 3) / 2 * sizeof(uint8_t),
         MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA
     );
     #else
     frame_buffer = (uint16_t *)heap_caps_malloc(
-        NES_SCREEN_WIDTH * NES_SCREEN_HEIGHT * sizeof(uint16_t), 
+        NES_SCREEN_WIDTH * NES_SCREEN_HEIGHT * sizeof(uint16_t),
         MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA
     );
     #endif
@@ -949,81 +1037,15 @@ extern "C" void vid_flush() {
       } else {
         Serial.println("WARNING: Framebuffer allocated in SLOW PSRAM!");
       }
-    }
-    if (!frame_buffer) {
-      // Fallback to general internal heap
+    } else {
       frame_buffer = (uint16_t *)malloc(NES_SCREEN_WIDTH * NES_SCREEN_HEIGHT * sizeof(uint16_t));
     }
-
-    if (!frame_buffer) {
-      low_mem_video_mode = true;
-      Serial.println("Low-memory video mode enabled (line-by-line rendering)");
-    }
-  }
-    // Convert current game bitmap to 16-bit pre-swapped frame buffer
-    if (frame_buffer) {
-      osd_blit(game_bitmap);
-    }
-
-  unsigned long now = micros();
-  if (now - last_display_update > 16666) {
-    int x_offset = (DISPLAY_WIDTH - NES_SCREEN_WIDTH) / 2 + HW_NES_XOFFSET;
-    unsigned long t1 = micros();
-    
-    if (frame_buffer) {
-      // Offset source pointer past the top 8 scanlines (8 * 256 pixels)
-      //const uint8_t *src_buffer = ((const uint8_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_BYTES_PER_LINE);
-      #if USE_12BIT
-      const uint8_t *src_buffer = ((const uint8_t *)frame_buffer) + (OVER_SCAN_BORDER * NES_BYTES_PER_LINE);
-      // Render 224 lines starting 8 pixels down
-      tft.pushImage12bpp(x_offset, HW_NES_YOFFSET + OVER_SCAN_BORDER, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), (uint8_t *)src_buffer, true);      
-      #else
-      const uint16_t *src_buffer = frame_buffer + (OVER_SCAN_BORDER * NES_SCREEN_WIDTH);
-      tft.pushImage(x_offset, OVER_SCAN_BORDER + HW_NES_YOFFSET, NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT - (2 * OVER_SCAN_BORDER), src_buffer, true);
-      #endif
-
-    } else if (low_mem_video_mode && game_bitmap && game_bitmap->line && game_bitmap->line[0]) {
-      static bool lowmem_logged = false;
-      if (!lowmem_logged) {
-        Serial.println("Display mode: low-memory line render (FPS will be lower)");
-        lowmem_logged = true;
-      }
-    }
-
-    unsigned long push_t = micros() - t1;
-    last_display_update = now;
-    
-    #if DEBUG
-    if (millis() - last_print > 3000) {
-      Serial.printf("push=%luus emul_fps=%d\n", push_t, current_fps);
-      last_print = millis();
-    }
-    #endif
   }
 
-  int testReset = nes_get_ingame_gamepad_state();
-  if (testReset == IN_GAME_MENU_COMBO ) {
-    //Serial.println("Reset!****************************");
-    Serial.printf("Reset Combo?: %d\n" ,testReset );
-    osd_stopsound();
-    vTaskDelay(pdMS_TO_TICKS(50)); // Allow I2S buffer to clear
-    esp_restart();                 // System soft-reset
-  }
-  frame_count++;
-  if (millis() - last_fps_update >= 1000) {
-    current_fps = frame_count;
-    frame_count = 0;
-    last_fps_update = millis();
-  }
-}
-
-extern "C" int vid_init(int width, int height, viddriver_t *osd_driver) {
-  if (!game_bitmap) game_bitmap = bmp_create(NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT, 0); 
-  frame_buffer = NULL;
-  low_mem_video_mode = false;
+  low_mem_video_mode = (frame_buffer == NULL);
   video_ready = (game_bitmap && game_bitmap->data);
   Serial.printf("vid_init heap snapshot: heap=%u spiram=%u\n", esp_get_free_heap_size(), heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-  Serial.printf("vid_init: bitmap %p, frame_buffer %p, ready %d, deferred_fb_alloc=1\n", game_bitmap, frame_buffer, video_ready);
+  Serial.printf("vid_init: bitmap %p, frame_buffer %p, ready %d\n", game_bitmap, frame_buffer, video_ready);
   return video_ready ? 0 : -1;
 }
 
