@@ -385,11 +385,7 @@ extern "C" int show_menu() {
     display_name[31] = '\0';
     char *dot = strchr(display_name, '.');
     if (dot) *dot = '\0';
-    #if USE_12BIT
-    tft.drawFilledRect_12bit(x_offset, y_pos - 5, DISPLAY_WIDTH, 35, bg);
-    #else
     tft.drawFilledRect(x_offset, y_pos - 5, DISPLAY_WIDTH, 35, bg);
-    #endif
     tft.drawString(20 + x_offset, y_pos, display_name, fg, bg, 1);
   };
   
@@ -491,19 +487,21 @@ extern "C" int show_menu() {
 
             last_menu_volume = menu_volume;
           }
-                    
+          
+          int hw2 = get_gamepad_state();
+          
           if ((millis() - settings_input) > 150) {
-            if (hw & HW_MASK_UP) {
+            if (hw2 & HW_MASK_UP) {
               menu_volume = min(200, menu_volume + 10);
               master_volume = menu_volume;
               settings_input = millis();
             }
-            if (hw & HW_MASK_DOWN) {
+            if (hw2 & HW_MASK_DOWN) {
               menu_volume = max(0, menu_volume - 10);
               master_volume = menu_volume;
               settings_input = millis();
             }
-            if (hw & HW_MASK_A || hw & HW_MASK_B) {
+            if (hw2 & HW_MASK_A || hw2 & HW_MASK_B) {
               in_settings = false;
             }
           }

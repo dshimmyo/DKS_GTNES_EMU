@@ -666,6 +666,9 @@ void clearFullPhysicalScreen(uint16_t color565) {
     }
 
     void drawFilledRect(int x, int y, int w, int h, uint16_t color) {
+        #if USE_12BIT
+            drawFilledRect_12bit(x,y,w,h,color);
+        #else
         if (w <= 0 || h <= 0) return;
 
         int x0 = max(0, x);
@@ -699,6 +702,7 @@ void clearFullPhysicalScreen(uint16_t color565) {
         }
 
         CS_HIGH();
+        #endif
     }
       
 void drawChar(int x, int y, char c, uint16_t fg565, uint16_t bg565, int scale = 1) {
