@@ -65,8 +65,8 @@
 #define LINES_PER_CHUNK 1//15//54//56//60 //rolling has hard-coded chunks
 
 //paddle settings
-//#define USE_HYBRID_ADC_VAUS false //new vaus using adc + daisy-chained shift register
 #define DEBUG_PADDLE 0
+#define PADDLE_HYSTERESIS 1
 //paddle ranges:
 
 //Target_Angle_degrees * 13.6533 = ADC Span

@@ -22,21 +22,6 @@ void setup_controller() {
   digitalWrite(GPAD_SHIFT_REG_CLOCK, LOW);
 }
 
-// extern "C" int IRAM_ATTR get_gamepad_state() {
-//   int state = 0;
-
-//   if (digitalRead(BTN_A) == LOW) state |= NES_A;
-//   if (digitalRead(BTN_B) == LOW) state |= NES_B;
-//   if (digitalRead(BTN_SELECT) == LOW) state |= NES_SELECT;
-//   if (digitalRead(BTN_START) == LOW) state |= NES_START;
-//   if (digitalRead(BTN_UP) == LOW) state |= NES_UP;
-//   if (digitalRead(BTN_DOWN) == LOW) state |= NES_DOWN;
-//   if (digitalRead(BTN_LEFT) == LOW) state |= NES_LEFT;
-//   if (digitalRead(BTN_RIGHT) == LOW) state |= NES_RIGHT;
-
-//   return state;
-// }
-
 extern "C" int IRAM_ATTR get_gamepad_state() {
   // Snapshot inputs into shift registers
   digitalWrite(GPAD_SHIFT_REG_LATCH, HIGH);

@@ -720,19 +720,23 @@ extern "C" uint8_t read_internal_adc_vaus() { //over-sampled
     // Truncate 12-bit down to 8-bit
     uint8_t current_8bit = (uint8_t)(avg12 >> 4);
 
+  #if PADDLE_HYSTERESIS
     // // Apply 1-LSB Hysteresis deadband to eliminate edge jitter
-    //static uint16_t last_stable = 0;
+    // static uint16_t last_stable = 0;
     // ***KEEP HYSTERESIS!***
-    // static uint8_t last_stable = 0;
-    // uint8_t diff = current_8bit - last_stable;
-    // // // Only update if movement exceeds 1 LSB step
-    // if (diff > 1 || diff < -1) {//16
-    //     last_stable = current_8bit;
-    // }
+    static uint8_t last_stable = 0;
+    uint8_t diff = current_8bit - last_stable;
+    // // Only update if movement exceeds 1 LSB step
+    if (diff > 1 || diff < -1) {//16
+        last_stable = current_8bit;
+    }
 
-    // return last_stable; //hysteresis
+    return last_stable; //hysteresis
+    //return current_8bit;//oversampling
+  //return (uint8_t) (fast_adc_read_raw()>>4);//raw
+  #else
     return current_8bit;//oversampling
-    //return (uint8_t) (fast_adc_read_raw()>>4);//raw
+  #endif
 }
 
 extern "C" void osd_getinput(void) { //called by emulator
