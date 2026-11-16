@@ -607,15 +607,27 @@ extern "C" int osd_init_sound(void) {
   i2s_set_clk(I2S_NUM_0, AUDIO_SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
   i2s_zero_dma_buffer(I2S_NUM_0);
 
-  i2s_set_clk(I2S_NUM_0, AUDIO_SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
-  i2s_zero_dma_buffer(I2S_NUM_0);
+  // Prime up to 2 frames (~33ms) of silence while keeping the ring <= 50% full
+  size_t frame_bytes = (AUDIO_SAMPLE_RATE / 60) * sizeof(int16_t);
+  size_t max_prime_bytes = (DMA_BUFFER_COUNT * DMA_BUFFER_LENGTH * sizeof(int16_t)) / 2;
+  size_t prime_frames = max_prime_bytes / frame_bytes;
+  if (prime_frames > 2) prime_frames = 2;
+
+  if (prime_frames > 0) {
+    uint8_t *silence = (uint8_t *)calloc(1, frame_bytes);
+    if (silence) {
+      size_t written = 0;
+      for (size_t i = 0; i < prime_frames; i++) {
+        i2s_write(I2S_NUM_0, silence, frame_bytes, &written, portMAX_DELAY);
+      }
+      free(silence);
+    }
+  }
 
   sound_ready = true;
   Serial.println("I2S audio initialized successfully");
   return 0;
-
 }
-
 extern "C" void osd_getsoundinfo(sndinfo_t *info) {
   info->sample_rate = AUDIO_SAMPLE_RATE;
   info->bps = 16;
@@ -903,9 +915,24 @@ static inline void pack_2pixels_rgb444(uint8_t *dst, uint16_t pA, uint16_t pB) {
     }
 
     size_t bytes_written = 0;
+#if DEBUG
+    uint32_t t0 = micros();
+#endif
     // Blocking write: This turns the I2S hardware DAC into the master clock governor
     i2s_write(I2S_NUM_0, (const char *)buffer, count * sizeof(int16_t), &bytes_written, portMAX_DELAY);
 
+#if DEBUG
+    uint32_t block_us = micros() - t0;
+
+    static uint32_t last_log = 0;
+    static uint32_t min_block = UINT32_MAX;
+    if (block_us < min_block) min_block = block_us;
+    if (millis() - last_log >= 1000) {
+      Serial.printf("[AUDIO] block_us=%lu min_block_us=%lu\n", block_us, min_block);
+      min_block = UINT32_MAX;
+      last_log = millis();
+    }
+#endif
   }
 
 
