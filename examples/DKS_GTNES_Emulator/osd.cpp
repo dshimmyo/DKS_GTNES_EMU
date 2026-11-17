@@ -1044,14 +1044,14 @@ void hardware_worker_task(void* pvParameters) {
               unsigned long t1 = micros();
 
               if (targetSystem == SYSTEM_GAMETANK) {
-                // tft.pushImage(
-                //     payload.x,
-                //     payload.y,
-                //     payload.width,
-                //     payload.height,
-                //     (uint16_t*)payload.buffer,
-                //     true
-                // );
+                tft.pushImage(
+                    payload.x,
+                    payload.y,
+                    payload.width,
+                    payload.height,
+                    (uint16_t*)payload.buffer,
+                    true
+                );
               } else 
               if (payload.is_12bit) {
                 tft.pushImage12bpp(

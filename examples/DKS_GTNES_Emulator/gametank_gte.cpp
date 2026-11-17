@@ -1394,6 +1394,27 @@ void IRAM_ATTR gametank_osd_blit(ScreenBuffer *surface, uint16_t current_palette
 #endif
 }
 
+void gt_pushImageQueue(int x, int y, int w, int h ){
+  // In gametank_gte.cpp (Core 1) — replace direct tft.pushImage(...) call:
+  if (uxQueueMessagesWaiting(hardwareQueue) == 0) {
+      FramePayload payload = {};
+      //payload.buffer   = (uint8_t*) frame_buffer;//active_frame_buffer; // 128x128 RGB565 buffer
+      payload.buffer   = (uint8_t*) frame_buffer;//active_frame_buffer; // 128x128 RGB565 buffer
+      payload.x        = x;                            // Centered on 320x240 (or match your pushImageGameTank offset)
+      payload.y        = y;
+      payload.width    = w;
+      payload.height   = h;
+      payload.is_12bit = false;
+
+      if (xQueueSend(hardwareQueue, &payload, 0) == pdTRUE) {
+          // Swap to the alternate 32 KB buffer so Core 1 never overwrites
+          // the buffer while Core 0's 60-line ping-pong DMA is reading it
+          //buf_index ^= 1;
+          //active_frame_buffer = frame_buffers[buf_index];
+      }
+  }
+}
+
 void gt_vid_flush() {
     static unsigned long last_display_update = 0;
     unsigned long now = micros();
@@ -1406,11 +1427,13 @@ void gt_vid_flush() {
             int y_offset = (DISPLAY_HEIGHT - 240) / 2;
             
             // Push 256 and 240 instead of GT_WIDTH/GT_HEIGHT
-            ::tft.pushImage(x_offset, y_offset, 256, 240, frame_buffer);
+            //::tft.pushImage(x_offset, y_offset, 256, 240, frame_buffer);
+            gt_pushImageQueue(x_offset, y_offset, 256, 240);
           #else
             int x_offset = (DISPLAY_WIDTH - 128) / 2;
             int y_offset = (DISPLAY_HEIGHT - 120) / 2;
-            ::tft.pushImage(x_offset, y_offset, 128, 120, frame_buffer);
+            //::tft.pushImage(x_offset, y_offset, 128, 120, frame_buffer);
+            gt_pushImageQueue((x_offset, y_offset, 128, 120);
           #endif
         }
         last_display_update = now;
