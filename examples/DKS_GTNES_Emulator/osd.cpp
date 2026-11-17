@@ -42,6 +42,7 @@ extern "C" {
 #define TARGET_FRAME_MICROS 16666   
  
 ActiveSystem targetSystem = SYSTEM_NES;
+extern volatile bool gt_frame_in_flight;
 
 int master_volume = 100;
 static File rom_stream_file;
@@ -1052,7 +1053,8 @@ void hardware_worker_task(void* pvParameters) {
                     (uint16_t*)payload.buffer,
                     true
                 );
-              } else 
+                gt_frame_in_flight = false;
+              } else
               if (payload.is_12bit) {
                 tft.pushImage12bpp(
                     payload.x,

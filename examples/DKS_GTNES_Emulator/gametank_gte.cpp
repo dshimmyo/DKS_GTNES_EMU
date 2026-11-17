@@ -48,6 +48,7 @@ extern TFTDriver tft;
 extern uint8_t g_paddle_requested;
 extern int hw_controller_state;
 extern "C" uint8_t read_internal_adc_vaus();
+volatile bool gt_frame_in_flight = false;
 
 namespace gametank {
 
@@ -63,12 +64,11 @@ int display_scale = 4;
 
 File romFile;
 uint16_t *frame_buffer = nullptr;
+static uint16_t *gt_frame_buffers[2] = {nullptr, nullptr};
+static uint8_t gt_buf_index = 0;
 
 //prototypes
 uint8_t* get_rom_bank(uint8_t bank_index);
-
-
-
 
 int viewport_width(int scale) {
 	return (GT_HEIGHT * scale * VIEWPORT_ASPECT_W + VIEWPORT_ASPECT_H - 1) / VIEWPORT_ASPECT_H;
@@ -1309,23 +1309,31 @@ ScreenBuffer* allocate_screen_buffer(int width, int height) {
 //         }
 //     }
 // }
+
+
 void init_gametank_framebuffer(void) {
   Serial.println("*** allocating frame_buffer");
-    #if RENDER_SCALE_2X
-    size_t fb_size = 256 * 240 * sizeof(uint16_t);
-    #else
-    size_t fb_size = 128 * 120 * sizeof(uint16_t);
-    #endif
-    if (!frame_buffer) {
-        // Change from MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA to MALLOC_CAP_SPIRAM
-        frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_SPIRAM);//gives priority to vram
-        if (!frame_buffer) {
-            Serial.println("FATAL: Failed to allocate GameTank frame_buffer in PSRAM!");
-            vTaskDelete(NULL);
-        } else {
-            memset(frame_buffer, 0, fb_size);
-        }
+  #if RENDER_SCALE_2X
+  size_t fb_size = 256 * 240 * sizeof(uint16_t); // 122,880 bytes per buffer
+  #else
+  size_t fb_size = 128 * 120 * sizeof(uint16_t); // 30,720 bytes per buffer
+  #endif
+
+  for (int i = 0; i < 2; i++) {
+    if (!gt_frame_buffers[i]) {
+      gt_frame_buffers[i] = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_SPIRAM);
+      if (!gt_frame_buffers[i]) {
+        Serial.printf("FATAL: Failed to allocate GameTank frame_buffer[%d] in PSRAM!\n", i);
+        vTaskDelete(NULL);
+        return;
+      }
     }
+    memset(gt_frame_buffers[i], 0, fb_size);
+  }
+
+  gt_buf_index = 0;
+  gt_frame_in_flight = false;
+  frame_buffer = gt_frame_buffers[gt_buf_index];
 }
 
 inline uint16_t convert_gt_color_to_rgb565(uint8_t index, uint16_t palette_select) {
@@ -1394,24 +1402,25 @@ void IRAM_ATTR gametank_osd_blit(ScreenBuffer *surface, uint16_t current_palette
 #endif
 }
 
-void gt_pushImageQueue(int x, int y, int w, int h ){
-  // In gametank_gte.cpp (Core 1) — replace direct tft.pushImage(...) call:
-  if (uxQueueMessagesWaiting(hardwareQueue) == 0) {
-      FramePayload payload = {};
-      //payload.buffer   = (uint8_t*) frame_buffer;//active_frame_buffer; // 128x128 RGB565 buffer
-      payload.buffer   = (uint8_t*) frame_buffer;//active_frame_buffer; // 128x128 RGB565 buffer
-      payload.x        = x;                            // Centered on 320x240 (or match your pushImageGameTank offset)
-      payload.y        = y;
-      payload.width    = w;
-      payload.height   = h;
-      payload.is_12bit = false;
+void gt_pushImageQueue(int x, int y, int w, int h) {
+  // Only hand off if Core 0 has finished all 60-line chunks of the previous frame
+  if (!gt_frame_in_flight && uxQueueMessagesWaiting(hardwareQueue) == 0) {
+    FramePayload payload = {};
+    payload.buffer   = (uint8_t *)gt_frame_buffers[gt_buf_index];
+    payload.x        = x;
+    payload.y        = y;
+    payload.width    = w;
+    payload.height   = h;
+    payload.is_12bit = false;
 
-      if (xQueueSend(hardwareQueue, &payload, 0) == pdTRUE) {
-          // Swap to the alternate 32 KB buffer so Core 1 never overwrites
-          // the buffer while Core 0's 60-line ping-pong DMA is reading it
-          //buf_index ^= 1;
-          //active_frame_buffer = frame_buffers[buf_index];
-      }
+    // Set flag before xQueueSend so Core 0 cannot consume and clear it out of order
+    gt_frame_in_flight = true;
+    if (xQueueSend(hardwareQueue, &payload, 0) == pdTRUE) {
+      gt_buf_index ^= 1;
+      frame_buffer = gt_frame_buffers[gt_buf_index];
+    } else {
+      gt_frame_in_flight = false;
+    }
   }
 }
 
