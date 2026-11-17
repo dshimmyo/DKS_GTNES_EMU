@@ -503,7 +503,7 @@ void clearFullPhysicalScreen(uint16_t color565) {
 
         // Stride per row: 192px = 288 bytes; 256px = 384 bytes
         size_t line_bytes = (w * 3) / 2;
-        const uint16_t chunk_lines = 60;
+        const uint16_t chunk_lines = LINES_PER_CHUNK;
 
         DC_HIGH();
 
