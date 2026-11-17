@@ -46,7 +46,7 @@
 using namespace std;
 extern TFTDriver tft;
 extern uint8_t g_paddle_requested;
-extern int hw_controller_state;
+extern "C" int get_gamepad_state();
 extern "C" uint8_t read_internal_adc_vaus();
 
 namespace gametank {
@@ -1295,26 +1295,37 @@ ScreenBuffer* allocate_screen_buffer(int width, int height) {
     return buffer;
 }
 
-static uint16_t* gt_tx_buffer = nullptr;
-static size_t gt_tx_bytes = 0;
+// void init_gametank_framebuffer(void) {
+//     // Allocate for the SCALED 256x240 size, not 128x128
+// 		Serial.println("*** allocating frame_buffer");
 
+//     size_t fb_size = 256 * 240 * sizeof(uint16_t);
+//     if (!frame_buffer) {
+//         frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+//         if (!frame_buffer) {
+//             Serial.println("Failed to allocate GameTank frame_buffer in DMA RAM!");
+//         } else {
+//             memset(frame_buffer, 0, fb_size);
+//         }
+//     }
+// }
 void init_gametank_framebuffer(void) {
   Serial.println("*** allocating frame_buffer");
-  #if RENDER_SCALE_2X
-  size_t fb_size = 256 * 240 * sizeof(uint16_t);
-  #else
-  size_t fb_size = 128 * 120 * sizeof(uint16_t);
-  #endif
-
-  if (!frame_buffer) {
-    frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_SPIRAM); // gives priority to vram
+    #if RENDER_SCALE_2X
+    size_t fb_size = 256 * 240 * sizeof(uint16_t);
+    #else
+    size_t fb_size = 128 * 120 * sizeof(uint16_t);
+    #endif
     if (!frame_buffer) {
-      Serial.println("FATAL: Failed to allocate GameTank frame_buffer in PSRAM!");
-      vTaskDelete(NULL);
-    } else {
-      memset(frame_buffer, 0, fb_size);
+        // Change from MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA to MALLOC_CAP_SPIRAM
+        frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_SPIRAM);//gives priority to vram
+        if (!frame_buffer) {
+            Serial.println("FATAL: Failed to allocate GameTank frame_buffer in PSRAM!");
+            vTaskDelete(NULL);
+        } else {
+            memset(frame_buffer, 0, fb_size);
+        }
     }
-  }
 }
 
 inline uint16_t convert_gt_color_to_rgb565(uint8_t index, uint16_t palette_select) {
@@ -1384,58 +1395,31 @@ void IRAM_ATTR gametank_osd_blit(ScreenBuffer *surface, uint16_t current_palette
 }
 
 void gt_vid_flush() {
-  static unsigned long last_frame_time = 0;
-  static bool tried_tx_alloc = false;
-
-  if (!tried_tx_alloc && frame_buffer) {
-    tried_tx_alloc = true;
-    #if RENDER_SCALE_2X
-    gt_tx_bytes = 256 * 240 * sizeof(uint16_t);
-    #else
-    gt_tx_bytes = 128 * 120 * sizeof(uint16_t);
-    #endif
-    gt_tx_buffer = (uint16_t *)heap_caps_malloc(gt_tx_bytes, MALLOC_CAP_SPIRAM);
-    Serial.printf("gt_tx_buffer: %p (%u bytes, internal=%d)\n",
-                  gt_tx_buffer, (unsigned)gt_tx_bytes, esp_ptr_internal(gt_tx_buffer));
-  }
-
-  if (frame_buffer && gt_tx_buffer && hardwareQueue != NULL) {
-    memcpy(gt_tx_buffer, frame_buffer, gt_tx_bytes);
-
-    FramePayload payload;
-    payload.buffer = gt_tx_buffer;
-    payload.is_12bit = false;
-
-    #if RENDER_SCALE_2X
-      payload.x = (DISPLAY_WIDTH - 256) / 2;
-      payload.y = (DISPLAY_HEIGHT - 240) / 2;
-      payload.width = 256;
-      payload.height = 240;
-    #else
-      payload.x = (DISPLAY_WIDTH - 128) / 2;
-      payload.y = (DISPLAY_HEIGHT - 120) / 2;
-      payload.width = 128;
-      payload.height = 120;
-    #endif
-
-    xQueueOverwrite(hardwareQueue, &payload);
-  }
-
-  unsigned long now = micros();
-  if (last_frame_time != 0) {
-    long remaining_us = 16666 - (long)(now - last_frame_time);
-    if (remaining_us > 1000) {
-      vTaskDelay(pdMS_TO_TICKS(remaining_us / 1000));
+    static unsigned long last_display_update = 0;
+    unsigned long now = micros();
+    
+    if (now - last_display_update >= 16666) {
+        if (frame_buffer) {
+          #if RENDER_SCALE_2X
+            // Center the 256x240 image on your 320x240 display
+            int x_offset = (DISPLAY_WIDTH - 256) / 2;
+            int y_offset = (DISPLAY_HEIGHT - 240) / 2;
+            
+            // Push 256 and 240 instead of GT_WIDTH/GT_HEIGHT
+            ::tft.pushImageGameTank(x_offset, y_offset, 256, 240, frame_buffer);
+          #else
+            int x_offset = (DISPLAY_WIDTH - 128) / 2;
+            int y_offset = (DISPLAY_HEIGHT - 120) / 2;
+            ::tft.pushImageGameTank(x_offset, y_offset, 128, 120, frame_buffer);
+          #endif
+        }
+        last_display_update = now;
     }
-    while ((long)(micros() - last_frame_time) < 16666) {
-    }
-  }
-  last_frame_time = micros();
 }
 
 void update_inputs() {
     // Read hardware shift register (active high bits from get_gamepad_state)
-    int hw_buttons = hw_controller_state;//get_gamepad_state();
+    int hw_buttons = get_gamepad_state();
 
     uint16_t mask = 0;
 
@@ -1556,27 +1540,26 @@ int gametank_main(void) {
     memset(system_state->ram, 0, RAMSIZE);
 
     // 3. Initialize Audio Coprocessor and I2S
-    // Initialize I2S first so sound_ready is true before soundcard is visible to Core 0
-    if (osd_init_sound() != 0) Serial.println("[OSD] Sound Init FAILED");
-
     void* acp_memory = heap_caps_malloc(sizeof(AudioCoprocessor), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!acp_memory) {
         Serial.println("WARNING: Internal RAM full! Falling back to PSRAM for AudioCoprocessor.");
         acp_memory = heap_caps_malloc(sizeof(AudioCoprocessor), MALLOC_CAP_SPIRAM);
     }
-
+    
     if (acp_memory) {
-        soundcard = new (acp_memory) AudioCoprocessor();
+        soundcard = new (acp_memory) AudioCoprocessor(); 
     } else {
         Serial.println("FATAL: Failed to allocate AudioCoprocessor anywhere!");
         vTaskDelete(NULL);
     }
-    Serial.println("*** AudioCoprocessor Initialized");    osd_init_fast_adc();
+    Serial.println("*** AudioCoprocessor Initialized");
+    if (osd_gametank_init_sound() != 0) Serial.println("[OSD] Sound Init FAILED"); 
+    osd_init_fast_adc();
     #if !GAMETANK_AUDIO
     Serial.println("*** AudioCoprocessor Muted");
     soundcard->Mute();
     #endif
-    
+
     // 4. NOW Allocate the Framebuffer
     gametank::init_gametank_framebuffer();
 

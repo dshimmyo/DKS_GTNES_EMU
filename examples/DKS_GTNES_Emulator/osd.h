@@ -65,6 +65,7 @@ extern "C" {
 #endif
 
 extern int osd_init_sound(void);
+extern int osd_gametank_init_sound(void);
 extern void osd_init_fast_adc(void);
 extern void init_hardware_pipeline();
 

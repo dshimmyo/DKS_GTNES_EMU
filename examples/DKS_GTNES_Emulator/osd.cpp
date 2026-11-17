@@ -537,40 +537,95 @@ static StreamBufferHandle_t audioStreamBuffer = NULL;
 static TaskHandle_t audioTaskHandle = NULL;
 
 // Background I2S DMA worker pinned to Core 0
-// static void audio_task_core0(void *pvParameters) {
-//   uint8_t pcmBuffer[512];
-//   size_t bytes_written = 0;
+static void audio_task_core0(void *pvParameters) {
+  uint8_t pcmBuffer[512];
+  size_t bytes_written = 0;
 
-//   for (;;) {
-//     if (targetSystem == SYSTEM_GAMETANK) {
-//       if (gametank::soundcard != nullptr) {
-//         int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
-//         gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
-//         i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
+  for (;;) {
+    if (targetSystem == SYSTEM_GAMETANK) {
+      if (gametank::soundcard != nullptr) {
+        int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
+        gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
+        i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
         
-//         // Yield 1 tick to prevent starving IDLE0 / Task Watchdog
-//         vTaskDelay(1);
-//       } else {
-//         vTaskDelay(pdMS_TO_TICKS(10));
-//       }
-//     } else {
-//       // NES Mode: Original StreamBuffer consumer loop
-//       size_t bytes_read = xStreamBufferReceive(
-//         audioStreamBuffer,
-//         pcmBuffer,
-//         sizeof(pcmBuffer),
-//         pdMS_TO_TICKS(10)
-//       );
+        // Yield 1 tick to prevent starving IDLE0 / Task Watchdog
+        //vTaskDelay(1);
+      } else {
+        vTaskDelay(pdMS_TO_TICKS(10));
+      }
+    } else {
+      // NES Mode: Original StreamBuffer consumer loop
+      size_t bytes_read = xStreamBufferReceive(
+        audioStreamBuffer,
+        pcmBuffer,
+        sizeof(pcmBuffer),
+        pdMS_TO_TICKS(10)
+      );
 
-//       if (bytes_read > 0) {
-//         // Blocking write occurs strictly on Core 0
-//         i2s_write(I2S_NUM_0, pcmBuffer, bytes_read, &bytes_written, portMAX_DELAY);
-//       } else {
-//         vTaskDelay(pdMS_TO_TICKS(1)); // Yield to keep Watchdog Timer happy
-//       }
-//     }
-//   }
-// }
+      if (bytes_read > 0) {
+        // Blocking write occurs strictly on Core 0
+        i2s_write(I2S_NUM_0, pcmBuffer, bytes_read, &bytes_written, portMAX_DELAY);
+      } else {
+        vTaskDelay(pdMS_TO_TICKS(1)); // Yield to keep Watchdog Timer happy
+      }
+    }
+  }
+}
+
+extern "C" int osd_gametank_init_sound(void) {
+  Serial.println("Initializing I2S audio...");
+  
+  vTaskDelay(pdMS_TO_TICKS(50)); //let caps fill up
+
+  i2s_config_t i2s_config = {
+      .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
+      .sample_rate = AUDIO_SAMPLE_RATE,//22050, // Match your emulator core output rate (e.g. 22050 or 44100)
+      .bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT,
+      .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT, //I2S_CHANNEL_FMT_RIGHT_LEFT, //
+      .communication_format = I2S_COMM_FORMAT_STAND_I2S,
+      .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
+      .dma_buf_count = DMA_BUFFER_COUNT,//12,//8,   // Increase from 2-4 to 8
+      .dma_buf_len = DMA_BUFFER_LENGTH,//256,//512,//256   // Increase buffer length (e.g., 256 to 512)
+      .use_apll = false,
+      .tx_desc_auto_clear = true // Automatically clear DMA descriptors on underrun to prevent loud buzz
+  };
+  i2s_pin_config_t pin_config = {
+    .bck_io_num = I2S_BCK,
+    .ws_io_num = I2S_WS,
+    .data_out_num = I2S_DO,
+    .data_in_num = I2S_PIN_NO_CHANGE
+  };
+
+  esp_err_t err;
+  if ((err = i2s_driver_install(I2S_NUM_0, &i2s_config, 0, NULL)) != ESP_OK) {
+    Serial.printf("I2S driver install failed: %d\n", err);
+    return -1;
+  }
+  if ((err = i2s_set_pin(I2S_NUM_0, &pin_config)) != ESP_OK) {
+    Serial.printf("I2S set pin failed: %d\n", err);
+    return -1;
+  }
+  i2s_set_clk(I2S_NUM_0, AUDIO_SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
+  i2s_zero_dma_buffer(I2S_NUM_0);
+
+// Allocate ring buffer and spawn Core 0 consumer task
+  if (audioStreamBuffer == NULL) {
+    audioStreamBuffer = xStreamBufferCreate(AUDIO_BUF_BYTES, 32);
+    xTaskCreatePinnedToCore(
+      audio_task_core0,
+      "AudioCore0",
+      3072,
+      NULL,
+      5,
+      &audioTaskHandle,
+      0 // Core 0
+    );
+  }
+
+  Serial.println("I2S audio initialized successfully");
+
+  return 0;
+}
 
 extern "C" int osd_init_sound(void) {
   Serial.println("Initializing I2S audio...");
@@ -1034,16 +1089,16 @@ void hardware_worker_task(void* pvParameters) {
         }
 
       // Service GameTank audio synthesis and I2S DMA on Core 0
-      if (targetSystem == SYSTEM_GAMETANK) {
-          if (sound_ready && gametank::soundcard != nullptr) {
-              int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
-              gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
-              i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
-              //vTaskDelay(1);
-          } else {
-              vTaskDelay(pdMS_TO_TICKS(5));
-          }
-      }
+      // if (targetSystem == SYSTEM_GAMETANK) {
+      //     if (sound_ready && gametank::soundcard != nullptr) {
+      //         int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
+      //         gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
+      //         i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
+      //         //vTaskDelay(1);
+      //     } else {
+      //         vTaskDelay(pdMS_TO_TICKS(5));
+      //     }
+      // }
 
     if (hw_controller_state == IN_GAME_MENU_COMBO ) {
       //Serial.println("Reset!****************************");
