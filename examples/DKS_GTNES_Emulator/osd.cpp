@@ -538,7 +538,7 @@ static TaskHandle_t audioTaskHandle = NULL;
 
 // Background I2S DMA worker pinned to Core 0
 static void audio_task_core0(void *pvParameters) {
-  uint8_t pcmBuffer[512];
+  uint8_t pcmBuffer[2048];
   size_t bytes_written = 0;
 
   for (;;) {
@@ -547,9 +547,9 @@ static void audio_task_core0(void *pvParameters) {
         int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
         gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
         i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
-        
-        // Yield 1 tick to prevent starving IDLE0 / Task Watchdog
-        //vTaskDelay(1);
+
+        // Sleep 4ms so HardwareWorker can finish SPI transfers and IDLE0 resets task_wdt
+        vTaskDelay(pdMS_TO_TICKS(4));
       } else {
         vTaskDelay(pdMS_TO_TICKS(10));
       }
@@ -609,14 +609,14 @@ extern "C" int osd_gametank_init_sound(void) {
   i2s_zero_dma_buffer(I2S_NUM_0);
 
 // Allocate ring buffer and spawn Core 0 consumer task
-  if (audioStreamBuffer == NULL) {
+if (audioStreamBuffer == NULL) {
     audioStreamBuffer = xStreamBufferCreate(AUDIO_BUF_BYTES, 32);
     xTaskCreatePinnedToCore(
       audio_task_core0,
       "AudioCore0",
-      3072,
+      4096,
       NULL,
-      5,
+      2, // Below HardwareWorker (pri=3) and above IDLE0 (pri=0)
       &audioTaskHandle,
       0 // Core 0
     );
@@ -1038,39 +1038,37 @@ void hardware_worker_task(void* pvParameters) {
       // In GameTank mode, poll non-blocking so we can service audio continuously.
       int hw_input = get_gamepad_state();//while emulators are running, this should be the only time this runs
       // use hw_controller_state to get gamepad inputs and it will cross over to the emulation task
-      TickType_t wait_ticks = (targetSystem == SYSTEM_GAMETANK) ? 0 : portMAX_DELAY;
-
-        if (xQueueReceive(hardwareQueue, &payload, wait_ticks) == pdTRUE) {
-          if (payload.buffer) {
+      // Block until a frame arrives (wakes immediately on xQueueSend, or every 16 ms to poll input)
+          if (xQueueReceive(hardwareQueue, &payload, pdMS_TO_TICKS(16)) == pdTRUE) {
+            if (payload.buffer) {
               unsigned long t1 = micros();
 
               if (targetSystem == SYSTEM_GAMETANK) {
-                  // Cast payload.buffer to match pushImageGameTank's parameter type (e.g., uint16_t* or uint8_t*)
-                  tft.pushImageGameTank(
-                      payload.x,
-                      payload.y,
-                      payload.width,
-                      payload.height,
-                      (uint16_t*)payload.buffer
-                  );
+                tft.pushImageGameTank(
+                    payload.x,
+                    payload.y,
+                    payload.width,
+                    payload.height,
+                    (uint16_t*)payload.buffer
+                );
               } else if (payload.is_12bit) {
-                  tft.pushImage12bpp(
-                      payload.x,
-                      payload.y,
-                      payload.width,
-                      payload.height,
-                      (uint8_t*)payload.buffer,
-                      true
-                  );
+                tft.pushImage12bpp(
+                    payload.x,
+                    payload.y,
+                    payload.width,
+                    payload.height,
+                    (uint8_t*)payload.buffer,
+                    true
+                );
               } else {
-                  tft.pushImage(
-                      payload.x,
-                      payload.y,
-                      payload.width,
-                      payload.height,
-                      (const uint16_t*)payload.buffer,
-                      true
-                  );
+                tft.pushImage(
+                    payload.x,
+                    payload.y,
+                    payload.width,
+                    payload.height,
+                    (const uint16_t*)payload.buffer,
+                    true
+                );
               }
 
               unsigned long push_t = micros() - t1;

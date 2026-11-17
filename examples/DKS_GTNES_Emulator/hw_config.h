@@ -32,7 +32,7 @@
 #define IN_GAME_MENU_COMBO (NES_DOWN | NES_START)//start + down 20, 40
 // experimental analog pwm audio - don't use this, the fps was tanking and the audio was inaudible
 
-#define GAMETANK_AUDIO 0
+#define GAMETANK_AUDIO 1
 
 
 //display settings

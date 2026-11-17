@@ -46,7 +46,7 @@
 using namespace std;
 extern TFTDriver tft;
 extern uint8_t g_paddle_requested;
-extern "C" int get_gamepad_state();
+extern int hw_controller_state;
 extern "C" uint8_t read_internal_adc_vaus();
 
 namespace gametank {
@@ -1419,8 +1419,7 @@ void gt_vid_flush() {
 
 void update_inputs() {
     // Read hardware shift register (active high bits from get_gamepad_state)
-    int hw_buttons = get_gamepad_state();
-
+    int hw_buttons = hw_controller_state;//get_gamepad_state();
     uint16_t mask = 0;
 
     // Map NES bit flags to GameTank 16-bit mask constants
