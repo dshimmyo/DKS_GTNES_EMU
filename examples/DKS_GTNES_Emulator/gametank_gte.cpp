@@ -1406,11 +1406,11 @@ void gt_vid_flush() {
             int y_offset = (DISPLAY_HEIGHT - 240) / 2;
             
             // Push 256 and 240 instead of GT_WIDTH/GT_HEIGHT
-            ::tft.pushImageGameTank(x_offset, y_offset, 256, 240, frame_buffer);
+            ::tft.pushImage(x_offset, y_offset, 256, 240, frame_buffer);
           #else
             int x_offset = (DISPLAY_WIDTH - 128) / 2;
             int y_offset = (DISPLAY_HEIGHT - 120) / 2;
-            ::tft.pushImageGameTank(x_offset, y_offset, 128, 120, frame_buffer);
+            ::tft.pushImage(x_offset, y_offset, 128, 120, frame_buffer);
           #endif
         }
         last_display_update = now;

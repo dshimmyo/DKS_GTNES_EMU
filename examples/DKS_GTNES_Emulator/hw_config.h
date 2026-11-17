@@ -6,7 +6,7 @@
 
 #define DEBUG 1
 #define BLIT_INTERLACE false
-#define USE_12BIT true //16bit is default
+#define USE_12BIT false //16bit is default
 #define CLOCK_SPEEDZ 80000000
 
 #define IS_GMT028 true //2.8 screen //overrides invert and handles some indents

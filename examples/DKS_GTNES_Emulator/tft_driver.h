@@ -472,6 +472,29 @@ void clearFullPhysicalScreen(uint16_t color565) {
 
         // Note: No trailing drain here. Returns immediately to nes.c to start frame N+1 emulation.
     }   
+    // void pushImage(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t *data, bool a=true, bool b=true) {
+    //     if (!data) return;
+
+    //     setAddrWindow(x, y, w, h);
+
+    //     // Stride per row: 192px = 288 bytes; 256px = 384 bytes
+    //     size_t line_bytes = w * sizeof(uint16_t);
+    //     const uint16_t chunk_lines = LINES_PER_CHUNK;
+
+    //     DC_HIGH();
+
+    //     for (uint16_t current_line = 0; current_line < h; current_line += chunk_lines) {
+    //         uint16_t lines_in_chunk = (h - current_line < chunk_lines) ? (h - current_line) : chunk_lines;
+    //         size_t current_chunk_bytes = line_bytes * lines_in_chunk;
+
+    //         spi_transaction_t t = {};
+    //         t.flags = 0;                        // Explicitly 0: DO NOT set SPI_TRANS_USE_TXDATA
+    //         t.length = current_chunk_bytes * 8; // Length in bits
+    //         t.tx_buffer = data + (current_line * line_bytes);
+
+    //         spi_device_polling_transmit(spi_handle, &t);
+    //     }
+    // }
 
     void pushImageBarebones(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true) {
 
@@ -556,60 +579,60 @@ void clearFullPhysicalScreen(uint16_t color565) {
         }
     }
 
-    void pushImageGameTank(int x, int y, int w, int h, const uint16_t *data) {
-        if (!data || w <= 0 || h <= 0) return;
+    // void pushImageGameTank(int x, int y, int w, int h, const uint16_t *data, bool a=true, bool b=true) {
+    //     if (!data || w <= 0 || h <= 0) return;
 
-        static bool trans_in_flight = false;
-        uint32_t bytes_per_line = w * sizeof(uint16_t);
-        int buf_idx = 0;
+    //     static bool trans_in_flight = false;
+    //     uint32_t bytes_per_line = w * sizeof(uint16_t);
+    //     int buf_idx = 0;
 
-        // Drain any transaction left over from the PREVIOUS frame before touching CS/DC lines
-        if (trans_in_flight) {
-            spi_transaction_t *rtrans;
-            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-            trans_in_flight = false;
-        }
+    //     // Drain any transaction left over from the PREVIOUS frame before touching CS/DC lines
+    //     if (trans_in_flight) {
+    //         spi_transaction_t *rtrans;
+    //         spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+    //         trans_in_flight = false;
+    //     }
 
-        // Set display address window ONCE for the frame
-        setAddrWindow(x, y, w, h);
+    //     // Set display address window ONCE for the frame
+    //     setAddrWindow(x, y, w, h);
 
-        // Lock Chip Select low for uninterrupted streaming
-        CS_LOW();
-        DC_HIGH();
+    //     // Lock Chip Select low for uninterrupted streaming
+    //     CS_LOW();
+    //     DC_HIGH();
 
-        // Queue line chunks via ping-pong buffers
-        for (int line = 0; line < h; line += LINES_PER_CHUNK) {
-            int current_lines = min((int)LINES_PER_CHUNK, h - line);
-            uint32_t chunk_bytes = current_lines * bytes_per_line;
-            const uint8_t *src_ptr = (const uint8_t *)data + (line * bytes_per_line);
+    //     // Queue line chunks via ping-pong buffers
+    //     for (int line = 0; line < h; line += LINES_PER_CHUNK) {
+    //         int current_lines = min((int)LINES_PER_CHUNK, h - line);
+    //         uint32_t chunk_bytes = current_lines * bytes_per_line;
+    //         const uint8_t *src_ptr = (const uint8_t *)data + (line * bytes_per_line);
 
-            // Copy pixel chunk into internal DMA-capable SRAM buffer
-            memcpy(dma_buf[buf_idx], src_ptr, chunk_bytes);
+    //         // Copy pixel chunk into internal DMA-capable SRAM buffer
+    //         memcpy(dma_buf[buf_idx], src_ptr, chunk_bytes);
 
-            // If the previous ping-pong buffer is still transferring, wait for completion
-            if (trans_in_flight) {
-                spi_transaction_t *rtrans;
-                spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-                trans_in_flight = false;
-            }
+    //         // If the previous ping-pong buffer is still transferring, wait for completion
+    //         if (trans_in_flight) {
+    //             spi_transaction_t *rtrans;
+    //             spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+    //             trans_in_flight = false;
+    //         }
 
-            // Set up next asynchronous transaction
-            memset(&trans[buf_idx], 0, sizeof(spi_transaction_t));
-            trans[buf_idx].length = chunk_bytes * 8; // Bits
-            trans[buf_idx].tx_buffer = dma_buf[buf_idx];
+    //         // Set up next asynchronous transaction
+    //         memset(&trans[buf_idx], 0, sizeof(spi_transaction_t));
+    //         trans[buf_idx].length = chunk_bytes * 8; // Bits
+    //         trans[buf_idx].tx_buffer = dma_buf[buf_idx];
 
-            // Dispatch chunk to the SPI hardware without blocking the CPU
-            if (spi_device_queue_trans(spi_handle, &trans[buf_idx], portMAX_DELAY) == ESP_OK) {
-                trans_in_flight = true;
-            }
+    //         // Dispatch chunk to the SPI hardware without blocking the CPU
+    //         if (spi_device_queue_trans(spi_handle, &trans[buf_idx], portMAX_DELAY) == ESP_OK) {
+    //             trans_in_flight = true;
+    //         }
 
-            // Swap buffer index (0 -> 1 -> 0)
-            buf_idx ^= 1;
-        }
+    //         // Swap buffer index (0 -> 1 -> 0)
+    //         buf_idx ^= 1;
+    //     }
 
-        // Return immediately to 6502 emulation without blocking on the tail chunk!
-        // CS line will remain driven low until the next frame's drain step finishes.
-    }
+    //     // Return immediately to 6502 emulation without blocking on the tail chunk!
+    //     // CS line will remain driven low until the next frame's drain step finishes.
+    // }
 
     void drawFilledRect_12bit(int x, int y, int w, int h, uint16_t color) {
         if (w <= 0 || h <= 0) return;
