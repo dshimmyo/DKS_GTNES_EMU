@@ -1576,6 +1576,7 @@ int gametank_main(void) {
     osd_init_fast_adc();
     #if !GAMETANK_AUDIO
     Serial.println("*** AudioCoprocessor Muted");
+    //AudioCoprocessor::fill_audio(AudioCoprocessor::singleton_acp_state, NULL, AudioCoprocessor::singleton_acp_state->samples_per_frame); //does nothing? overridden by something?
     soundcard->Mute();
     #endif
 
