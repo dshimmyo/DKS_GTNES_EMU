@@ -1321,7 +1321,7 @@ void init_gametank_framebuffer(void) {
 
   for (int i = 0; i < 2; i++) {
     if (!gt_frame_buffers[i]) {
-      gt_frame_buffers[i] = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_SPIRAM);
+      gt_frame_buffers[i] = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA );
       if (!gt_frame_buffers[i]) {
         Serial.printf("FATAL: Failed to allocate GameTank frame_buffer[%d] in PSRAM!\n", i);
         vTaskDelete(NULL);
@@ -1442,7 +1442,7 @@ void gt_vid_flush() {
             int x_offset = (DISPLAY_WIDTH - 128) / 2;
             int y_offset = (DISPLAY_HEIGHT - 120) / 2;
             //::tft.pushImage(x_offset, y_offset, 128, 120, frame_buffer);
-            gt_pushImageQueue((x_offset, y_offset, 128, 120);
+            gt_pushImageQueue(x_offset, y_offset, 128, 120);
           #endif
         }
         last_display_update = now;
