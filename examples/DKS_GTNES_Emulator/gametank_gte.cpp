@@ -1445,8 +1445,8 @@ void update_inputs() {
     if (hw_buttons & NES_DOWN)   mask |= GameTankButtons::DOWN;
     if (hw_buttons & NES_LEFT)   mask |= GameTankButtons::LEFT;
     if (hw_buttons & NES_RIGHT)  mask |= GameTankButtons::RIGHT;
-    if (hw_buttons & NES_A)      mask |= GameTankButtons::B;//mapped left to right start,A,B -> A,B,C
-    if (hw_buttons & NES_B)      mask |= GameTankButtons::A;
+    if (hw_buttons & NES_A)      mask |= GameTankButtons::A;//mapped left to right from select, start, B,A to Start, C, B, A (keeping A intact prioritizing the paddle button)
+    if (hw_buttons & NES_B)      mask |= GameTankButtons::B;
     if (hw_buttons & NES_SELECT) mask |= GameTankButtons::START;     // Map SELECT -> GameTank START
     if (hw_buttons & NES_START)  mask |= GameTankButtons::C;
 
