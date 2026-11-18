@@ -1407,8 +1407,8 @@ void gt_pushImageQueue(int x, int y, int w, int h) {
   if (!gt_frame_in_flight && uxQueueMessagesWaiting(hardwareQueue) == 0) {
     FramePayload payload = {};
     payload.buffer   = (uint8_t *)gt_frame_buffers[gt_buf_index];
-    payload.x        = x;
-    payload.y        = y;
+    payload.x        = 32;//x;
+    payload.y        = 0;//y;
     payload.width    = w;
     payload.height   = h;
     payload.is_12bit = false;

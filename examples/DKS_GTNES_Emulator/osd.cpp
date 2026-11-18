@@ -1045,7 +1045,7 @@ void hardware_worker_task(void* pvParameters) {
               unsigned long t1 = micros();
 
               if (targetSystem == SYSTEM_GAMETANK) {
-                tft.pushImage(
+                tft.pushImageGameTank2x(
                     payload.x,
                     payload.y,
                     payload.width,
