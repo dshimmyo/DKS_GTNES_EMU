@@ -17,32 +17,33 @@
 #include "mvem_hardware.h"
 #include "mvem_core11.h"
 #include "mvem_system.h"
+#include "mvem_main.h"//shared
 
 //*******************************************************************************************************
 //                                              Main Program
 //*******************************************************************************************************
+namespace microvision{
 
-
-int main(int argc,char *argv[])
+int microvision_main(void)
 {
     BOOL quit = FALSE;
     int w = 0,h = 0;                                                                    // Quick hack to scale screen size.
-    if (argc == 3) {
-        char c;
-        sscanf(argv[2],"%d%c%d",&w,&c,&h);
-        argc--;
-    }
+    // if (argc == 3) {
+    //     char c;
+    //     sscanf(argv[2],"%d%c%d",&w,&c,&h);
+    //     argc--;
+    // }
 
     microvision::IF_Initialise(w,h);                                                                 // Initialise the hardware
     microvision::IF_SetSound(FALSE);
-    if (argc != 2) 
-        exit(fprintf(stderr,"Microvision Emulator : Build %d : mvem <binary file> [<width>x<height>]\n",BUILD));
-    char *file = argv[1];
+    // if (argc != 2) 
+    //     exit(fprintf(stderr,"Microvision Emulator : Build %d : mvem <binary file> [<width>x<height>]\n",BUILD));
+    char *file = "Block_Buster.bin";//argv[1];
     BOOL bDebug = file[0] == '@';                                                       // @ dumps to rom.h
     microvision::SYS_SetMode(bDebug);                                                                // Set start up mode.
     if (bDebug) file++;                                                                 // Dump at character.
     microvision::C11_LoadAndReorganise(file);                                                        // Load ROM Image
-    microvision::IF_LoadOverlay(argv[1]);                                                            // Load overlay if it exists.
+    microvision::IF_LoadOverlay("Block_Buster.bmp");                                                            // Load overlay if it exists.
     int checksum = microvision::C11_ROMCheckSum();                                                   // Get the ROM checksum
     //printf("%x\n",checksum);
     microvision::C11_DetectHardware();                                                               // Detect the control.
@@ -55,7 +56,7 @@ int main(int argc,char *argv[])
     microvision::IF_Terminate();
     return 0;
 }
-
+}
 /*
 
     Fixes:

@@ -277,11 +277,12 @@ void scan_games() {
         name = name.substring(1);
       }
 
-      if ((name.endsWith(".nes") || name.endsWith(".NES") || name.endsWith(".gtr")) && (!name.startsWith("._"))) {
+      if ((name.endsWith(".nes") || name.endsWith(".NES") || name.endsWith(".gtr") || name.endsWith(".bin")) && (!name.startsWith("._"))) {
         strncpy(game_list.names[game_list.count], name.c_str(), 31);
         game_list.names[game_list.count][31] = '\0';
         game_list.count++;
         if (name.endsWith(".gtr")) Serial.printf("[MENU] Found GameTank ROM: %s\n", name.c_str());
+        else if (name.endsWith(".bin")) Serial.printf("[MENU] Found MicroVision ROM: %s\n", name.c_str());
         else Serial.printf("[MENU] Found NES ROM: %s\n", name.c_str());
       }
     }

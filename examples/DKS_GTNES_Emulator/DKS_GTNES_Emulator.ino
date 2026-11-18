@@ -18,6 +18,7 @@
 #include "tft_driver.h"
 #include "osd.h"
 #include "gametank_gte.h"
+#include "mvem_main.h"
 
 // Stringification helper macros
 #define STR_HELPER(x) #x
@@ -46,9 +47,10 @@ void emulator_task(void *pvParameters) {
         (char*)rom_file
       };
       nofrendo_main(7, argv);//nofrendo loop
-    } else {
+    } else if (system == SYSTEM_GAMETANK) {
       gametank::gametank_main();
-      Serial.println("GameTank Game launch placeholder");
+    } else if (system == SYSTEM_MICROVISION) {
+      microvision::microvision_main();
     }
   // If nofrendo_main ever exits, clean up the FreeRTOS task
   emergencyRestart = true;
@@ -100,7 +102,8 @@ void setup() {
       Serial.println("     Files on SD:");
       File file = root.openNextFile();
       while (file && file.name()[0] != 0) {
-        Serial.printf("       - %s (%d bytes)\n", file.name(), file.size());
+        String name = file.name();
+        if (!file.isDirectory() && !name.startsWith(".")) Serial.printf("       - %s (%d bytes)\n", file.name(), file.size());
         file = root.openNextFile();
       }
       root.close();
@@ -120,7 +123,8 @@ void setup() {
       Serial.println("     Files on SD:");
       File file = root.openNextFile();
       while (file && file.name()[0] != 0) {
-        Serial.printf("       - %s (%d bytes)\n", file.name(), file.size());
+        String name = file.name();
+        if (!file.isDirectory() && !name.startsWith(".")) Serial.printf("       - %s (%d bytes)\n", file.name(), file.size());
         file = root.openNextFile();
       }
       root.close();
