@@ -64,8 +64,8 @@ int display_scale = 4;
 
 File romFile;
 uint16_t *frame_buffer = nullptr;
-static uint16_t *gt_frame_buffers[2] = {nullptr, nullptr};
-static uint8_t gt_buf_index = 0;
+// static uint16_t *gt_frame_buffers[2] = {nullptr, nullptr};
+// static uint8_t gt_buf_index = 0;
 
 //prototypes
 uint8_t* get_rom_bank(uint8_t bank_index);
@@ -1313,27 +1313,18 @@ ScreenBuffer* allocate_screen_buffer(int width, int height) {
 
 void init_gametank_framebuffer(void) {
   Serial.println("*** allocating frame_buffer");
-  #if RENDER_SCALE_2X
-  size_t fb_size = 256 * 240 * sizeof(uint16_t); // 122,880 bytes per buffer
-  #else
-  size_t fb_size = 128 * 120 * sizeof(uint16_t); // 30,720 bytes per buffer
-  #endif
+  size_t fb_size = 128 * 120 * sizeof(uint16_t); // 30,720 bytes
 
-  for (int i = 0; i < 2; i++) {
-    if (!gt_frame_buffers[i]) {
-      gt_frame_buffers[i] = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA );
-      if (!gt_frame_buffers[i]) {
-        Serial.printf("FATAL: Failed to allocate GameTank frame_buffer[%d] in PSRAM!\n", i);
-        vTaskDelete(NULL);
-        return;
-      }
+  if (!frame_buffer) {
+    frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+    if (!frame_buffer) {
+      Serial.println("FATAL: Failed to allocate GameTank frame_buffer!");
+      vTaskDelete(NULL);
+      return;
     }
-    memset(gt_frame_buffers[i], 0, fb_size);
   }
-
-  gt_buf_index = 0;
+  memset(frame_buffer, 0, fb_size);
   gt_frame_in_flight = false;
-  frame_buffer = gt_frame_buffers[gt_buf_index];
 }
 
 inline uint16_t convert_gt_color_to_rgb565(uint8_t index, uint16_t palette_select) {
@@ -1403,22 +1394,17 @@ void IRAM_ATTR gametank_osd_blit(ScreenBuffer *surface, uint16_t current_palette
 }
 
 void gt_pushImageQueue(int x, int y, int w, int h) {
-  // Only hand off if Core 0 has finished all 60-line chunks of the previous frame
   if (!gt_frame_in_flight && uxQueueMessagesWaiting(hardwareQueue) == 0) {
     FramePayload payload = {};
-    payload.buffer   = (uint8_t *)gt_frame_buffers[gt_buf_index];
-    payload.x        = 32;//x;
-    payload.y        = 0;//y;
+    payload.buffer   = (uint8_t *)frame_buffer;
+    payload.x        = x;
+    payload.y        = y;
     payload.width    = w;
     payload.height   = h;
     payload.is_12bit = false;
 
-    // Set flag before xQueueSend so Core 0 cannot consume and clear it out of order
     gt_frame_in_flight = true;
-    if (xQueueSend(hardwareQueue, &payload, 0) == pdTRUE) {
-      gt_buf_index ^= 1;
-      frame_buffer = gt_frame_buffers[gt_buf_index];
-    } else {
+    if (xQueueSend(hardwareQueue, &payload, 0) != pdTRUE) {
       gt_frame_in_flight = false;
     }
   }
@@ -1437,12 +1423,12 @@ void gt_vid_flush() {
             
             // Push 256 and 240 instead of GT_WIDTH/GT_HEIGHT
             //::tft.pushImage(x_offset, y_offset, 256, 240, frame_buffer);
-            gt_pushImageQueue(x_offset, y_offset, 256, 240);
+            gt_pushImageQueue(32, 0, 256, 240);
           #else
             int x_offset = (DISPLAY_WIDTH - 128) / 2;
             int y_offset = (DISPLAY_HEIGHT - 120) / 2;
             //::tft.pushImage(x_offset, y_offset, 128, 120, frame_buffer);
-            gt_pushImageQueue(x_offset, y_offset, 128, 120);
+            gt_pushImageQueue(32, 0, 128, 120);
           #endif
         }
         last_display_update = now;
@@ -1716,6 +1702,7 @@ int gametank_main(void) {
 
     Serial.printf("CPU init: pc=%04X sp=%02X status=%02X A=%02X X=%02X Y=%02X\n",
               cpu_core->pc, cpu_core->sp, cpu_core->status, cpu_core->A, cpu_core->X, cpu_core->Y);
+
     // Runtime execution loop
     while (!gametank_console.quit) {
         // Check for requested system switch using strcmp
@@ -1790,6 +1777,10 @@ int gametank_main(void) {
 
         // --- FRAME SKIPPING LOGIC ---
         if (frame_skip_tracker >= target_frame_skip) {
+            // Wait only if Core 0 is still clocking out the previous frame_buffer over SPI
+            while (gt_frame_in_flight) {
+                vTaskDelay(1);
+            }
             gt_vid_flush(); // Push pixels over SPI only on allowed frames
             frame_skip_tracker = 0;
         } else {
