@@ -1281,12 +1281,6 @@ void mos6502::Run(
 	Instr instr;
 
 	if(freeze) return;
-	#if DEBUG
-	if (debugOnce){
-		Serial.printf("Run on core %d\n", xPortGetCoreID());
-		debugOnce = false;
-	}
-	#endif
 
 	while((cyclesRemaining > 0) && !illegalOpcode)
 	{

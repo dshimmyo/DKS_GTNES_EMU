@@ -13,8 +13,6 @@
 using namespace std;
 namespace gametank {
 
-#define DEBUG 1
-
 #define NEGATIVE  0x80
 #define OVERFLOW  0x40
 #define CONSTANT  0x20
@@ -48,9 +46,6 @@ class mos6502
 {
 private:
 	
-	#if DEBUG
-	bool debugOnce = true;//flips to false once debug prints
-	#endif
 	typedef void (mos6502::*CodeExec)(uint16_t);
 	typedef uint16_t (mos6502::*AddrExec)();
 

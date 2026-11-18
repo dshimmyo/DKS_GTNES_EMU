@@ -1522,8 +1522,10 @@ bool load_full_rom_to_psram(const char* filepath) {
     return true;
 }
 
+#if DEBUG
 uint32_t frame_count = 0;
 uint32_t last_fps_time = 0;
+#endif
 
 int gametank_main(void) {
     Serial.println("*** gametank_main start");
@@ -1694,9 +1696,6 @@ int gametank_main(void) {
     } else {
         PauseEmulation();
     }
-    // Frame skip configuration
-    const int target_frame_skip = 1; // 0 = render every frame, 1 = skip every other frame, etc.
-    int frame_skip_tracker = 0;
 
     Serial.println("*** GameTank runtime execution loop start");
 
@@ -1775,17 +1774,13 @@ int gametank_main(void) {
           #endif
         }
 
-        // --- FRAME SKIPPING LOGIC ---
-        if (frame_skip_tracker >= target_frame_skip) {
-            // Wait only if Core 0 is still clocking out the previous frame_buffer over SPI
-            while (gt_frame_in_flight) {
-                vTaskDelay(1);
-            }
-            gt_vid_flush(); // Push pixels over SPI only on allowed frames
-            frame_skip_tracker = 0;
-        } else {
-            frame_skip_tracker++; // Skip video output this frame to reclaim CPU time for audio/logic
+        // Wait only if Core 0 is still clocking out the previous frame_buffer over SPI
+        while (gt_frame_in_flight) {
+            vTaskDelay(1);
         }
+        gt_vid_flush(); // Push pixels over SPI only on allowed frames
+
+#if DEBUG
         frame_count++;
         uint32_t current_time = millis();
         if (current_time - last_fps_time >= 1000) {
@@ -1793,6 +1788,7 @@ int gametank_main(void) {
             frame_count = 0;
             last_fps_time = current_time;
         }
+#endif
 
         // Remove vTaskDelay(1) entirely from hot loop to prevent artificial throttling
     }

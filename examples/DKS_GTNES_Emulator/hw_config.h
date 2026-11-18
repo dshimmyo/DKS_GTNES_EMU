@@ -4,7 +4,7 @@
 #define NES_SCREEN_WIDTH 256
 #define NES_SCREEN_HEIGHT 240
 
-#define DEBUG 1
+#define DEBUG 0
 #define BLIT_INTERLACE false
 #define USE_12BIT false //16bit is default
 #define CLOCK_SPEEDZ 80000000
@@ -62,7 +62,7 @@
 #define BYPASS_SPRITE_LIMIT_CHECKING false //made things even worse
 #define OVER_SCAN_BORDER 12//8,12, experimental, not supported with rolling, 
 
-#define LINES_PER_CHUNK 60//15//54//56//60 //rolling has hard-coded chunks
+#define LINES_PER_CHUNK 20//20(perfect in arkanoid)//60//1,10,15 causes noise in arkanoid
 
 //paddle settings
 #define DEBUG_PADDLE 0
