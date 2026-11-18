@@ -62,7 +62,7 @@
 #define BYPASS_SPRITE_LIMIT_CHECKING false //made things even worse
 #define OVER_SCAN_BORDER 12//8,12, experimental, not supported with rolling, 
 
-#define LINES_PER_CHUNK 20//20(perfect in arkanoid)//60//1,10,15 causes noise in arkanoid
+#define LINES_PER_CHUNK 30//20(almost perfect in arkanoid)//60//1,10,15 causes noise in arkanoid
 
 //paddle settings
 #define DEBUG_PADDLE 0
