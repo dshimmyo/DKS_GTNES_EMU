@@ -272,6 +272,7 @@ private:
         devcfg.mode = 0;
         //devcfg.spics_io_num = -1;          // CS managed via high-speed GPIO macros
         devcfg.queue_size = 8;//2
+        devcfg.flags = SPI_DEVICE_HALFDUPLEX;//fix annoying error in menu
         
         //devcfg.pre_cb = lcd_spi_pre_transfer_callback;
         // Tell the SPI driver to manage the CS pin automatically per transaction
@@ -324,35 +325,6 @@ private:
     
     void fillScreen(uint16_t color) {
         clearFullPhysicalScreen(color);
-        // spi_write_cmd(TFT_CASET);
-        // spi_write_word(ST7789_COL_OFFSET);
-        // spi_write_word(ST7789_COL_OFFSET + DISPLAY_WIDTH - 1);
-        
-        // spi_write_cmd(TFT_RASET);
-        // spi_write_word(0);
-        // spi_write_word(DISPLAY_HEIGHT - 1);
-        
-        // spi_write_cmd(TFT_RAMWR);
-         
-        // CS_LOW();//digitalWrite(TFT_CS, LOW);
-        // DC_HIGH();//digitalWrite(TFT_DC, HIGH);  
-        
-        // uint32_t pixel_count = (uint32_t)DISPLAY_WIDTH * DISPLAY_HEIGHT;
-        // static uint8_t buffer[512];  
-         
-        // uint8_t high = color >> 8;
-        // uint8_t low = color & 0xFF;
-        // for (int i = 0; i < 512; i += 2) {
-        //     buffer[i] = high;
-        //     buffer[i + 1] = low;
-        // }
-         
-        // for (uint32_t i = 0; i < pixel_count; i += 256) {
-        //     uint32_t chunk_size = (pixel_count - i > 256) ? 256 : (pixel_count - i);
-        //     SPI.writeBytes(buffer, chunk_size * 2);
-        // }
-        
-        // CS_HIGH();//digitalWrite(TFT_CS, HIGH);
     }
 
 #if USE_12BIT
@@ -496,23 +468,21 @@ void clearFullPhysicalScreen(uint16_t color565) {
     //     }
     // }
 
-    void pushImageBarebones(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true) {
+    void pushImageBarebones(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, bool placeholder=true) {
 
-        uint32_t bytes_per_line = w << 1;
-        for (int line = 0; line < h; line += LINES_PER_CHUNK << 1) {
-            int current_lines = min((int)LINES_PER_CHUNK, h - line);
+        uint32_t bytes_per_line = w * sizeof(uint16_t);//w << 1;
+        setAddrWindow(x, y , w, h);
+
+        for (int line = 0; line < h; line += 60 << 1) {
+            int current_lines = min((int)60, h - line);
             uint32_t chunk_bytes = current_lines * bytes_per_line;
-
-            // Set the hardware address window specifically for THIS chunk's Y position
-            setAddrWindow(x, y + line, w, current_lines);
 
             CS_LOW();
             DC_HIGH();
 
             spi_transaction_t t = {};
-            t.length = chunk_bytes << 3;//* 8;
-            t.tx_buffer = (const uint8_t *)data + (line * bytes_per_line);
-
+            t.length = chunk_bytes * 8;
+            t.tx_buffer = data;
             spi_device_polling_transmit(spi_handle, &t);
 
             CS_HIGH(); // De-assert CS after each distinct chunk window
@@ -795,7 +765,7 @@ void drawChar(int x, int y, char c, uint16_t fg565, uint16_t bg565, int scale = 
     if (x >= DISPLAY_WIDTH || y >= DISPLAY_HEIGHT || (x + char_w) <= 0 || (y + char_h) <= 0) return;
 
     #if USE_12BIT
-    // 1. Convert RGB565 to 12-bit 0x0RGB format once
+    // Convert RGB565 to 12-bit 0x0RGB format once
     auto to12bit = [](uint16_t color) -> uint16_t {
         uint16_t r4 = ((color >> 11) & 0x1F) >> 1;
         uint16_t g4 = ((color >> 5)  & 0x3F) >> 2;
@@ -806,10 +776,10 @@ void drawChar(int x, int y, char c, uint16_t fg565, uint16_t bg565, int scale = 
     uint16_t fg12 = to12bit(fg565);
     uint16_t bg12 = to12bit(bg565);
 
-    // 2. Set hardware window for the entire character bounding box
+    // Set hardware window for the entire character bounding box
     setAddrWindow(x, y, char_w, char_h);
 
-    // 3. Render character matrix into a packed 12bpp buffer
+    // Render character matrix into a packed 12bpp buffer
     // Total pixels = char_w * char_h; Buffer size = ceil(total_pixels * 1.5)
     int total_pixels = char_w * char_h;
     size_t buf_bytes = (total_pixels * 3 + 1) / 2;
@@ -891,8 +861,8 @@ void drawChar(int x, int y, char c, uint16_t fg565, uint16_t bg565, int scale = 
             }
     }
 
-        static uint16_t color565(uint8_t r, uint8_t g, uint8_t b) {
-        return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
-        }
+    static uint16_t color565(uint8_t r, uint8_t g, uint8_t b) {
+    return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+    }
    };
 #endif
