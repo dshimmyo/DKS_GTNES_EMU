@@ -18,6 +18,7 @@
 #include "mvem_font.h"                                                                       // 5 x 7 font data.
 #include "osd.h"
 #include "hw_config.h"
+#include "Arduino.h"
 
 extern volatile bool mv_frame_in_flight;
 extern int hw_controller_state;
@@ -96,6 +97,13 @@ void IF_Initialise(int w,int h)
 //                      Render the interface layer - in debug mode, or not
 //*******************************************************************************************************
 
+// Keypad  Col 0   Col 1   Col 2
+// Row 0   1 ([1]) 2 ([2]) 3 ([3])
+// Row 1   Q ([26])W ([32])E ([14])
+// Row 2   A ([10])S ([28])D ([13])
+// Row 3   Z ([35])X ([33])C ([12])
+static const char * _keys[] = { "1QAZ","2WSX","3EDC" };
+
 BOOL IF_Render(BOOL debugMode)
 {
     IF_RenderScreen(debugMode);
@@ -106,10 +114,12 @@ BOOL IF_Render(BOOL debugMode)
     if (scaled_paddle < 0) scaled_paddle = 0;
     if (scaled_paddle > 100) scaled_paddle = 100;
     rotaryControl = scaled_paddle;
-    isKeyPressed[1] = (hw_buttons & NES_A) ? TRUE : FALSE;     // Keypad '1' (1-ball / serve)
-    isKeyPressed[2] = (hw_buttons & NES_B) ? TRUE : FALSE;     // Keypad '2'
-    isKeyPressed[3] = (hw_buttons & NES_START) ? TRUE : FALSE; // Keypad '3'
-
+    isKeyPressed[33] = (hw_buttons & NES_A) ? TRUE : FALSE;     // Keypad '1' (1-ball / serve)
+    isKeyPressed[1] = (hw_buttons & NES_B) ? TRUE : FALSE;     // Keypad '2'
+    isKeyPressed[2] = (hw_buttons & NES_START) ? TRUE : FALSE; // Keypad '3'
+    if (hw_buttons & NES_START) Serial.println("Start");
+    if (hw_buttons & NES_A) Serial.println("A");
+    if (hw_buttons & NES_B) Serial.println("B");
     // Map NES bit flags to GameTank 16-bit mask constants
 
     // if (hw_buttons & NES_UP)     mask |= GameTankButtons::UP;
@@ -326,7 +336,6 @@ void XHWISynchronise(int delay_ms) {
 //                                          Test status of a key
 //*******************************************************************************************************
 
-static const char * _keys[] = { "1QAZ","2WSX","3EDC" };
 
 BYTE8 XHWIReadKeypad(int col,int row) {
     return IF_KeyPressed(_keys[col][row]);
