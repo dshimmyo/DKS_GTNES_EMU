@@ -19,7 +19,6 @@
 #include "osd.h"
 #include "gametank_gte.h"
 #include "mvem_main.h"
-#include "Block_Buster.h"
 
 // Stringification helper macros
 #define STR_HELPER(x) #x

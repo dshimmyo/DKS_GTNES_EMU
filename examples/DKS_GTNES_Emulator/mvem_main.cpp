@@ -20,6 +20,7 @@
 #include "mvem_main.h"//shared
 #include "Arduino.h"
 #include "tft_driver.h"
+#include "Block_Buster.h"
 
 volatile bool mv_frame_in_flight = false;
 extern "C" void osd_init_fast_adc(void);
@@ -51,7 +52,8 @@ int microvision_main(void)
     BOOL bDebug = (file[0] == '@');
     SYS_SetMode(bDebug);
     if (bDebug) file++;
-
+    //load overlay here
+    tft.drawRGBBitmap(0, 0, Block_Buster, 320, 240);
     C11_LoadAndReorganise(file);
     int checksum = C11_ROMCheckSum();
     Serial.printf("[MVEM] ROM Checksum: 0x%04X\n", checksum);

@@ -790,7 +790,54 @@ void pushImageMicroVision15x(int dst_x, int dst_y, int src_w, int src_h, const u
         CS_HIGH();
         #endif
     }
-      
+    void drawRGBBitmap(int x, int y, const uint16_t *bitmap, int w, int h) {
+        if (!bitmap || w <= 0 || h <= 0) return;
+
+        int x0 = max(0, x);
+        int y0 = max(0, y);
+        int x1 = min(DISPLAY_WIDTH - 1, x + w - 1);
+        int y1 = min(DISPLAY_HEIGHT - 1, y + h - 1);
+
+        if (x1 < x0 || y1 < y0) return;
+
+        int clipped_w = x1 - x0 + 1;
+        int clipped_h = y1 - y0 + 1;
+        int src_x_offset = x0 - x;
+        int src_y_offset = y0 - y;
+
+        setAddrWindow(x0, y0, clipped_w, clipped_h);
+
+        DMA_ATTR static uint16_t chunk[256];
+        int chunk_idx = 0;
+
+        CS_LOW();
+        DC_HIGH();
+
+        spi_transaction_t t = {};
+        t.tx_buffer = chunk;
+
+        for (int row = 0; row < clipped_h; row++) {
+            const uint16_t *src_row = bitmap + (src_y_offset + row) * w + src_x_offset;
+            for (int col = 0; col < clipped_w; col++) {
+                // Remove __builtin_bswap16() if your converter already exported big-endian RGB565
+                chunk[chunk_idx++] = __builtin_bswap16(src_row[col]);
+
+                if (chunk_idx == 256) {
+                    t.length = 256 * 16;
+                    spi_device_polling_transmit(spi_handle, &t);
+                    chunk_idx = 0;
+                }
+            }
+        }
+
+        if (chunk_idx > 0) {
+            t.length = chunk_idx * 16;
+            spi_device_polling_transmit(spi_handle, &t);
+        }
+
+        CS_HIGH();
+    }
+
 void drawChar(int x, int y, char c, uint16_t fg565, uint16_t bg565, int scale = 1) {
     if (scale < 1) scale = 1;
 
