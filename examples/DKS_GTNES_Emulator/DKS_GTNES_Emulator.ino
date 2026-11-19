@@ -188,29 +188,6 @@ void setup() {
   }
 
   init_hardware_pipeline();
-  // if (targetSystem == SYSTEM_MICROVISION){
-  //     String name = rom_file;
-
-  //   if (name.equals("Block_Buster.bin")){
-  //     //display the overlay now or pass the array through the struct
-  //     //const uint16_t Block_Buster[76800] PROGMEM = {
-      
-  //     // #define BLOCK_BUSTER_WIDTH 320
-  //     // #define BLOCK_BUSTER_HEIGHT 240
-
-  //     // Example usage:
-  //     // tft.drawRGBBitmap(x, y, Block_Buster, BLOCK_BUSTER_WIDTH, BLOCK_BUSTER_HEIGHT);
-  //     static uint16_t line[320];
-  //     for (int y = 0; y < 240; y++) {
-  //       int row = y * 320;
-  //       for (int x = 0; x < 320; x++) {
-  //         uint16_t c = pgm_read_word(&Block_Buster[row + x]);
-  //         //c = swap_rb_565(c);
-  //         line[x] = scale_color_565(c, 1);
-  //       }
-  //       tft.pushImageBarebones(x_offset, y, 320, 1, line, true);
-  //     }
-  // }
 
   Serial.printf("Starting game: %s\n", rom_file);
 
@@ -241,6 +218,7 @@ void loop() {
     if (!printed) {
         Serial.println("loop() is running on core " + String(xPortGetCoreID()));
         printed = true;
+        Serial.println("targetSystem: " + String(targetSystem));
     }
     vTaskDelay(pdMS_TO_TICKS(100));
     if (emergencyRestart){

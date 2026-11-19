@@ -19,8 +19,11 @@
 #include "mvem_system.h"
 #include "mvem_main.h"//shared
 #include "Arduino.h"
+#include "tft_driver.h"
 
 volatile bool mv_frame_in_flight = false;
+extern "C" void osd_init_fast_adc(void);
+extern TFTDriver tft;
 
 //*******************************************************************************************************
 //                                              Main Program
@@ -54,7 +57,8 @@ int microvision_main(void)
     Serial.printf("[MVEM] ROM Checksum: 0x%04X\n", checksum);
     C11_DetectHardware();
     C11_Reset();
-
+    ::osd_init_fast_adc();
+    tft.init_gametank_dma_buffers();
     while (!quit)
     {
         IF_ProcessRotaryControl();

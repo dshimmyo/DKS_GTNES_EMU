@@ -1141,19 +1141,24 @@ void hardware_worker_task(void* pvParameters) {
                     true
                 );
                 gt_frame_in_flight = false;
-              } else
-              if (targetSystem == SYSTEM_MICROVISION) {
-                tft.pushImageMicroVision15x(
-                    payload.x,
-                    payload.y,
-                    payload.width,
-                    payload.height,
-                    (uint16_t*)payload.buffer,
-                    true
-                );
-                mv_frame_in_flight = false;
-              } else
-              if (payload.is_12bit) {
+              } else if (targetSystem == SYSTEM_MICROVISION) {
+                  static bool logged_first_mv_frame = false;
+                  if (!logged_first_mv_frame) {
+                      Serial.printf("[OSD] Drawing MV frame: %dx%d at (%d,%d)\n",
+                                    payload.width, payload.height, payload.x, payload.y);
+                      logged_first_mv_frame = true;
+                  }
+
+                  tft.pushImageMicroVision15x(
+                      payload.x,
+                      payload.y,
+                      payload.width,
+                      payload.height,
+                      (const uint16_t *)payload.buffer
+                  );
+                  mv_frame_in_flight = false;
+              }
+              else if (payload.is_12bit) {
                 tft.pushImage12bpp(
                     payload.x,
                     payload.y,

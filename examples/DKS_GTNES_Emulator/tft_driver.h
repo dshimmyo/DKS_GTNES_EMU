@@ -549,50 +549,6 @@ void clearFullPhysicalScreen(uint16_t color565) {
         }
     }
 
-    // void pushImageGameTank2x(int dst_x, int dst_y, int src_w, int src_h, const uint16_t* src, bool a=true, bool b=true) {
-    //     const int dst_w = src_w * 2;           // 256
-    //     const int dst_h = src_h * 2;           // 240
-    //     const int src_lines_per_chunk = 30;    // 30 src lines -> 60 dst lines (LINES_PER_CHUNK)
-    //     const int dst_lines_per_chunk = 60;
-    //     const size_t dst_row_bytes = dst_w * sizeof(uint16_t); // 512 bytes
-
-    //     //startWrite();
-    //     CS_LOW();
-    //     setAddrWindow(dst_x, dst_y, dst_w, dst_h);
-
-    //     int ping_idx = 0;
-
-    //     for (int src_y_base = 0; src_y_base < src_h; src_y_base += src_lines_per_chunk) {
-    //         uint16_t* chunk_buf = dma_buf[ping_idx];
-
-    //         // Expand 30 source rows into 60 destination rows in internal DMA SRAM
-    //         for (int sy = 0; sy < src_lines_per_chunk; sy++) {
-    //             const uint16_t* s_row = src + (src_y_base + sy) * src_w;
-    //             uint16_t* d_row0 = chunk_buf + (sy * 2) * dst_w;
-    //             uint32_t* d_row0_32 = (uint32_t*)d_row0;
-
-    //             for (int sx = 0; sx < src_w; sx++) {
-    //                 uint16_t px = __builtin_bswap16(s_row[sx]); // Match swapBytes = true
-    //                 d_row0_32[sx] = ((uint32_t)px << 16) | px;  // Write 2 horizontal pixels in 1 store
-    //             }
-
-    //             // Duplicate the completed 256-pixel row vertically
-    //             uint16_t* d_row1 = d_row0 + dst_w;
-    //             memcpy(d_row1, d_row0, dst_row_bytes);
-    //         }
-
-    //         // Wait for the previous chunk's DMA transfer to complete, then launch this 60-line chunk
-    //         dmaWait();
-    //         pushImage(x,y,dst_w,dst_h,chunk_buf);
-
-    //         ping_idx ^= 1;
-    //     }
-
-    //     // Wait for the final 60-line chunk to finish clocking out before releasing the window/buffer
-    //     dmaWait();
-    //     //endWrite();
-    //     CS_HIGH();
-    // }
 
     void pushImageGameTank2x(int dst_x, int dst_y, int src_w, int src_h, const uint16_t *src, bool a=true, bool b=true) {
         // Point directly to the TFT class's pre-existing internal DMA ping-pong buffers
@@ -725,7 +681,7 @@ void pushImageMicroVision15x(int dst_x, int dst_y, int src_w, int src_h, const u
             spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
         }
     }
-    
+
     void drawFilledRect_12bit(int x, int y, int w, int h, uint16_t color) {
         if (w <= 0 || h <= 0) return;
 

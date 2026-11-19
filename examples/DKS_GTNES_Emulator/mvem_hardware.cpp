@@ -17,8 +17,11 @@
 #include <cstring>
 #include "mvem_font.h"                                                                       // 5 x 7 font data.
 #include "osd.h"
+#include "hw_config.h"
 
 extern volatile bool mv_frame_in_flight;
+extern int hw_controller_state;
+extern "C" uint8_t read_internal_adc_vaus();
 
 
 namespace microvision {
@@ -96,41 +99,29 @@ void IF_Initialise(int w,int h)
 BOOL IF_Render(BOOL debugMode)
 {
     IF_RenderScreen(debugMode);
-    /*
-    int key;
-    SDL_Event event;
-    BOOL quit = FALSE;
-    while(SDL_PollEvent(&event))                                                        // Empty the event queue.
-    {
-        if (event.type == SDL_MOUSEMOTION) {
-            rotaryControl = rotaryControl + event.motion.xrel / 2;
-            if (rotaryControl < 0) rotaryControl = 0;
-            if (rotaryControl > 100) rotaryControl = 100;
-        }
+    int hw_buttons = hw_controller_state;//get_gamepad_state();
+    uint16_t mask = 0;
+    uint8_t paddle_val = read_internal_adc_vaus();
+    uint8_t scaled_paddle = (paddle_val * 100) / 256;
+    if (scaled_paddle < 0) scaled_paddle = 0;
+    if (scaled_paddle > 100) scaled_paddle = 100;
+    rotaryControl = scaled_paddle;
+    isKeyPressed[1] = (hw_buttons & NES_A) ? TRUE : FALSE;     // Keypad '1' (1-ball / serve)
+    isKeyPressed[2] = (hw_buttons & NES_B) ? TRUE : FALSE;     // Keypad '2'
+    isKeyPressed[3] = (hw_buttons & NES_START) ? TRUE : FALSE; // Keypad '3'
 
-        if (event.type == SDL_KEYUP || event.type == SDL_KEYDOWN)                       // Is it a key event
-        {
-            key = event.key.keysym.sym;                                                 // This is the SDL Key Code
-            if (key == SDLK_ESCAPE)                                                     // Esc key ends program.
-                                quit = TRUE;
-            if (key >= SDLK_0 && key <= SDLK_9) {
-                ASSERT(RANGE(key-SDLK_0,0,9));
-                isKeyPressed[key-SDLK_0] = (event.type == SDL_KEYDOWN);
-            }
-            if (key >= SDLK_a && key <= SDLK_z) { 
-                ASSERT(RANGE(key-SDLK_a+10,10,35));
-                isKeyPressed[key-SDLK_a+10] = (event.type == SDL_KEYDOWN);
-            }
+    // Map NES bit flags to GameTank 16-bit mask constants
 
-        } // end switch
-    } // end of message processing
+    // if (hw_buttons & NES_UP)     mask |= GameTankButtons::UP;
+    // if (hw_buttons & NES_DOWN)   mask |= GameTankButtons::DOWN;
+    // if (hw_buttons & NES_LEFT)   mask |= GameTankButtons::LEFT;
+    // if (hw_buttons & NES_RIGHT)  mask |= GameTankButtons::RIGHT;
+    // if (hw_buttons & NES_A)      mask |= GameTankButtons::A;//mapped left to right from select, start, B,A to Start, C, B, A (keeping A intact prioritizing the paddle button)
+    // if (hw_buttons & NES_B)      mask |= GameTankButtons::B;
+    // if (hw_buttons & NES_SELECT) mask |= GameTankButtons::START;     // Map SELECT -> GameTank START
+    // if (hw_buttons & NES_START)  mask |= GameTankButtons::C;
 
-    SDL_SetRenderDrawColor(renderer, 0, 0, 64, 255);
-    SDL_RenderClear(renderer);
-    IF_RenderScreen(debugMode);
-    SDL_RenderPresent(renderer);
-    return quit;
-    */
+    return FALSE;
 }
 
 //*******************************************************************************************************
@@ -155,12 +146,14 @@ static uint16_t mv_fb[16 * 16];
 void IF_RenderScreen(unsigned char mode) {
     if (mv_frame_in_flight) return;
 
+    const uint16_t pixel_on  = __builtin_bswap16(0x0000);
+    const uint16_t pixel_off = __builtin_bswap16(0xBDF7);
+
     for (int row = 0; row < 16; row++) {
         uint16_t bits = HWIReadLCDRow(row);
         for (int col = 0; col < 16; col++) {
-            // Match the bit mask shift from your original SDL IF_RenderScreen
             bool on = (bits & (1 << (15 - col))) != 0;
-            mv_fb[row * 16 + col] = on ? 0x0000 : 0xBDF7;
+            mv_fb[row * 16 + col] = on ? pixel_on : pixel_off;
         }
     }
 
