@@ -15,6 +15,10 @@
 #include "mvem_core11.h"
 #include "mvem_hwinterface.h"
 #include "mvem_code11.h"																	// This is the system generated code 
+#include <SD.h>
+#undef min
+#undef max
+#undef abs
 
 namespace microvision {
 						
@@ -22,7 +26,8 @@ namespace microvision {
 #define FRAMES_PER_SECOND		(30) 												// No of renderings per second
 #define CYCLES_PER_FRAME 		(CYCLES_PER_SECOND/FRAMES_PER_SECOND) 				// Cycles between renderings.
 // #ifndef ARDUINO
-static BYTE8 codeMemory[2048];														// ROM Memory
+//static BYTE8 codeMemory[2048];														// ROM Memory
+static uint8_t codeMemory[2048];
 // #else 
 //#include "mvem_rom.h"																	// Arduino Version (PROGMEM)
 //#endif
@@ -167,26 +172,45 @@ static int sequence[64] = {
 		0x25, 0x0A, 0x15, 0x2A, 0x14, 0x28, 0x10, 0x20
 };
 
-static char prgBuffer[2048];
+void C11_LoadAndReorganise(const char *binaryFile) {
+	Serial.printf("[MVEM] Loading ROM: %s\n", binaryFile);
 
-void C11_LoadAndReorganise(char *binaryFile) {
-	FILE *handle = fopen(binaryFile,"rb");
-	if (handle == NULL) exit(fprintf(stderr,"Can't load file '%s'.\n",binaryFile));
-	fread(prgBuffer,2048,1,handle);
-	fclose(handle);
-	for (int i = 0;i < 2048;i++) {
+	File romFile = SD.open(binaryFile, FILE_READ);
+	if (!romFile) {
+		Serial.printf("[MVEM] Unable to open file: %s\n", binaryFile);
+		return;
+	}
+
+	uint8_t *prgBuffer = (uint8_t *)malloc(2048);
+	if (!prgBuffer) {
+		Serial.println("[MVEM] Failed to allocate temp ROM buffer");
+		romFile.close();
+		return;
+	}
+
+	// Zero-fill first so 1 KB (1024-byte) Microvision ROMs don't leave garbage in the upper half
+	memset(prgBuffer, 0, 2048);
+	size_t bytesRead = romFile.read(prgBuffer, 2048);
+	romFile.close();
+	Serial.printf("[MVEM] Read %u bytes\n", (unsigned)bytesRead);
+
+	for (int i = 0; i < 2048; i++) {
 		codeMemory[i] = prgBuffer[(i & 0x7C0) | sequence[i & 0x3F]];
 	}
-	for (int i = 0;i < 2048;i++) {
-		if ((codeMemory[i] & 0x80) != 0) {												// Is it CALL or BR ?
+	for (int i = 0; i < 2048; i++) {
+		if ((codeMemory[i] & 0x80) != 0) { // Is it CALL or BR ?
 			int n = -1;
-			for (int j = 0;j < 64;j++) if (sequence[j] == (codeMemory[i] & 0x3F)) n = j;
-				codeMemory[i] = (codeMemory[i] & 0xC0) | n;	
+			for (int j = 0; j < 64; j++) {
+				if (sequence[j] == (codeMemory[i] & 0x3F)) n = j;
+			}
+			codeMemory[i] = (codeMemory[i] & 0xC0) | n;
 		}
 	}
+
+	free(prgBuffer);
 	fileCheckSum = -1;
-	// printf("%x\n",C11_ROMCheckSum());
 }
+
 
 //*******************************************************************************************************
 //											Get ROM Checksum

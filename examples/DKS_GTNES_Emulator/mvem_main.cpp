@@ -24,6 +24,8 @@
 //*******************************************************************************************************
 namespace microvision{
 
+mvem_t microvision_console;
+
 int microvision_main(void)
 {
     BOOL quit = FALSE;
@@ -38,7 +40,7 @@ int microvision_main(void)
     microvision::IF_SetSound(FALSE);
     // if (argc != 2) 
     //     exit(fprintf(stderr,"Microvision Emulator : Build %d : mvem <binary file> [<width>x<height>]\n",BUILD));
-    char *file = "Block_Buster.bin";//argv[1];
+    char *file = "/Block_Buster.bin";//argv[1];
     BOOL bDebug = file[0] == '@';                                                       // @ dumps to rom.h
     microvision::SYS_SetMode(bDebug);                                                                // Set start up mode.
     if (bDebug) file++;                                                                 // Dump at character.

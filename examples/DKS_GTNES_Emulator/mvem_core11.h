@@ -13,8 +13,8 @@
 #define _CORE11_H
 
 namespace microvision {
-void C11_LoadAndReorganise(char *binaryFile);
-
+// void C11_LoadAndReorganise(char *binaryFile);
+void C11_LoadAndReorganise(const char *binaryFile);
 void C11_Reset();
 BOOL C11_Execute(int count);
 int C11_ROMCheckSum(void);
