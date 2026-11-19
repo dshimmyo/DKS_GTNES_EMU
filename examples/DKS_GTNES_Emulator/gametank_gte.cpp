@@ -116,8 +116,6 @@ bool paddle_touch_mode = false;
 
 gte_t gametank_console;
 
-
-
 void SaveNVRAM() {
 	fstream file;
 	if(loadedRomType != RomType::FLASH2M_RAM32K) return;
@@ -1532,7 +1530,7 @@ int gametank_main(void) {
     gametank_console.refresh_rate = 60;
     gametank_console.quit = false;
 
-    // 1. Allocate the tiny struct shell itself in internal RAM
+    // Allocate the tiny struct shell itself in internal RAM
     system_state = (SystemState *)heap_caps_malloc(sizeof(SystemState), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!system_state) {
       Serial.println("*** SystemState falling back to slow SPIRAM");
@@ -1546,7 +1544,7 @@ int gametank_main(void) {
 
     Serial.printf("Internal Free (Before 6502): %d bytes\n", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 
-    // 2. Allocate 6502 main memory FIRST (Will easily grab the 32KB internal block)
+    // Allocate 6502 main memory FIRST (Will easily grab the 32KB internal block)
     system_state->ram = (uint8_t *)heap_caps_malloc(RAMSIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!system_state->ram) {
         Serial.println("WARNING: Internal RAM full! Falling back to PSRAM for 6502 RAM.");
@@ -1558,7 +1556,7 @@ int gametank_main(void) {
     }
     memset(system_state->ram, 0, RAMSIZE);
 
-    // 3. Initialize Audio Coprocessor and I2S
+    // Initialize Audio Coprocessor and I2S
     void* acp_memory = heap_caps_malloc(sizeof(AudioCoprocessor), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!acp_memory) {
         Serial.println("WARNING: Internal RAM full! Falling back to PSRAM for AudioCoprocessor.");
@@ -1580,16 +1578,16 @@ int gametank_main(void) {
     soundcard->Mute();
     #endif
 
-    // 4. NOW Allocate the Framebuffer
+    // NOW Allocate the Framebuffer
     gametank::init_gametank_framebuffer();
 
-    // 5. Bind the display hardware (frame_buffer physically exists now)
+    // Bind the display hardware (frame_buffer physically exists now)
     Serial.println("*** Set display to 16-bit mode");
     update_palette_lut();
     ::tft.gametank_set_16bit_mode();
     ::tft.init_gametank_dma_buffers();
 
-    // 6. Allocate Video RAM
+    // Allocate Video RAM
     system_state->vram = (uint8_t *)heap_caps_malloc(VRAM_BUFFER_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!system_state->vram) {
         Serial.println("WARNING: Internal RAM full! Falling back to PSRAM for VRAM.");
@@ -1601,7 +1599,7 @@ int gametank_main(void) {
     }
     memset(system_state->vram, 0, VRAM_BUFFER_SIZE);
 
-    // 7. Allocate massive Graphics RAM strictly to PSRAM
+    // Allocate massive Graphics RAM strictly to PSRAM
     system_state->gram = (uint8_t *)heap_caps_malloc(GRAM_BUFFER_SIZE, MALLOC_CAP_SPIRAM);
     if (!system_state->gram) {
         Serial.println("FATAL: Failed to allocate GRAM in PSRAM!");
@@ -1609,13 +1607,13 @@ int gametank_main(void) {
     }
     memset(system_state->gram, 0, GRAM_BUFFER_SIZE);
 
-    // 8. Allocate initialization tracker to PSRAM
+    // Allocate initialization tracker to PSRAM
     system_state->ram_initialized = (bool *)heap_caps_malloc(RAMSIZE, MALLOC_CAP_SPIRAM);
     if (system_state->ram_initialized) memset(system_state->ram_initialized, 0, RAMSIZE);
 
     Serial.println("*** system_state memory successfully split and allocated!");
 
-    // 9. Clean Cartridge State Initialization (No Duplicates)
+    // Clean Cartridge State Initialization (No Duplicates)
     cartridge_state = (CartridgeState*)heap_caps_malloc(sizeof(CartridgeState), MALLOC_CAP_SPIRAM);
     if (!cartridge_state) {
         Serial.println("FATAL: Failed to allocate cartridge_state shell!");
@@ -1643,7 +1641,7 @@ int gametank_main(void) {
     }
     Serial.println("*** cartridge_state allocated");
 
-    // 10. Load the ROM file
+    // Load the ROM file
     if (!gametank_console.filename || gametank_console.filename[0] == '\0') {
         gametank_console.filename = "/brickgame.gtr";
         Serial.printf("Warning: filename was empty, defaulting to %s\n", gametank_console.filename);
@@ -1657,7 +1655,7 @@ int gametank_main(void) {
     // LoadRomFile should now contain the dynamic PSRAM allocation logic we discussed previously
     LoadRomFile(gametank_console.filename);
     switch_rom_bank(0);
-    // 11. Strict Readiness Check BEFORE CPU Init
+    // Strict Readiness Check BEFORE CPU Init
     if (!system_state || !cartridge_state || !cartridge_state->ff_bank) {
         Serial.println("Error: System or Cartridge state not ready before CPU init!");
         return -1;

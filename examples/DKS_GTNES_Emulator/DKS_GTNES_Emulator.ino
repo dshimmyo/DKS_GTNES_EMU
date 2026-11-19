@@ -19,6 +19,7 @@
 #include "osd.h"
 #include "gametank_gte.h"
 #include "mvem_main.h"
+#include "Block_Buster.h"
 
 // Stringification helper macros
 #define STR_HELPER(x) #x
@@ -174,11 +175,43 @@ void setup() {
     gametank::gametank_console.nextfilename = rom_file;
     gametank::gametank_console.nexttype = gametank::GTE_SYSTEM_GAMETANK;
     targetSystem = SYSTEM_GAMETANK;
-  } else {
+  } else if (((String) rom_file).endsWith(".bin")) {
+    Serial.println("MicroVision Game Selected!");
+    microvision::microvision_console.filename = rom_file;
+    microvision::microvision_console.nextfilename = rom_file;
+    microvision::microvision_console.nexttype = microvision::MVEM_SYSTEM_MICROVISION;
+    targetSystem = SYSTEM_MICROVISION;
+  }
+  else
+  {
     targetSystem = SYSTEM_NES;
   }
 
   init_hardware_pipeline();
+  // if (targetSystem == SYSTEM_MICROVISION){
+  //     String name = rom_file;
+
+  //   if (name.equals("Block_Buster.bin")){
+  //     //display the overlay now or pass the array through the struct
+  //     //const uint16_t Block_Buster[76800] PROGMEM = {
+      
+  //     // #define BLOCK_BUSTER_WIDTH 320
+  //     // #define BLOCK_BUSTER_HEIGHT 240
+
+  //     // Example usage:
+  //     // tft.drawRGBBitmap(x, y, Block_Buster, BLOCK_BUSTER_WIDTH, BLOCK_BUSTER_HEIGHT);
+  //     static uint16_t line[320];
+  //     for (int y = 0; y < 240; y++) {
+  //       int row = y * 320;
+  //       for (int x = 0; x < 320; x++) {
+  //         uint16_t c = pgm_read_word(&Block_Buster[row + x]);
+  //         //c = swap_rb_565(c);
+  //         line[x] = scale_color_565(c, 1);
+  //       }
+  //       tft.pushImageBarebones(x_offset, y, 320, 1, line, true);
+  //     }
+  // }
+
   Serial.printf("Starting game: %s\n", rom_file);
 
   xTaskCreatePinnedToCore(
