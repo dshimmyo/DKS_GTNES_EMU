@@ -620,6 +620,10 @@ void pushImageMicroVision15x(int dst_x, int dst_y, int src_w, int src_h, const u
         if (!src || !ping_pong[0] || !ping_pong[1] || src_w <= 0 || src_h <= 0) return;
 
         const int scale = 15;
+        const int border = 1;                                            // 1px cell margin -> 13x13 active segment, 2px gap between neighbors
+        const int active = scale - (border * 2);                         // 13
+        const uint16_t gap_color = __builtin_bswap16(0xBDF7);            // Matches off-pixel LCD background
+
         const int dst_w = src_w * scale;                                 // 240
         const int dst_h = src_h * scale;                                 // 240
         const int src_lines_per_chunk = max(1, LINES_PER_CHUNK / scale); // 60 / 15 = 4 source lines (60 dst lines)
@@ -640,21 +644,32 @@ void pushImageMicroVision15x(int dst_x, int dst_y, int src_w, int src_h, const u
             uint16_t *chunk_ptr = ping_pong[buf_idx];
             for (int sy = 0; sy < cur_src_lines; sy++) {
                 const uint16_t *s_row = src + (src_line + sy) * src_w;
-                uint16_t *d_row0 = chunk_ptr + (sy * scale) * dst_w;
+                uint16_t *cell_top = chunk_ptr + (sy * scale) * dst_w;
 
-                // Expand 1 source row horizontally by 15x
-                uint16_t *dst_px = d_row0;
+                // Row 0: full horizontal gap line across the top of the cell row
+                for (int dx = 0; dx < dst_w; dx++) {
+                    cell_top[dx] = gap_color;
+                }
+
+                // Row 1: build one active segment row ([1px gap, 13px pixel, 1px gap] x 16)
+                uint16_t *active_row = cell_top + dst_w;
+                uint16_t *dst_px = active_row;
                 for (int sx = 0; sx < src_w; sx++) {
                     uint16_t px = s_row[sx];
-                    for (int rx = 0; rx < scale; rx++) {
+                    *dst_px++ = gap_color;
+                    for (int rx = 0; rx < active; rx++) {
                         *dst_px++ = px;
                     }
+                    *dst_px++ = gap_color;
                 }
 
-                // Duplicate the expanded row 14 more times vertically
-                for (int ry = 1; ry < scale; ry++) {
-                    memcpy(d_row0 + ry * dst_w, d_row0, dst_row_bytes);
+                // Rows 2..13: duplicate the active segment row vertically
+                for (int ry = 2; ry < scale - border; ry++) {
+                    memcpy(cell_top + ry * dst_w, active_row, dst_row_bytes);
                 }
+
+                // Row 14: copy the top gap line to form the bottom gap of the cell row
+                memcpy(cell_top + (scale - 1) * dst_w, cell_top, dst_row_bytes);
             }
 
             // Wait for chunk N-1 to finish before queuing chunk N
@@ -681,7 +696,7 @@ void pushImageMicroVision15x(int dst_x, int dst_y, int src_w, int src_h, const u
             spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
         }
     }
-
+    
     void drawFilledRect_12bit(int x, int y, int w, int h, uint16_t color) {
         if (w <= 0 || h <= 0) return;
 
