@@ -1,8 +1,8 @@
-#include <noftypes.h>
-#include <nesinput.h>
-#include <log.h>
+#include "noftypes.h"
+#include "nesinput.h"
+#include "log.h"
 #include <Arduino.h>
-#include "hw_config.h"
+#include "../../hw_config.h"
 static nesinput_t *nes_input[MAX_CONTROLLERS];
 static int active_entries = 0; 
 static int pad0_readcount, pad1_readcount, ppad_readcount;

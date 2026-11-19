@@ -1,18 +1,18 @@
 #include <string.h>
 #include <stdlib.h>
-#include <noftypes.h>
-#include <nes_ppu.h>
-#include <nes.h>
-#include <gui.h>
+#include "noftypes.h"
+#include "nes_ppu.h"
+#include "nes.h"
+#include "gui.h"
 #include "nes6502.h"
-#include <log.h>
-#include <nes_mmc.h>
+#include "log.h"
+#include "nes_mmc.h"
 #include "nes6502.h"
-#include <bitmap.h>
-#include <vid_drv.h>
-#include <nes_pal.h>
-#include <nesinput.h>
-#include "hw_config.h"
+#include "bitmap.h"
+#include "vid_drv.h"
+#include "nes_pal.h"
+#include "nesinput.h"
+#include "../../hw_config.h"
 
 
 #pragma GCC optimize("O3")

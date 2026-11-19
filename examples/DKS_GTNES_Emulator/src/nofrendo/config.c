@@ -8,7 +8,7 @@
  
 #include "noftypes.h" 
 #include "log.h"
-#include "osd.h" 
+#include "../../osd.h" 
 #include "nofconfig.h"
 #include "version.h"
 

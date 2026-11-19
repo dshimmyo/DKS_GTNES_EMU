@@ -1,7 +1,7 @@
 #ifndef _PCX_H_
 #define _PCX_H_
 
-#include "osd.h"
+#include "../../osd.h"
 #include "bitmap.h"
  
 typedef struct pcxheader_s

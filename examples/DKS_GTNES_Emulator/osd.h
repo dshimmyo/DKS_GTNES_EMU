@@ -35,8 +35,8 @@ extern void *mem_alloc(int size, bool prefer_fast_memory);
 extern void osd_setsound(void (*playfunc)(void *buffer, int size));
 
 #ifndef NSF_PLAYER
-#include "noftypes.h"
-#include "vid_drv.h"
+#include "src/nofrendo/noftypes.h"
+#include "src/nofrendo/vid_drv.h"
 
 typedef struct vidinfo_s
 {

@@ -1,14 +1,14 @@
 #include <stdio.h>
 #include <string.h>
-#include <noftypes.h>
-#include <nes_rom.h>
-#include <intro.h>
-#include <nes_mmc.h>
-#include <nes_ppu.h>
-#include <nes.h>
-#include <gui.h>
-#include <log.h>
-#include <osd.h>
+#include "noftypes.h"
+#include "nes_rom.h"
+#include "intro.h"
+#include "nes_mmc.h"
+#include "nes_ppu.h"
+#include "nes.h"
+#include "gui.h"
+#include "log.h"
+#include "../../osd.h"
 #include <esp_heap_caps.h>
 
 #pragma GCC optimize("O3")

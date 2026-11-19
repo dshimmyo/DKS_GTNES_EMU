@@ -1,19 +1,19 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include <noftypes.h>
+#include "noftypes.h"
 #include "nes6502.h"
-#include <log.h>
-#include <osd.h>
-#include <gui.h>
-#include <nes.h>
-#include <nes_apu.h>
-#include <nes_ppu.h>
-#include <nes_rom.h>
-#include <nes_mmc.h>
-#include <vid_drv.h>
-#include <nofrendo.h>
-#include "hw_config.h"
+#include "log.h"
+#include "../../osd.h"
+#include "gui.h"
+#include "nes.h"
+#include "nes_apu.h"
+#include "nes_ppu.h"
+#include "nes_rom.h"
+#include "nes_mmc.h"
+#include "vid_drv.h"
+#include "nofrendo.h"
+#include "../../hw_config.h"
 #include "driver/spi_master.h"
 
 #pragma GCC optimize("O3")

@@ -1,5 +1,5 @@
-#include <noftypes.h>
-#include <nes_mmc.h>
+#include "noftypes.h"
+#include "nes_mmc.h"
  
 extern mapintf_t map0_intf;
 extern mapintf_t map1_intf;

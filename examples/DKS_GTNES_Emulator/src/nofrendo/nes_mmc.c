@@ -1,12 +1,12 @@
 #include <string.h>
-#include <noftypes.h>
+#include "noftypes.h"
 #include "nes6502.h"
-#include <nes_mmc.h>
-#include <nes_ppu.h>
-#include <libsnss.h>
-#include <log.h>
-#include <mmclist.h>
-#include <nes_rom.h>
+#include "nes_mmc.h"
+#include "nes_ppu.h"
+#include "libsnss.h"
+#include "log.h"
+#include "mmclist.h"
+#include "nes_rom.h"
 
 #pragma GCC optimize("O3")
 #pragma GCC optimize("inline-functions")

@@ -6,7 +6,7 @@
 #include "event.h"
 #include "nofconfig.h"
 #include "log.h"
-#include "osd.h"
+#include "../../osd.h"
 #include "gui.h"
 #include "vid_drv.h"
 

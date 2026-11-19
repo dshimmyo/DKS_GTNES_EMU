@@ -28,13 +28,13 @@
 #include "src/gametank/gametank_gte.h"
 
 extern "C" {
-#include "noftypes.h"
-#include "bitmap.h"
+#include "src/nofrendo/noftypes.h"
+#include "src/nofrendo/bitmap.h"
 #include "osd.h"
-#include "nofrendo.h"
-#include "nesinput.h"
-#include "event.h"
-#include "nofconfig.h"
+#include "src/nofrendo/nofrendo.h"
+#include "src/nofrendo/nesinput.h"
+#include "src/nofrendo/event.h"
+#include "src/nofrendo/nofconfig.h"
 }
  
 #define AUDIO_GAIN 100  

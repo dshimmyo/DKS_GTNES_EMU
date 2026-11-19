@@ -1,7 +1,7 @@
 #ifndef _NES_PPU_H_
 #define _NES_PPU_H_
 
-#include <bitmap.h>
+#include "bitmap.h"
  
 #define  PPU_CTRL0            0x2000
 #define  PPU_CTRL1            0x2001

@@ -8,7 +8,7 @@
 #include "nesinput.h"
 #include "nes.h"
 #include "log.h"
-#include "osd.h"
+#include "../../osd.h"
 
 #include "bitmap.h"
 
