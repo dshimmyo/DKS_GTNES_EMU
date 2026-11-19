@@ -25,7 +25,7 @@
 
 #include <string.h>
 #include <stdarg.h>
-#include "gametank_gte.h"
+#include "src/gametank/gametank_gte.h"
 
 extern "C" {
 #include "noftypes.h"

@@ -39,8 +39,8 @@
 #include <SD.h>
 #include <FS.h>
 #include <Arduino.h>
-#include "tft_driver.h"
-#include "osd.h"
+#include "../../tft_driver.h"
+#include "../../osd.h"
 
 
 using namespace std;

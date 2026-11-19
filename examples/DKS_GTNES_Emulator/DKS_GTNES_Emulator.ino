@@ -17,7 +17,7 @@
 #include <esp_heap_caps.h>
 #include "tft_driver.h"
 #include "osd.h"
-#include "gametank_gte.h"
+#include "src/gametank/gametank_gte.h"
 #include "mvem_main.h"
 
 // Stringification helper macros
