@@ -565,7 +565,7 @@ static void audio_task_core0(void *pvParameters) {
         const int chunkSamples = 64; // ~2.9 ms per chunk at 22050 Hz
 
         int hz = mv_piezo_hz;
-        int16_t amp = (int16_t)((4000 * master_volume) / 100);
+        int16_t amp = (int16_t)((4000 * master_volume / 2) / 100);
         uint32_t half_rate = AUDIO_SAMPLE_RATE / 2;
 
         for (int i = 0; i < chunkSamples; i++) {

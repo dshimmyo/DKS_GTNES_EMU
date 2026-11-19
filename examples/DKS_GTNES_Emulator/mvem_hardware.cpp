@@ -387,13 +387,15 @@ BYTE8 XHWIReadKeypad(int col,int row) {
 //                                          Set Sound Pitch, 0 = Off
 //*******************************************************************************************************
 
-volatile int mv_piezo_hz = 0;
+//volatile int mv_piezo_hz = 0;
 
 
 
 void XHWISetPitch(int freq)
 {
+    static int last_logged_hz = -1;
     int64_t now = esp_timer_get_time();
+
     if (freq > 0) {
         pitch = freq;
         mv_piezo_hz = freq;
@@ -401,6 +403,11 @@ void XHWISetPitch(int freq)
     } else if (now >= mv_piezo_hold_until_us) {
         pitch = 0;
         mv_piezo_hz = 0;
+    }
+
+    if (mv_piezo_hz != last_logged_hz) {
+        //Serial.printf("[MVEM PITCH] in=%d mv_piezo_hz=%d\n", freq, mv_piezo_hz);
+        last_logged_hz = mv_piezo_hz;
     }
 }
 // void XHWISetPitch(int freq)

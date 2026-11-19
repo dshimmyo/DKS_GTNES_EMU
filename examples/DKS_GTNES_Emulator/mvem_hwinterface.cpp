@@ -15,6 +15,7 @@
 #include "mvem_general.h"
 #include "mvem_core11.h"
 #include "mvem_hwinterface.h"
+#include "Arduino.h"
 
 namespace microvision {
 
@@ -107,24 +108,17 @@ void HWISynchronise(int framesPerSecond) {
 	}
 	latchUpdateCount = 0; 												// Clear the count of latch updates.
 
-	if (countLowHighSoundTransition >= 2) {								// Has there been at least two pulses (e.g. there's a first and last time)
+	if (countLowHighSoundTransition >= 2) {
 		int64_t us = timeLastLowHighSoundTransition - timeFirstLowHighSoundTransition;
-    if (us > 0) {
-        int freq = (int)((int64_t)(countLowHighSoundTransition - 1) * 1000000LL / us);
-        if (freq >= 50 && freq < 2400) XHWISetPitch(freq);
-        else XHWISetPitch(0);
-    }
+		int freq = (us > 0) ? (int)(((int64_t)(countLowHighSoundTransition - 1) * 1000000LL) / us) : -1;
+		//Serial.printf("[MVEM SND] cnt=%d us=%lld freq=%d\n", countLowHighSoundTransition, us, freq);
+		if (freq >= 50 && freq < 2400) XHWISetPitch(freq);
+		else XHWISetPitch(0);
 	} else {
-		XHWISetPitch(0);												// Clear sound if no transitions.
+		XHWISetPitch(0);
 	}
+	countLowHighSoundTransition = 0;
 
-//why did we remove this block?
-	// if (mv_frame_inst_count > 0 && framesPerSecond > 0) {
-  //   uint32_t frame_us = 1000000UL / (uint32_t)framesPerSecond;
-  //   mv_sub_us_per_inst = (uint32_t)(((uint64_t)frame_us << 16) / mv_frame_inst_count);
-  //   mv_frame_inst_count = 0;
-	// }
-	countLowHighSoundTransition = 0;									// Clear the low->high transition count.
 }
 
 //*******************************************************************************************************
