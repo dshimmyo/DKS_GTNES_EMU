@@ -43,6 +43,7 @@ extern "C" {
  
 ActiveSystem targetSystem = SYSTEM_NES;
 extern volatile bool gt_frame_in_flight;
+extern volatile bool mv_frame_in_flight;
 
 int master_volume = 100;
 static File rom_stream_file;
@@ -1140,6 +1141,17 @@ void hardware_worker_task(void* pvParameters) {
                     true
                 );
                 gt_frame_in_flight = false;
+              } else
+              if (targetSystem == SYSTEM_MICROVISION) {
+                tft.pushImageMicroVision15x(
+                    payload.x,
+                    payload.y,
+                    payload.width,
+                    payload.height,
+                    (uint16_t*)payload.buffer,
+                    true
+                );
+                mv_frame_in_flight = false;
               } else
               if (payload.is_12bit) {
                 tft.pushImage12bpp(

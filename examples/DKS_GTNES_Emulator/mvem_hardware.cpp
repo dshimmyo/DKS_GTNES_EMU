@@ -16,6 +16,10 @@
 #include "mvem_hwinterface.h"
 #include <cstring>
 #include "mvem_font.h"                                                                       // 5 x 7 font data.
+#include "osd.h"
+
+extern volatile bool mv_frame_in_flight;
+
 
 namespace microvision {
 
@@ -91,6 +95,7 @@ void IF_Initialise(int w,int h)
 
 BOOL IF_Render(BOOL debugMode)
 {
+    IF_RenderScreen(debugMode);
     /*
     int key;
     SDL_Event event;
@@ -145,56 +150,32 @@ void IF_LoadOverlay(char *binFile) {
 //                                          Render Screen
 //*******************************************************************************************************
 
-void IF_RenderScreen(BOOL debugMode) 
-{
-    /*
-    SDL_Rect rMain;
-    rMain.w = WIDTH/4;rMain.h = rMain.w;
-    rMain.x = WIDTH-rMain.w-8;rMain.y = 8;
-    if (!debugMode) {
-        rMain.w = widthDisplay;
-        rMain.h = heightDisplay;
-        rMain.x = WIDTH / 2 - rMain.w / 2;
-        rMain.y = HEIGHT / 2 - rMain.h / 2;
-    }
-    SDL_SetRenderDrawColor(renderer,160,160,160,0);
-    SDL_RenderFillRect(renderer,&rMain);
-    SDL_SetRenderDrawColor(renderer,32,32,32,0);
-    for (int r = 0; r < 16; r++) {
-        int cellW = rMain.w / 16;
-        int cellH = rMain.h / 16;
-        int gap = (cellW >= 12) ? 2 : 1;
+static uint16_t mv_fb[16 * 16];
 
-        SDL_Rect rPixel;
-        rPixel.w = (cellW > gap) ? (cellW - gap) : 1;
-        rPixel.h = (cellH > gap) ? (cellH - gap) : 1;
-        rPixel.x = rMain.x + rMain.w / 2 - cellW * 8 + (gap / 2);
-        rPixel.y = rMain.y + cellH * r + rMain.h / 2 - cellH * 8 + (gap / 2);
+void IF_RenderScreen(unsigned char mode) {
+    if (mv_frame_in_flight) return;
 
-        int pattern = HWIReadLCDRow(r);
-        for (int c = 0; c < 16; c++) {
-            if (pattern & 0x8000) {
-                SDL_RenderFillRect(renderer, &rPixel);
-            } else if (debugMode) {
-                SDL_RenderDrawRect(renderer, &rPixel);
-            }
-            rPixel.x += cellW;
-            pattern = (pattern << 1) & 0xFFFF;
+    for (int row = 0; row < 16; row++) {
+        uint16_t bits = HWIReadLCDRow(row);
+        for (int col = 0; col < 16; col++) {
+            // Match the bit mask shift from your original SDL IF_RenderScreen
+            bool on = (bits & (1 << (15 - col))) != 0;
+            mv_fb[row * 16 + col] = on ? 0x0000 : 0xBDF7;
         }
     }
 
-    if (!debugMode && overlay != NULL) {                                                    // Draw the overlay in non-debug mode
-        SDL_Rect rcDisplay;
-        rcDisplay.w = rMain.w * 141 / 100;
-        rcDisplay.h = rMain.h * 143 / 100;
-        rcDisplay.x = rMain.x + rMain.w / 2 - rcDisplay.w/2;
-        rcDisplay.y = rMain.y + rMain.h / 2 - rcDisplay.h/2;
-        SDL_RenderCopy(renderer,overlayTexture,NULL,&rcDisplay);
+    FramePayload payload = {};
+    payload.buffer   = (uint8_t *)mv_fb;
+    payload.x        = 40; // Center 240x240 image on 320x240 TFT
+    payload.y        = 0;
+    payload.width    = 16;
+    payload.height   = 16;
+    payload.is_12bit = false;
+
+    mv_frame_in_flight = true;
+    if (xQueueSend(hardwareQueue, &payload, 0) != pdTRUE) {
+        mv_frame_in_flight = false;
     }
-    rMain.h = rMain.h / 16;
-    rMain.y = rMain.y + rMain.h * 17;
-    if (!debugMode) rMain.y = HEIGHT - rMain.h - 32;
-    */
 }
 
 //*******************************************************************************************************
@@ -323,12 +304,29 @@ void IF_ProcessRotaryControl() {
 //                                          Synchronise system.
 //*******************************************************************************************************
 
-static int lastSync = 0;
+// static int lastSync = 0;
 
-void XHWISynchronise(int milliseconds) {
-    int syncTime = lastSync + milliseconds;                                             // Synchronise to this time.
-    while (IF_GetTime() < syncTime) {}                                                  // Wait for time out.
-    lastSync = IF_GetTime();                                                            // Remember time of last sync.
+// void XHWISynchronise(int milliseconds) {
+//     int syncTime = lastSync + milliseconds;                                             // Synchronise to this time.
+//     while (IF_GetTime() < syncTime) {}                                                  // Wait for time out.
+//     lastSync = IF_GetTime();                                                            // Remember time of last sync.
+// }
+
+void XHWISynchronise(int delay_ms) {
+    static int64_t next_frame_us = 0;
+    int64_t now = esp_timer_get_time();
+    if (next_frame_us == 0) next_frame_us = now;
+
+    int64_t remaining_us = next_frame_us - now;
+    if (remaining_us > 1000) {
+        vTaskDelay(pdMS_TO_TICKS(remaining_us / 1000));
+    } else {
+        taskYIELD();
+    }
+    next_frame_us += (int64_t)delay_ms * 1000;
+    if (next_frame_us < esp_timer_get_time()) {
+        next_frame_us = esp_timer_get_time();
+    }
 }
 
 //*******************************************************************************************************

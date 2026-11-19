@@ -657,6 +657,75 @@ void clearFullPhysicalScreen(uint16_t color565) {
         }
     }
 
+void pushImageMicroVision15x(int dst_x, int dst_y, int src_w, int src_h, const uint16_t *src, bool a=true, bool b=true) {
+        // Point directly to the TFT class's pre-existing internal DMA ping-pong buffers
+        // (240 * 60 * 2 = 28,800 bytes per chunk, fitting inside the 30,720-byte DMA buffers)
+        uint16_t *ping_pong[2] = { (uint16_t *)dma_buf[0], (uint16_t *)dma_buf[1] };
+        if (!src || !ping_pong[0] || !ping_pong[1] || src_w <= 0 || src_h <= 0) return;
+
+        const int scale = 15;
+        const int dst_w = src_w * scale;                                 // 240
+        const int dst_h = src_h * scale;                                 // 240
+        const int src_lines_per_chunk = max(1, LINES_PER_CHUNK / scale); // 60 / 15 = 4 source lines (60 dst lines)
+        const size_t dst_row_bytes = dst_w * sizeof(uint16_t);           // 480 bytes
+
+        bool trans_in_flight = false;
+        int buf_idx = 0;
+
+        setAddrWindow(dst_x, dst_y, dst_w, dst_h);
+        DC_HIGH();
+
+        for (int src_line = 0; src_line < src_h; src_line += src_lines_per_chunk) {
+            int cur_src_lines = min(src_lines_per_chunk, src_h - src_line);
+            int cur_dst_lines = cur_src_lines * scale;
+            uint32_t chunk_bytes = cur_dst_lines * dst_row_bytes;
+
+            // Build chunk N in ping_pong[buf_idx] while chunk N-1 clocks out from ping_pong[buf_idx ^ 1]
+            uint16_t *chunk_ptr = ping_pong[buf_idx];
+            for (int sy = 0; sy < cur_src_lines; sy++) {
+                const uint16_t *s_row = src + (src_line + sy) * src_w;
+                uint16_t *d_row0 = chunk_ptr + (sy * scale) * dst_w;
+
+                // Expand 1 source row horizontally by 15x
+                uint16_t *dst_px = d_row0;
+                for (int sx = 0; sx < src_w; sx++) {
+                    uint16_t px = s_row[sx];
+                    for (int rx = 0; rx < scale; rx++) {
+                        *dst_px++ = px;
+                    }
+                }
+
+                // Duplicate the expanded row 14 more times vertically
+                for (int ry = 1; ry < scale; ry++) {
+                    memcpy(d_row0 + ry * dst_w, d_row0, dst_row_bytes);
+                }
+            }
+
+            // Wait for chunk N-1 to finish before queuing chunk N
+            if (trans_in_flight) {
+                spi_transaction_t *rtrans;
+                spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+                trans_in_flight = false;
+            }
+
+            memset(&trans[buf_idx], 0, sizeof(spi_transaction_t));
+            trans[buf_idx].length = chunk_bytes * 8;
+            trans[buf_idx].tx_buffer = chunk_ptr;
+
+            if (spi_device_queue_trans(spi_handle, &trans[buf_idx], portMAX_DELAY) == ESP_OK) {
+                trans_in_flight = true;
+            }
+
+            buf_idx ^= 1;
+        }
+
+        // Drain the final chunk so mv_frame_in_flight is only cleared after SPI finishes
+        if (trans_in_flight) {
+            spi_transaction_t *rtrans;
+            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+        }
+    }
+    
     void drawFilledRect_12bit(int x, int y, int w, int h, uint16_t color) {
         if (w <= 0 || h <= 0) return;
 

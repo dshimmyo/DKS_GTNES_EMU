@@ -18,6 +18,9 @@
 #include "mvem_core11.h"
 #include "mvem_system.h"
 #include "mvem_main.h"//shared
+#include "Arduino.h"
+
+volatile bool mv_frame_in_flight = false;
 
 //*******************************************************************************************************
 //                                              Main Program
@@ -29,35 +32,40 @@ mvem_t microvision_console;
 int microvision_main(void)
 {
     BOOL quit = FALSE;
-    int w = 0,h = 0;                                                                    // Quick hack to scale screen size.
-    // if (argc == 3) {
-    //     char c;
-    //     sscanf(argv[2],"%d%c%d",&w,&c,&h);
-    //     argc--;
-    // }
+    int w = 0, h = 0;
+    mv_frame_in_flight = false;
 
-    microvision::IF_Initialise(w,h);                                                                 // Initialise the hardware
-    microvision::IF_SetSound(FALSE);
-    // if (argc != 2) 
-    //     exit(fprintf(stderr,"Microvision Emulator : Build %d : mvem <binary file> [<width>x<height>]\n",BUILD));
-    char *file = "/Block_Buster.bin";//argv[1];
-    BOOL bDebug = file[0] == '@';                                                       // @ dumps to rom.h
-    microvision::SYS_SetMode(bDebug);                                                                // Set start up mode.
-    if (bDebug) file++;                                                                 // Dump at character.
-    microvision::C11_LoadAndReorganise(file);                                                        // Load ROM Image
-    microvision::IF_LoadOverlay("Block_Buster.bmp");                                                            // Load overlay if it exists.
-    int checksum = microvision::C11_ROMCheckSum();                                                   // Get the ROM checksum
-    //printf("%x\n",checksum);
-    microvision::C11_DetectHardware();                                                               // Detect the control.
-    microvision::C11_Reset();                                                                        // Reset the TMS1100 CPU.
-    while (!quit)                                                                       // Keep running till finished.
-    {
-        microvision::IF_ProcessRotaryControl();
-        quit = microvision::IF_Render(microvision::SYS_Process());
+    IF_Initialise(w, h);
+    IF_SetSound(TRUE);
+
+    const char *file = microvision_console.filename;
+    if (file == nullptr || file[0] == '\0') {
+        Serial.println("[MVEM] Error: microvision_console.filename is empty");
+        IF_Terminate();
+        return -1;
     }
-    microvision::IF_Terminate();
+
+    BOOL bDebug = (file[0] == '@');
+    SYS_SetMode(bDebug);
+    if (bDebug) file++;
+
+    C11_LoadAndReorganise(file);
+    int checksum = C11_ROMCheckSum();
+    Serial.printf("[MVEM] ROM Checksum: 0x%04X\n", checksum);
+    C11_DetectHardware();
+    C11_Reset();
+
+    while (!quit)
+    {
+        IF_ProcessRotaryControl();
+        quit = IF_Render(SYS_Process());
+    }
+
+    IF_Terminate();
+    mv_frame_in_flight = false;
     return 0;
 }
+
 }
 /*
 
