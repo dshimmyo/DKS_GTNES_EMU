@@ -19,9 +19,9 @@
 #include "mvem_system.h"
 #include "mvem_main.h"//shared
 #include "Arduino.h"
-#include "tft_driver.h"
-#include "Block_Buster.h"
-#include "osd.h"
+#include "../../tft_driver.h"
+#include "../../Block_Buster.h"
+#include "../../osd.h"
 
 volatile bool mv_frame_in_flight = false;
 extern "C" void osd_init_fast_adc(void);

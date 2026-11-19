@@ -142,7 +142,7 @@ BOOL C11_Execute(int count) {
 		lastStatus = status;status = 1;												// Preserve last status and set flag.
 		cycleCounter++;																// Bump Cycle Counter
 		switch(opcode) {															// Execute the opcode
-			#include "mvem_opcodes11.inc"
+			#include "mvem_opcodes11.h"
 		}
 
 		//if (dataMemory[0x25] == 0xE || dataMemory[0x27] == 0xE || dataMemory[0x29] == 0xE) exit(printf("%x\n",pcx));

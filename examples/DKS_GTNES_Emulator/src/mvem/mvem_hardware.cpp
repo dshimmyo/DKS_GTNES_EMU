@@ -16,8 +16,8 @@
 #include "mvem_hwinterface.h"
 #include <cstring>
 #include "mvem_font.h"                                                                       // 5 x 7 font data.
-#include "osd.h"
-#include "hw_config.h"
+#include "../../osd.h"
+#include "../../hw_config.h"
 #include "Arduino.h"
 
 extern volatile bool mv_frame_in_flight;

@@ -18,7 +18,7 @@
 #include "tft_driver.h"
 #include "osd.h"
 #include "src/gametank/gametank_gte.h"
-#include "mvem_main.h"
+#include "src/mvem/mvem_main.h"
 
 // Stringification helper macros
 #define STR_HELPER(x) #x
