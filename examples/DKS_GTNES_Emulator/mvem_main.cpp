@@ -21,6 +21,7 @@
 #include "Arduino.h"
 #include "tft_driver.h"
 #include "Block_Buster.h"
+#include "osd.h"
 
 volatile bool mv_frame_in_flight = false;
 extern "C" void osd_init_fast_adc(void);
@@ -40,6 +41,7 @@ int microvision_main(void)
     mv_frame_in_flight = false;
 
     IF_Initialise(w, h);
+    if (osd_gametank_init_sound() != 0) Serial.println("[OSD] Microvision Sound Init FAILED"); 
     IF_SetSound(TRUE);
 
     const char *file = microvision_console.filename;

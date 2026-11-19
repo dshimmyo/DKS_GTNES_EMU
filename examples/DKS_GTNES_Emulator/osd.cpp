@@ -534,88 +534,6 @@ extern "C" const char *get_selected_game() {
   return "/smb.nes";  // Default fallback
 }
 
-#if AUDIO_UNDERRUN_SMOOTHING //doesn't seem to do anything
-// Private module-scoped variables
-static StreamBufferHandle_t audioStreamBuffer = NULL;
-static TaskHandle_t audioTaskHandle = NULL;
-// Exposed diagnostic counter (print alongside FPS on Core 1 to confirm starvation)
-volatile uint32_t gt_audio_underruns = 0;
-
-static void smooth_gametank_buffer(int16_t *samples, size_t count) {
-  static int32_t last_sample = 0;
-  static uint16_t zero_run = 0;
-  static bool was_starved = false;
-  static uint8_t recovery_fade = 0;
-
-  for (size_t i = 0; i < count; i++) {
-    int32_t s = samples[i];
-
-    if (s == 0) {
-      zero_run++;
-      // 16+ consecutive zeros indicates buffer starvation or channel mute rather than a waveform crossing
-      if (zero_run >= 16) {
-        if (!was_starved) {
-          was_starved = true;
-          gt_audio_underruns++;
-        }
-        last_sample = (last_sample * 31) / 32; // Exponential decay to 0 without a step edge
-        samples[i] = (int16_t)last_sample;
-        continue;
-      }
-    } else {
-      if (was_starved) {
-        was_starved = false;
-        recovery_fade = 64; // Ramp back into live samples over ~1.5-3 ms
-      }
-      zero_run = 0;
-    }
-
-    if (recovery_fade > 0) {
-      uint8_t step = 64 - recovery_fade;
-      s = last_sample + (((s - last_sample) * step) >> 6);
-      recovery_fade--;
-      samples[i] = (int16_t)s;
-    }
-
-    last_sample = s;
-  }
-}
-
-static void audio_task_core0(void *pvParameters) {
-  uint8_t pcmBuffer[2048];
-  int16_t *sampleBuffer = (int16_t *)pcmBuffer;
-  const size_t sampleCount = sizeof(pcmBuffer) / sizeof(int16_t); // 1024 samples
-  size_t bytes_written = 0;
-
-  for (;;) {
-    if (targetSystem == SYSTEM_GAMETANK) {
-      if (gametank::soundcard != nullptr) {
-        gametank::soundcard->generateAudioBuffer(sampleBuffer, sampleCount);
-        smooth_gametank_buffer(sampleBuffer, sampleCount);
-
-        // Blocks on I2S DMA queue and yields Core 0 automatically—no vTaskDelay needed
-        i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
-      } else {
-        memset(pcmBuffer, 0, sizeof(pcmBuffer));
-        i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
-      }
-    } else {
-      size_t bytes_read = xStreamBufferReceive(
-        audioStreamBuffer,
-        pcmBuffer,
-        sizeof(pcmBuffer),
-        pdMS_TO_TICKS(10)
-      );
-
-      if (bytes_read > 0) {
-        i2s_write(I2S_NUM_0, pcmBuffer, bytes_read, &bytes_written, portMAX_DELAY);
-      } else {
-        vTaskDelay(pdMS_TO_TICKS(1));
-      }
-    }
-  }
-}
-#else
 // Private module-scoped variables
 static StreamBufferHandle_t audioStreamBuffer = NULL;
 static TaskHandle_t audioTaskHandle = NULL;
@@ -639,7 +557,32 @@ static void audio_task_core0(void *pvParameters) {
       } else {
         vTaskDelay(pdMS_TO_TICKS(10));
       }
-    } else {
+    } 
+
+    else if (targetSystem == SYSTEM_MICROVISION) {
+        static uint32_t cyclePos = 0;
+        int16_t *out = (int16_t *)pcmBuffer;
+        const int chunkSamples = 64; // ~2.9 ms per chunk at 22050 Hz
+
+        int hz = mv_piezo_hz;
+        int16_t amp = (int16_t)((4000 * master_volume) / 100);
+        uint32_t half_rate = AUDIO_SAMPLE_RATE / 2;
+
+        for (int i = 0; i < chunkSamples; i++) {
+            int16_t sample = 0;
+            if (hz > 0) {
+                sample = (cyclePos > half_rate) ? -amp : amp;
+                cyclePos = (cyclePos + (uint32_t)hz) % AUDIO_SAMPLE_RATE;
+            } else {
+                cyclePos = 0;
+            }
+            out[i] = sample;
+        }
+
+        i2s_write(I2S_NUM_0, out, chunkSamples * sizeof(int16_t), &bytes_written, portMAX_DELAY);
+    }
+
+    else {
       // NES Mode: Original StreamBuffer consumer loop
       size_t bytes_read = xStreamBufferReceive(
         audioStreamBuffer,
@@ -657,9 +600,8 @@ static void audio_task_core0(void *pvParameters) {
     }
   }
 }
-#endif
 
-extern "C" int osd_gametank_init_sound(void) {
+extern "C" int osd_gametank_init_sound(void) { //bypasses hardware worker task, also used for microvision
   Serial.println("Initializing I2S audio...");
   
   vTaskDelay(pdMS_TO_TICKS(50)); //let caps fill up

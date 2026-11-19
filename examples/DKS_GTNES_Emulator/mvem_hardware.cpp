@@ -23,6 +23,7 @@
 extern volatile bool mv_frame_in_flight;
 extern int hw_controller_state;
 extern "C" uint8_t read_internal_adc_vaus();
+volatile int mv_piezo_hz = 0;
 
 
 namespace microvision {
@@ -91,6 +92,7 @@ void IF_Initialise(int w,int h)
     IF_SetSound(FALSE);                                                                 // Sound off.
     #endif
     */
+
 }
 
 //*******************************************************************************************************
@@ -114,12 +116,16 @@ BOOL IF_Render(BOOL debugMode)
     if (scaled_paddle < 0) scaled_paddle = 0;
     if (scaled_paddle > 100) scaled_paddle = 100;
     rotaryControl = scaled_paddle;
-    isKeyPressed[33] = (hw_buttons & NES_A) ? TRUE : FALSE;     // Keypad '1' (1-ball / serve)
-    isKeyPressed[1] = (hw_buttons & NES_B) ? TRUE : FALSE;     // Keypad '2'
-    isKeyPressed[2] = (hw_buttons & NES_START) ? TRUE : FALSE; // Keypad '3'
-    if (hw_buttons & NES_START) Serial.println("Start");
-    if (hw_buttons & NES_A) Serial.println("A");
-    if (hw_buttons & NES_B) Serial.println("B");
+    isKeyPressed[33] = (hw_buttons & (NES_A | NES_B)) ? TRUE : FALSE;     // Keypad '1' (1-ball / serve)
+    //isKeyPressed[33] = (hw_buttons & NES_B) ? TRUE : FALSE;     // Keypad '2'
+    isKeyPressed[26] = (hw_buttons & NES_LEFT) ? TRUE : FALSE; // Keypad '3'
+    isKeyPressed[32] = (hw_buttons & (NES_UP | NES_DOWN)) ? TRUE : FALSE; // Keypad '3'
+    //isKeyPressed[32] = (hw_buttons & NES_DOWN) ? TRUE : FALSE; // Keypad '3'
+    isKeyPressed[14] = (hw_buttons & NES_RIGHT) ? TRUE : FALSE; // Keypad '3'
+
+    // if (hw_buttons & NES_START) Serial.println("Start");
+    // if (hw_buttons & NES_A) Serial.println("A");
+    // if (hw_buttons & NES_B) Serial.println("B");
     // Map NES bit flags to GameTank 16-bit mask constants
 
     // if (hw_buttons & NES_UP)     mask |= GameTankButtons::UP;
@@ -223,6 +229,7 @@ void IF_Write(int x,int y,char ch,int colour)
 
 void IF_Terminate(void)
 {
+    mv_piezo_hz = 0;
     /*
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
@@ -245,19 +252,44 @@ BOOL IF_KeyPressed(char ch)
 //                                    Control sound.
 //*******************************************************************************************************
 
-void IF_SetSound(BOOL isOn)
+// void IF_SetSound(BOOL isOn)
+// {
+//     if (isSoundOn == isOn) return;                                                      // No status change.
+//     isSoundOn = isOn;                                                                   // Update status
+//     #ifdef SOUND
+//     //SDL_PauseAudio(isOn == 0);                                                          // If sound built in, turn on/off.
+//     #endif
+// }
+
+// void IF_SetPitch(int frequency)
+// {
+//     pitch = frequency;
+//     mv_piezo_hz = pitch;
+// }
+
+void IF_SetSound(BOOL soundOn)
 {
-    if (isSoundOn == isOn) return;                                                      // No status change.
-    isSoundOn = isOn;                                                                   // Update status
-    #ifdef SOUND
-    //SDL_PauseAudio(isOn == 0);                                                          // If sound built in, turn on/off.
-    #endif
+    if (!soundOn) {
+        mv_piezo_hz = 0;
+    }
 }
 
+static int64_t mv_piezo_hold_until_us = 0;
 void IF_SetPitch(int frequency)
 {
-    pitch = frequency;
+
+    int64_t now = esp_timer_get_time();
+    if (frequency > 0) {
+        pitch = frequency;
+        mv_piezo_hz = frequency;
+        mv_piezo_hold_until_us = now + 25000; // Minimum 25 ms blip duration
+    } else if (now >= mv_piezo_hold_until_us) {
+        pitch = 0;
+        mv_piezo_hz = 0;
+    }
+
 }
+
 
 //*******************************************************************************************************
 //                              Audio Callback Function
@@ -282,7 +314,8 @@ static void audioCallback(void *_beeper, uint8_t *_stream, int _length)
 
 int IF_GetTime(void)
 {
-    return 0;//SDL_GetTicks();
+    //return 0;//SDL_GetTicks();
+    return (int)(esp_timer_get_time() / 1000);
 }
 
 //*******************************************************************************************************
@@ -345,7 +378,9 @@ BYTE8 XHWIReadKeypad(int col,int row) {
 //                                          Set Sound Pitch, 0 = Off
 //*******************************************************************************************************
 
-void XHWISetPitch(int freq) {
+
+void XHWISetPitch(int freq)
+{
     if (freq == 0) 
         IF_SetSound(FALSE);
     else {
@@ -353,6 +388,15 @@ void XHWISetPitch(int freq) {
         IF_SetSound(TRUE);
     }
 }
+
+// void XHWISetPitch(int freq) {
+//     if (freq == 0) 
+//         IF_SetSound(FALSE);
+//     else {
+//         IF_SetPitch(freq);
+//         IF_SetSound(TRUE);
+//     }
+// }
 
 //*******************************************************************************************************
 //                              Get Rotary Control Value (-1 if not supported)

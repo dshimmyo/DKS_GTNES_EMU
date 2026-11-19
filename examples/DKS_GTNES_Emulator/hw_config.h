@@ -33,7 +33,6 @@
 // experimental analog pwm audio - don't use this, the fps was tanking and the audio was inaudible
 
 #define GAMETANK_AUDIO 0
-#define AUDIO_UNDERRUN_SMOOTHING 0
 
 //display settings
 #define HW_TFT_INVERT 1 //on by default because ST7789V3 was my first display
