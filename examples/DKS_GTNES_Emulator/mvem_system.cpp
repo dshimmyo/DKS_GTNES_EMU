@@ -65,7 +65,13 @@ static void processKey(char command) {
 //											Process a Frame
 //*******************************************************************************************************
 
+extern volatile uint64_t mv_emu_sub_us;
+extern volatile uint32_t mv_sub_us_per_inst;
+extern volatile uint32_t mv_frame_inst_count;
+
 BOOL SYS_Process() {
+	mv_emu_sub_us += mv_sub_us_per_inst;
+	mv_frame_inst_count++;
 	if (!inDebugMode) {																			// In run mode
 		inDebugMode = C11_Execute(-1);															// Do a single frame.
 		if (IF_KeyPressed('M')) inDebugMode = TRUE;												// If (M) Monitor pressed the Break to Debug Mode.

@@ -41,6 +41,9 @@ static BOOL rotaryControlEnabled = FALSE;											// TRUE if using rotary cont
 
 int hardwareIO(char operation,int p1,int p2);
 
+extern volatile uint64_t mv_emu_sub_us;
+extern volatile uint32_t mv_sub_us_per_inst;
+extern volatile uint32_t mv_frame_inst_count;
 
 #define PCTR   ((ca << 10) | (pa << 6) | pc)										// 11 Bit program pointer.
 
@@ -77,8 +80,8 @@ void C11_DetectHardware(void) {
 
 int hardwareIO(char operation,int p1,int p2) {
 	int retVal = 0;
-	long usTime = cycleCounter*1000000L / CYCLES_PER_SECOND;						// Elapsed time in microseconds
-
+	//long usTime = cycleCounter*1000000L / CYCLES_PER_SECOND;						// Elapsed time in microseconds
+	int64_t usTime = (int64_t)cycleCounter * 1000000LL / CYCLES_PER_SECOND;
 	ASSERT(RANGE(a,0,15) && RANGE(x,0,7) && RANGE(y,0,15));
 	ASSERT(RANGE(pa,0,15) && RANGE(pb,0,15) && RANGE(pc,0,63));
 	ASSERT(RANGE(status,0,1) && RANGE(cl,0,1) && RANGE(sl,0,1));
@@ -121,6 +124,10 @@ int hardwareIO(char operation,int p1,int p2) {
 BOOL C11_Execute(int count) {
 	if (count < 0) count = CYCLES_PER_FRAME;										// Do a frame if required.
 	do {
+
+		// // Increment once per executed TMS1100 instruction:
+		// mv_emu_sub_us += mv_sub_us_per_inst;
+		// mv_frame_inst_count++;
 
 		BYTE8 opcode;
 		//#ifndef ARDUINO

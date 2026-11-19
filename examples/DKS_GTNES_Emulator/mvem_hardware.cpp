@@ -38,6 +38,8 @@ int  pitch = 440;                                                               
 static int cyclePos;
 // static SDL_Window *window;                                                              // Window
 // static SDL_Renderer* renderer;                                                          // Accelerated Renderer.
+static int64_t mv_piezo_hold_until_us = 0;
+
 
 //for 320x240 screen and overlay 160x160 preserves the overlay
 //224x224 best for 2px gaps
@@ -230,6 +232,7 @@ void IF_Write(int x,int y,char ch,int colour)
 void IF_Terminate(void)
 {
     mv_piezo_hz = 0;
+    mv_piezo_hold_until_us = 0;
     /*
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
@@ -274,21 +277,20 @@ void IF_SetSound(BOOL soundOn)
     }
 }
 
-static int64_t mv_piezo_hold_until_us = 0;
-void IF_SetPitch(int frequency)
-{
+// void IF_SetPitch(int frequency)
+// {
 
-    int64_t now = esp_timer_get_time();
-    if (frequency > 0) {
-        pitch = frequency;
-        mv_piezo_hz = frequency;
-        mv_piezo_hold_until_us = now + 25000; // Minimum 25 ms blip duration
-    } else if (now >= mv_piezo_hold_until_us) {
-        pitch = 0;
-        mv_piezo_hz = 0;
-    }
+//     int64_t now = esp_timer_get_time();
+//     if (frequency > 0) {
+//         pitch = frequency;
+//         mv_piezo_hz = frequency;
+//         mv_piezo_hold_until_us = now + 25000; // Minimum 25 ms blip duration
+//     } else if (now >= mv_piezo_hold_until_us) {
+//         pitch = 0;
+//         mv_piezo_hz = 0;
+//     }
 
-}
+// }
 
 
 //*******************************************************************************************************
@@ -311,11 +313,18 @@ static void audioCallback(void *_beeper, uint8_t *_stream, int _length)
 //*******************************************************************************************************
 //                  Get Tick Timer - needs about a 20Hz minimum granularity.
 //*******************************************************************************************************
+volatile uint64_t mv_emu_sub_us = 0;
+volatile uint32_t mv_sub_us_per_inst = (10 << 16); // Initial ~10 us/instruction (100 kHz)
+volatile uint32_t mv_frame_inst_count = 0;
 
 int IF_GetTime(void)
 {
     //return 0;//SDL_GetTicks();
+    //return (int)(esp_timer_get_time() / 1000);
+    //return (long)(mv_emu_sub_us >> 16);
+    //return (int)((mv_emu_sub_us >> 16) / 1000);
     return (int)(esp_timer_get_time() / 1000);
+
 }
 
 //*******************************************************************************************************
@@ -378,16 +387,31 @@ BYTE8 XHWIReadKeypad(int col,int row) {
 //                                          Set Sound Pitch, 0 = Off
 //*******************************************************************************************************
 
+volatile int mv_piezo_hz = 0;
+
+
 
 void XHWISetPitch(int freq)
 {
-    if (freq == 0) 
-        IF_SetSound(FALSE);
-    else {
-        IF_SetPitch(freq);
-        IF_SetSound(TRUE);
+    int64_t now = esp_timer_get_time();
+    if (freq > 0) {
+        pitch = freq;
+        mv_piezo_hz = freq;
+        mv_piezo_hold_until_us = now + 35000; // Bridge single-frame LCD refresh gaps
+    } else if (now >= mv_piezo_hold_until_us) {
+        pitch = 0;
+        mv_piezo_hz = 0;
     }
 }
+// void XHWISetPitch(int freq)
+// {
+//     if (freq == 0) 
+//         IF_SetSound(FALSE);
+//     else {
+//         IF_SetPitch(freq);
+//         IF_SetSound(TRUE);
+//     }
+// }
 
 // void XHWISetPitch(int freq) {
 //     if (freq == 0) 

@@ -34,8 +34,10 @@ static BYTE8 latchUpdateCount = 0;										// No. of times latches have been up
 static int polaritySwitchCount = 0;										// Number of polarity switches
 static int elapsedMilliseconds = 0;										// Elapsed CPU time
 
-static long timeFirstLowHighSoundTransition = 0;						// First low->high sound transition (ms)
-static long timeLastLowHighSoundTransition = 0;							// Last low->high sound transition (ms)
+// static long timeFirstLowHighSoundTransition = 0;						// First low->high sound transition (ms)
+// static long timeLastLowHighSoundTransition = 0;							// Last low->high sound transition (ms)
+static int64_t timeFirstLowHighSoundTransition = 0;
+static int64_t timeLastLowHighSoundTransition = 0;
 static int countLowHighSoundTransition = 0; 							// Number of transitions
 static int levelSoundLine = 0; 											// Level on sound line.
 static int levelChargePin = 0;											// Level on charging pin
@@ -62,7 +64,9 @@ int HWIReadLCDRow(int row) {
 //*******************************************************************************************************
 //				Synchronise : Dispatches Synchronisation to Hardware Implementation
 //*******************************************************************************************************
-
+extern volatile uint64_t mv_emu_sub_us;
+extern volatile uint32_t mv_sub_us_per_inst;
+extern volatile uint32_t mv_frame_inst_count;
 void HWISynchronise(int framesPerSecond) {
 	int row,col;
 	short elapsedTime = 1000/framesPerSecond;							// Elapsed time in ms this frame.
@@ -104,14 +108,22 @@ void HWISynchronise(int framesPerSecond) {
 	latchUpdateCount = 0; 												// Clear the count of latch updates.
 
 	if (countLowHighSoundTransition >= 2) {								// Has there been at least two pulses (e.g. there's a first and last time)
-		int us = (int)(timeLastLowHighSoundTransition - 				// Period (time in microseconds)
-								timeFirstLowHighSoundTransition);
-		int freq = (countLowHighSoundTransition - 1) * 1000000 / us;	// Calculate the pitch. -1 because if there are two, that's one cycle.
-		if (freq >= 50 && freq < 2400) XHWISetPitch(freq);				// Output it to the hardware interface.
-		else XHWISetPitch(0);
+		int64_t us = timeLastLowHighSoundTransition - timeFirstLowHighSoundTransition;
+    if (us > 0) {
+        int freq = (int)((int64_t)(countLowHighSoundTransition - 1) * 1000000LL / us);
+        if (freq >= 50 && freq < 2400) XHWISetPitch(freq);
+        else XHWISetPitch(0);
+    }
 	} else {
 		XHWISetPitch(0);												// Clear sound if no transitions.
 	}
+
+//why did we remove this block?
+	// if (mv_frame_inst_count > 0 && framesPerSecond > 0) {
+  //   uint32_t frame_us = 1000000UL / (uint32_t)framesPerSecond;
+  //   mv_sub_us_per_inst = (uint32_t)(((uint64_t)frame_us << 16) / mv_frame_inst_count);
+  //   mv_frame_inst_count = 0;
+	// }
 	countLowHighSoundTransition = 0;									// Clear the low->high transition count.
 }
 
@@ -234,7 +246,7 @@ void HWISetNotDataClock(int level) {
 //								Set the level on the speaker line.
 //*******************************************************************************************************
 
-void HWISetSpeakerLine(int level,long microseconds) {
+void HWISetSpeakerLine(int level,int64_t microseconds) {
 	if (level != levelSoundLine && level != 0) {						// 0->1 transition on the sound line.
 		if (countLowHighSoundTransition == 0)							// Store in first or last dependent on count.
 			timeFirstLowHighSoundTransition = microseconds;
