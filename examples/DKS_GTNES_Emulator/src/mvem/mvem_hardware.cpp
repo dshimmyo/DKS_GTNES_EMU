@@ -101,6 +101,14 @@ void IF_Initialise(int w,int h)
 //                      Render the interface layer - in debug mode, or not
 //*******************************************************************************************************
 
+static inline uint8 map_range(uint32_t val, uint32_t in_min, uint32_t in_max, uint8 out_min, uint8 out_max)
+{
+   if (val <= in_min) return out_min;
+   if (val >= in_max) return out_max;
+
+   return out_min + (uint8)(((val - in_min) * (out_max - out_min)) / (in_max - in_min));
+}
+
 // Keypad  Col 0   Col 1   Col 2
 // Row 0   1 ([1]) 2 ([2]) 3 ([3])
 // Row 1   Q ([26])W ([32])E ([14])
@@ -113,11 +121,11 @@ BOOL IF_Render(BOOL debugMode)
     IF_RenderScreen(debugMode);
     int hw_buttons = hw_controller_state;//gamepad is always polled by osd
     uint16_t mask = 0;
-    uint8_t paddle_val = read_internal_adc_vaus();//paddle needs to be manually polled
-    uint8_t scaled_paddle = (paddle_val * 100) / 256;
-    if (scaled_paddle < 0) scaled_paddle = 0;
-    if (scaled_paddle > 100) scaled_paddle = 100;
-    rotaryControl = scaled_paddle;
+    uint8_t paddle_val = map_range(read_internal_adc_vaus(), 64, 192, 0, 100 );//inMin and inMax are 8-bit
+    //uint8_t scaled_paddle = paddle_val;//(paddle_val * 100) / 256;
+    //if (scaled_paddle < 0) scaled_paddle = 0;
+    //if (scaled_paddle > 100) scaled_paddle = 100;
+    rotaryControl = paddle_val;//scaled_paddle;
     isKeyPressed[33] = (hw_buttons & (NES_A | NES_B)) ? TRUE : FALSE;     // Keypad '1' (1-ball / serve)
     //isKeyPressed[33] = (hw_buttons & NES_B) ? TRUE : FALSE;     // Keypad '2'
     isKeyPressed[26] = (hw_buttons & NES_LEFT) ? TRUE : FALSE; // Keypad '3'
