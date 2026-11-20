@@ -836,7 +836,9 @@ extern "C" uint8_t read_internal_adc_vaus() { //over-sampled
   #endif
 }
 
-extern "C" void osd_getinput(void) { //called by emulator
+extern "C" void osd_getinput(void) { //called by nes emulator
+//reads cached controller data and manually polls vaus and populates osd_paddle_adc
+//seems hacky and confusing
   int hw = hw_controller_state; //gets polled by the hardware_worker_task
   int nes_data = 0;
 

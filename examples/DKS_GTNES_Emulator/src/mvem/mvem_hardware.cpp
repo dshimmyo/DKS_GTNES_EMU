@@ -111,9 +111,9 @@ static const char * _keys[] = { "1QAZ","2WSX","3EDC" };
 BOOL IF_Render(BOOL debugMode)
 {
     IF_RenderScreen(debugMode);
-    int hw_buttons = hw_controller_state;//get_gamepad_state();
+    int hw_buttons = hw_controller_state;//gamepad is always polled by osd
     uint16_t mask = 0;
-    uint8_t paddle_val = read_internal_adc_vaus();
+    uint8_t paddle_val = read_internal_adc_vaus();//paddle needs to be manually polled
     uint8_t scaled_paddle = (paddle_val * 100) / 256;
     if (scaled_paddle < 0) scaled_paddle = 0;
     if (scaled_paddle > 100) scaled_paddle = 100;
