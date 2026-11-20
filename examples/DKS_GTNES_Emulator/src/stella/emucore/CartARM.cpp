@@ -15,9 +15,9 @@
 // this file, and for a DISCLAIMER OF ALL WARRANTIES.
 //============================================================================
 
-#include "System.hxx"
-#include "Serializer.hxx"
-#include "CartARM.hxx"
+#include "System.h"
+#include "Serializer.h"
+#include "CartARM.h"
 #ifdef THUMB_SUPPORT
 #include "Thumbulator.h"
 #endif

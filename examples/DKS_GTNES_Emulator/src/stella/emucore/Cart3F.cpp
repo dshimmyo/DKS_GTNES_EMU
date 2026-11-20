@@ -19,9 +19,9 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "TIA.hxx"
-#include "Cart3F.hxx"
+#include "System.h"
+#include "TIA.h"
+#include "Cart3F.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Cartridge3F::Cartridge3F(const uint8_t* image, uint32_t size,

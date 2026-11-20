@@ -19,8 +19,8 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "Cart4K.hxx"
+#include "System.h"
+#include "Cart4K.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Cartridge4K::Cartridge4K(const uint8_t* image, uint32_t size, const Settings& settings)

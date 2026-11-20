@@ -19,8 +19,8 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "CartSB.hxx"
+#include "System.h"
+#include "CartSB.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeSB::CartridgeSB(const uint8_t* image, uint32_t size,

@@ -17,8 +17,8 @@
 // $Id: Control.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
 
-#include "System.hxx"
-#include "Control.hxx"
+#include "System.h"
+#include "Control.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Controller::Controller(Jack jack, const Event& event, const System& system,

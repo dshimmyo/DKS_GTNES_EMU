@@ -3,17 +3,18 @@
 #include <Arduino.h>
 #include <SD.h>
 
-#include "src/stella/emucore/Console.hxx"
-#include "src/stella/emucore/Cart.hxx"
-#include "src/stella/emucore/Props.hxx"
-#include "src/stella/emucore/MD5.hxx"
-#include "src/stella/emucore/Sound.hxx"
-#include "src/stella/emucore/TIA.hxx"
-#include "src/stella/emucore/Switches.hxx"
-#include "src/stella/emucore/PropsSet.hxx"
-#include "src/stella/emucore/Paddles.hxx"
-#include "src/stella/emucore/Version.hxx"
-#include "src/stella/emucore/Stubs.hxx"
+#include "src/stella/emucore/Console.h"
+#include "src/stella/emucore/Cart.h"
+#include "src/stella/emucore/Props.h"
+#include "src/stella/emucore/MD5.h"
+#include "src/stella/emucore/Sound.h"
+#include "src/stella/emucore/TIA.h"
+#include "src/stella/emucore/Switches.h"
+#include "src/stella/emucore/PropsSet.h"
+#include "src/stella/emucore/Paddles.h"
+#include "src/stella/emucore/Version.h"
+#include "src/stella/emucore/Stubs.h"
+#include "hw_config.h"
 
 // --- Host globals from your main sketch ---
 extern StreamBufferHandle_t audioStreamBuffer;

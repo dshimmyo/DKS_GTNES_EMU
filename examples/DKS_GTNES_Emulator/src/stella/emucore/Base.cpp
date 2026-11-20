@@ -18,7 +18,7 @@
 //============================================================================
 #include <cstdio>
 
-#include "Base.hxx"
+#include "Base.h"
 
 namespace Common {
 

@@ -19,12 +19,12 @@
 
 #include <algorithm>
 
-#include "bspf.hxx"
+#include "bspf.h"
 
-#include "OSystem.hxx"
-#include "Version.hxx"
+#include "OSystem.h"
+#include "Version.h"
 
-#include "Settings.hxx"
+#include "Settings.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Settings::Settings(OSystem* osystem)

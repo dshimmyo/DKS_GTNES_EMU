@@ -19,8 +19,8 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "CartBFSC.hxx"
+#include "System.h"
+#include "CartBFSC.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeBFSC::CartridgeBFSC(const uint8_t* image, uint32_t size, const Settings& settings)

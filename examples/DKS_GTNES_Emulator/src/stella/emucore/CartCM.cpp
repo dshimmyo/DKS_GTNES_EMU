@@ -19,9 +19,9 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "M6532.hxx"
-#include "CartCM.hxx"
+#include "System.h"
+#include "M6532.h"
+#include "CartCM.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeCM::CartridgeCM(const uint8_t* image, uint32_t size, const Settings& settings)

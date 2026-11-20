@@ -19,14 +19,14 @@
 
 #include <map>
 
-#include "bspf.hxx"
+#include "bspf.h"
 
-#include "DefProps.hxx"
-#include "OSystem.hxx"
-#include "Props.hxx"
-#include "Settings.hxx"
+#include "DefProps.h"
+#include "OSystem.h"
+#include "Props.h"
+#include "Settings.h"
 
-#include "PropsSet.hxx"
+#include "PropsSet.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 PropertiesSet::PropertiesSet(OSystem* osystem)

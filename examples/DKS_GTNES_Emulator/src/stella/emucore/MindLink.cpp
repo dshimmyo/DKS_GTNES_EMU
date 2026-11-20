@@ -17,8 +17,8 @@
 // $Id: MindLink.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
 
-#include "Event.hxx"
-#include "MindLink.hxx"
+#include "Event.h"
+#include "MindLink.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 MindLink::MindLink(Jack jack, const Event& event, const System& system)

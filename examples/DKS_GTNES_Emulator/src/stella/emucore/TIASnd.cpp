@@ -17,9 +17,9 @@
 // $Id: TIASnd.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
 
-#include "System.hxx"
-#include "Serializer.hxx"
-#include "TIASnd.hxx"
+#include "System.h"
+#include "Serializer.h"
+#include "TIASnd.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 TIASound::TIASound(int32_t outputFrequency)

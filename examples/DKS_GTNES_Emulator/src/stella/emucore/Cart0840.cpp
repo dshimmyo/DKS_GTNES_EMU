@@ -19,8 +19,8 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "Cart0840.hxx"
+#include "System.h"
+#include "Cart0840.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Cartridge0840::Cartridge0840(const uint8_t* image, uint32_t size, const Settings& settings)

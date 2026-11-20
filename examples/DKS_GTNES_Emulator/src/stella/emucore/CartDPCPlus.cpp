@@ -19,9 +19,9 @@
 
 #include <cstring>
 
-#include "System.hxx"
+#include "System.h"
 #include "Thumbulator.h"
-#include "CartDPCPlus.hxx"
+#include "CartDPCPlus.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeDPCPlus::CartridgeDPCPlus(const uint8_t* image, uint32_t size,

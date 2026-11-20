@@ -5,10 +5,10 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "Serializer.hxx"
-#include "Settings.hxx"
-#include "CartCDF.hxx"
+#include "System.h"
+#include "Serializer.h"
+#include "Settings.h"
+#include "CartCDF.h"
 #ifdef THUMB_SUPPORT
 #include "Thumbulator.h"
 #endif

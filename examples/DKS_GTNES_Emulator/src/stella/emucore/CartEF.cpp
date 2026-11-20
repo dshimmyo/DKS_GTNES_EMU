@@ -19,8 +19,8 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "CartEF.hxx"
+#include "System.h"
+#include "CartEF.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeEF::CartridgeEF(const uint8_t* image, uint32_t size, const Settings& settings)

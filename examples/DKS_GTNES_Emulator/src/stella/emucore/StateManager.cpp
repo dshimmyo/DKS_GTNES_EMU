@@ -19,16 +19,16 @@
 
 #include <sstream>
 
-#include "OSystem.hxx"
-#include "Settings.hxx"
-#include "Console.hxx"
-#include "Cart.hxx"
-#include "Control.hxx"
-#include "Switches.hxx"
-#include "System.hxx"
-#include "Serializable.hxx"
+#include "OSystem.h"
+#include "Settings.h"
+#include "Console.h"
+#include "Cart.h"
+#include "Control.h"
+#include "Switches.h"
+#include "System.h"
+#include "Serializable.h"
 
-#include "StateManager.hxx"
+#include "StateManager.h"
 
 #define STATE_HEADER "03090100state"
 #define MOVIE_HEADER "03030000movie"

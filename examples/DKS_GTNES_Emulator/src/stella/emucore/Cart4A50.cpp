@@ -19,10 +19,10 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "M6532.hxx"
-#include "TIA.hxx"
-#include "Cart4A50.hxx"
+#include "System.h"
+#include "M6532.h"
+#include "TIA.h"
+#include "Cart4A50.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Cartridge4A50::Cartridge4A50(const uint8_t* image, uint32_t size,

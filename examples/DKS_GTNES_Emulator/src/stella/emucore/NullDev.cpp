@@ -17,8 +17,8 @@
 // $Id: NullDev.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
 
-#include "Serializer.hxx"
-#include "NullDev.hxx"
+#include "Serializer.h"
+#include "NullDev.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 NullDevice::NullDevice()

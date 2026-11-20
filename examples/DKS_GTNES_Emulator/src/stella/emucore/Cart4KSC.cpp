@@ -19,8 +19,8 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "Cart4KSC.hxx"
+#include "System.h"
+#include "Cart4KSC.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Cartridge4KSC::Cartridge4KSC(const uint8_t* image, uint32_t size, const Settings& settings)

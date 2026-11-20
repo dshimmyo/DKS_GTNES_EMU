@@ -19,8 +19,8 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "CartEFSC.hxx"
+#include "System.h"
+#include "CartEFSC.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeEFSC::CartridgeEFSC(const uint8_t* image, uint32_t size, const Settings& settings)

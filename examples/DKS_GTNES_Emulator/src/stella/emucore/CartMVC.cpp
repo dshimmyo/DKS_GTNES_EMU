@@ -15,11 +15,11 @@
 // this file, and for a DISCLAIMER OF ALL WARRANTIES.
 //============================================================================
 
-#include "Serializer.hxx"
-#include "Serializable.hxx"
-#include "System.hxx"
+#include "Serializer.h"
+#include "Serializable.h"
+#include "System.h"
 #include <cstring>
-#include "CartMVC.hxx"
+#include "CartMVC.h"
 
 /**
   Implementation of MovieCart.

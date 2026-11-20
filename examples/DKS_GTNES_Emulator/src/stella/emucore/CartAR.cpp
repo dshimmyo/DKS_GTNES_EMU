@@ -19,9 +19,9 @@
 
 #include <cstring>
 
-#include "M6502.hxx"
-#include "System.hxx"
-#include "CartAR.hxx"
+#include "M6502.h"
+#include "System.h"
+#include "CartAR.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeAR::CartridgeAR(const uint8_t* image, uint32_t size,

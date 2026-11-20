@@ -17,10 +17,10 @@
 // $Id: AtariVox.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
 
-#include "MT24LC256.hxx"
-#include "SerialPort.hxx"
-#include "System.hxx"
-#include "AtariVox.hxx"
+#include "MT24LC256.h"
+#include "SerialPort.h"
+#include "System.h"
+#include "AtariVox.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 AtariVox::AtariVox(Jack jack, const Event& event, const System& system,

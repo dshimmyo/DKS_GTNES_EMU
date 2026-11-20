@@ -15,11 +15,11 @@
 // this file, and for a DISCLAIMER OF ALL WARRANTIES.
 //============================================================================
 
-#include "QuadTari.hxx"
-#include "Joystick.hxx"
-#include "Driving.hxx"
-#include "System.hxx"
-#include "TIA.hxx"
+#include "QuadTari.h"
+#include "Joystick.h"
+#include "Driving.h"
+#include "System.h"
+#include "TIA.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 QuadTari::QuadTari(Jack jack, const Event& event, const System& system,

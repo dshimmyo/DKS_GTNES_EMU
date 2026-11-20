@@ -5,12 +5,12 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "TIA.hxx"
-#include "M6532.hxx"
-#include "Serializer.hxx"
-#include "Settings.hxx"
-#include "CartBUS.hxx"
+#include "System.h"
+#include "TIA.h"
+#include "M6532.h"
+#include "Serializer.h"
+#include "Settings.h"
+#include "CartBUS.h"
 #ifdef THUMB_SUPPORT
 #include "Thumbulator.h"
 #endif
@@ -292,7 +292,7 @@ uint8_t CartridgeBUS::busOverdrive(uint16_t address)
   if(address == myBusOverdriveAddress)
   {
     uint8_t map = address & 0x7f;
-    if(map <= 0x24)  /* TIA registers VSYNC..HMBL inclusive */
+    if(map<= 0x24)  /* TIA registers VSYNC..HMBL inclusive */
     {
       uint32_t alldatastreams = getAddressMap(map);
       uint8_t datastream = alldatastreams & 0x0f;

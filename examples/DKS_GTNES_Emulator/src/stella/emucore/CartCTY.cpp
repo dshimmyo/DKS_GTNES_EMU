@@ -19,11 +19,11 @@
 
 #include <cstring>
 
-#include "OSystem.hxx"
-#include "Serializer.hxx"
-#include "System.hxx"
-#include "CartCTYTunes.hxx"
-#include "CartCTY.hxx"
+#include "OSystem.h"
+#include "Serializer.h"
+#include "System.h"
+#include "CartCTYTunes.h"
+#include "CartCTY.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeCTY::CartridgeCTY(const uint8_t* image, uint32_t size, const OSystem& osystem)

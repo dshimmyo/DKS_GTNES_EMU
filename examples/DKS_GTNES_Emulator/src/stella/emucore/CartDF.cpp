@@ -19,8 +19,8 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "CartDF.hxx"
+#include "System.h"
+#include "CartDF.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeDF::CartridgeDF(const uint8_t* image, uint32_t size, const Settings& settings)

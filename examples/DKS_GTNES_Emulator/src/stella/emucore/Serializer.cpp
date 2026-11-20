@@ -20,7 +20,7 @@
 #include <fstream>
 #include <stdexcept>
 
-#include "Serializer.hxx"
+#include "Serializer.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Serializer::Serializer(const string& filename, bool readonly)

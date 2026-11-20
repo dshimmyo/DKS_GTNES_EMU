@@ -15,8 +15,8 @@
 // this file, and for a DISCLAIMER OF ALL WARRANTIES.
 //============================================================================
 
-#include "System.hxx"
-#include "Cart3EPlus.hxx"
+#include "System.h"
+#include "Cart3EPlus.h"
 
 namespace {
   // bankswitch size = max(4K, size rounded up to the next 1K)

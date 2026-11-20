@@ -19,8 +19,8 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "Cart2K.hxx"
+#include "System.h"
+#include "Cart2K.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Cartridge2K::Cartridge2K(const uint8_t* image, uint32_t size, const Settings& settings)

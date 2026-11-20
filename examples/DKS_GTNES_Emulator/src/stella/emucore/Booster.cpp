@@ -17,8 +17,8 @@
 // $Id: Booster.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
 
-#include "Event.hxx"
-#include "Booster.hxx"
+#include "Event.h"
+#include "Booster.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 BoosterGrip::BoosterGrip(Jack jack, const Event& event, const System& system)

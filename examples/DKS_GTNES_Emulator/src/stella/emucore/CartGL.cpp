@@ -16,8 +16,8 @@
 //============================================================================
 
 #include <cstring>
-#include "System.hxx"
-#include "CartGL.hxx"
+#include "System.h"
+#include "CartGL.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeGL::CartridgeGL(const uint8_t* image, uint32_t size,

@@ -19,8 +19,8 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "CartMC.hxx"
+#include "System.h"
+#include "CartMC.h"
 
 // TODO - much more testing of this scheme is required
 //        No test ROMs exist as of 2009-11-08, so we can't be sure how

@@ -17,11 +17,11 @@
 // $Id: MouseControl.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
 
-#include "Console.hxx"
-#include "Control.hxx"
-#include "Props.hxx"
+#include "Console.h"
+#include "Control.h"
+#include "Props.h"
 
-#include "MouseControl.hxx"
+#include "MouseControl.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 MouseControl::MouseControl(Console& console, const string& mode)

@@ -17,11 +17,11 @@
 // $Id: System.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
 
-#include "Device.hxx"
-#include "M6502.hxx"
-#include "M6532.hxx"
-#include "TIA.hxx"
-#include "System.hxx"
+#include "Device.h"
+#include "M6502.h"
+#include "M6532.h"
+#include "TIA.h"
+#include "System.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 System::System(uint16_t n, uint16_t m)

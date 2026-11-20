@@ -19,10 +19,10 @@
 
 #include <cstdlib>
 
-#include "Event.hxx"
-#include "System.hxx"
-#include "TIA.hxx"
-#include "TrackBall.hxx"
+#include "Event.h"
+#include "System.h"
+#include "TIA.h"
+#include "TrackBall.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 TrackBall::TrackBall(Jack jack, const Event& event, const System& system,

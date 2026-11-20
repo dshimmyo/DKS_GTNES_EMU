@@ -15,8 +15,8 @@
 // this file, and for a DISCLAIMER OF ALL WARRANTIES.
 //============================================================================
 
-#include "System.hxx"
-#include "Cart0FA0.hxx"
+#include "System.h"
+#include "Cart0FA0.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Cartridge0FA0::Cartridge0FA0(const uint8_t* image, uint32_t size,

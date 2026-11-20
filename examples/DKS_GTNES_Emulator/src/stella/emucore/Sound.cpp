@@ -20,12 +20,12 @@
 #include <sstream>
 #include <cmath>
 
-#include "TIASnd.hxx"
-#include "Settings.hxx"
-#include "System.hxx"
-#include "OSystem.hxx"
-#include "Console.hxx"
-#include "Sound.hxx"
+#include "TIASnd.h"
+#include "Settings.h"
+#include "System.h"
+#include "OSystem.h"
+#include "Console.h"
+#include "Sound.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Sound::Sound(OSystem* osystem)

@@ -19,10 +19,10 @@
 
 #include <cstring>
 
-#include "OSystem.hxx"
-#include "Serializer.hxx"
-#include "System.hxx"
-#include "CartFA2.hxx"
+#include "OSystem.h"
+#include "Serializer.h"
+#include "System.h"
+#include "CartFA2.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeFA2::CartridgeFA2(const uint8_t* image, uint32_t size, const OSystem& osystem)

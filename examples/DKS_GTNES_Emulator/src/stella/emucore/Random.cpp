@@ -17,8 +17,8 @@
 // $Id: Random.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
 
-#include "OSystem.hxx"
-#include "Random.hxx"
+#include "OSystem.h"
+#include "Random.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Random::Random()

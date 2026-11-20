@@ -19,8 +19,8 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "CartBF.hxx"
+#include "System.h"
+#include "CartBF.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeBF::CartridgeBF(const uint8_t* image, uint32_t size, const Settings& settings)

@@ -17,12 +17,12 @@
 // $Id: M6532.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
 
-#include "Console.hxx"
-#include "Settings.hxx"
-#include "Switches.hxx"
-#include "System.hxx"
+#include "Console.h"
+#include "Settings.h"
+#include "Switches.h"
+#include "System.h"
 
-#include "M6532.hxx"
+#include "M6532.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 M6532::M6532(const Console& console, const Settings& settings)

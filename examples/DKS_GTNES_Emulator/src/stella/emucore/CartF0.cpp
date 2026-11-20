@@ -19,8 +19,8 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "CartF0.hxx"
+#include "System.h"
+#include "CartF0.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeF0::CartridgeF0(const uint8_t* image, uint32_t size, const Settings& settings)

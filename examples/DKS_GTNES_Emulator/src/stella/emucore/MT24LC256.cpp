@@ -20,8 +20,8 @@
 #include <cstring>
 #include <fstream>
 
-#include "System.hxx"
-#include "MT24LC256.hxx"
+#include "System.h"
+#include "MT24LC256.h"
 
 #define JPEE_LOG0(msg) { }
 #define JPEE_LOG1(msg,arg1) { }

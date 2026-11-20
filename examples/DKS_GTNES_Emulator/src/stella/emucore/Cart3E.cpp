@@ -15,9 +15,9 @@
 // this file, and for a DISCLAIMER OF ALL WARRANTIES.
 //============================================================================
 
-#include "System.hxx"
-#include "TIA.hxx"
-#include "Cart3E.hxx"
+#include "System.h"
+#include "TIA.h"
+#include "Cart3E.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Cartridge3E::Cartridge3E(const uint8_t* image, uint32_t size,

@@ -20,18 +20,18 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "bspf.hxx"
+#include "bspf.h"
 
-#include "Console.hxx"
-#include "Control.hxx"
-#include "Device.hxx"
-#include "M6502.hxx"
-#include "Settings.hxx"
-#include "Sound.hxx"
-#include "System.hxx"
-#include "TIATables.hxx"
+#include "Console.h"
+#include "Control.h"
+#include "Device.h"
+#include "M6502.h"
+#include "Settings.h"
+#include "Sound.h"
+#include "System.h"
+#include "TIATables.h"
 
-#include "TIA.hxx"
+#include "TIA.h"
 
 #define HBLANK 68
 

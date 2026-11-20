@@ -15,8 +15,8 @@
 // this file, and for a DISCLAIMER OF ALL WARRANTIES.
 //============================================================================
 
-#include "System.hxx"
-#include "CartWD.hxx"
+#include "System.h"
+#include "CartWD.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 const CartridgeWD::BankOrg CartridgeWD::ourBankOrg[8] = {

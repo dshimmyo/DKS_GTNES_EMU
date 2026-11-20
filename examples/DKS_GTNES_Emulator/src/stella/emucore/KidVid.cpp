@@ -19,7 +19,7 @@
 
 #include <cstdlib>
 
-#include "KidVid.hxx"
+#include "KidVid.h"
 
 /* Forward declarations */
 extern "C" {

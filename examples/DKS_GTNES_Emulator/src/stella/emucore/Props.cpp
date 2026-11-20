@@ -21,8 +21,8 @@
 #include <algorithm>
 #include <sstream>
 
-#include "bspf.hxx"
-#include "Props.hxx"
+#include "bspf.h"
+#include "Props.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Properties::Properties()

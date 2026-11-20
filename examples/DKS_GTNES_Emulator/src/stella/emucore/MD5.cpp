@@ -20,7 +20,7 @@
 // $Id: MD5.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
 
-#include "MD5.hxx"
+#include "MD5.h"
 
 /*
  Copyright (C) 1991-2, RSA Data Security, Inc. Created 1991. All 

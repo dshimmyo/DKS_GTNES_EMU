@@ -17,39 +17,39 @@
 // $Id: Console.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
 
-#include "AtariVox.hxx"
-#include "Booster.hxx"
-#include "Cart.hxx"
-#include "Control.hxx"
-#include "Cart.hxx"
-#include "Driving.hxx"
-#include "Event.hxx"
-#include "EventHandler.hxx"
-#include "Joystick.hxx"
-#include "Keyboard.hxx"
-#include "KidVid.hxx"
-#include "Genesis.hxx"
-#include "MindLink.hxx"
-#include "QuadTari.hxx"
-#include "CompuMate.hxx"
-#include "M6502.hxx"
-#include "M6532.hxx"
-#include "Paddles.hxx"
-#include "Props.hxx"
-#include "PropsSet.hxx"
-#include "SaveKey.hxx"
-#include "Settings.hxx" 
-#include "Sound.hxx"
-#include "Switches.hxx"
-#include "System.hxx"
-#include "TIA.hxx"
-#include "TrackBall.hxx"
-#include "OSystem.hxx"
-#include "Serializable.hxx"
-#include "Version.hxx"
+#include "AtariVox.h"
+#include "Booster.h"
+#include "Cart.h"
+#include "Control.h"
+#include "Cart.h"
+#include "Driving.h"
+#include "Event.h"
+#include "EventHandler.h"
+#include "Joystick.h"
+#include "Keyboard.h"
+#include "KidVid.h"
+#include "Genesis.h"
+#include "MindLink.h"
+#include "QuadTari.h"
+#include "CompuMate.h"
+#include "M6502.h"
+#include "M6532.h"
+#include "Paddles.h"
+#include "Props.h"
+#include "PropsSet.h"
+#include "SaveKey.h"
+#include "Settings.h" 
+#include "Sound.h"
+#include "Switches.h"
+#include "System.h"
+#include "TIA.h"
+#include "TrackBall.h"
+#include "OSystem.h"
+#include "Serializable.h"
+#include "Version.h"
 
 #ifdef CHEATCODE_SUPPORT
-  #include "CheatManager.hxx"
+  #include "CheatManager.h"
 #endif
 
 #if defined(XBGR8888)
@@ -62,7 +62,7 @@
 #define B_SHIFT 0
 #endif
 
-#include "Console.hxx"
+#include "Console.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Console::Console(OSystem* osystem, Cartridge* cart, const Properties& props)

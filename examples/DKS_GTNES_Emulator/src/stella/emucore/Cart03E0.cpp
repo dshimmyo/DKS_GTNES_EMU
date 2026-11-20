@@ -15,8 +15,8 @@
 // this file, and for a DISCLAIMER OF ALL WARRANTIES.
 //============================================================================
 
-#include "System.hxx"
-#include "Cart03E0.hxx"
+#include "System.h"
+#include "Cart03E0.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Cartridge03E0::Cartridge03E0(const uint8_t* image, uint32_t size,

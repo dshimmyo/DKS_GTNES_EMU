@@ -17,8 +17,8 @@
 
 #include <cstring>
 
-#include "System.hxx"
-#include "CartEnhanced.hxx"
+#include "System.h"
+#include "CartEnhanced.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 CartridgeEnhanced::CartridgeEnhanced(const uint8_t* image, uint32_t size,

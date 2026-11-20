@@ -17,8 +17,8 @@
 // $Id: TIATables.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
 
-#include "bspf.hxx"
-#include "TIATables.hxx"
+#include "bspf.h"
+#include "TIATables.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 void TIATables::computeAllTables()
