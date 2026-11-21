@@ -1058,6 +1058,9 @@ void vid_flush() {
     xQueueOverwrite(hardwareQueue, &payload);
 }
 
+static bool resetComboHeld = false;
+static uint32_t resetComboStartMs = 0;
+
 void hardware_worker_task(void* pvParameters) {
   FramePayload payload;
   uint8_t pcmBuffer[512];
@@ -1136,15 +1139,20 @@ void hardware_worker_task(void* pvParameters) {
           }
         }
 
-    if (hw_controller_state == IN_GAME_MENU_COMBO ) {
-      //Serial.println("Reset!****************************");
-      Serial.printf("Reset Combo?: %d\n" ,hw_controller_state );
-      osd_stopsound();
-      tft.fillScreen(TFT_BLACK);
-      vTaskDelay(pdMS_TO_TICKS(50)); // Allow I2S buffer to clear
-      esp_restart();                 // System soft-reset
-    }
-
+        if (hw_controller_state == IN_GAME_MENU_COMBO) {
+          if (!resetComboHeld) {
+            resetComboHeld = true;
+            resetComboStartMs = millis();
+          } else if (millis() - resetComboStartMs >= 1000) {
+            Serial.printf("Reset Combo?: %d\n", hw_controller_state);
+            osd_stopsound();
+            tft.fillScreen(TFT_BLACK);
+            vTaskDelay(pdMS_TO_TICKS(50)); // Allow I2S buffer to clear
+            esp_restart();                 // System soft-reset
+          }
+        } else {
+          resetComboHeld = false;
+        }
 
   }
 }
