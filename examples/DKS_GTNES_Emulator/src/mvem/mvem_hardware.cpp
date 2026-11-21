@@ -276,7 +276,22 @@ void IF_ProcessRotaryControl() {
 //     lastSync = IF_GetTime();                                                            // Remember time of last sync.
 // }
 
-// x
+// void XHWISynchronise(int delay_ms) {
+//     static int64_t next_frame_us = 0;
+//     int64_t now = esp_timer_get_time();
+//     if (next_frame_us == 0) next_frame_us = now;
+
+//     int64_t remaining_us = next_frame_us - now;
+//     if (remaining_us > 1000) {
+//         vTaskDelay(pdMS_TO_TICKS(remaining_us / 1000));
+//     } else {
+//         taskYIELD();
+//     }
+//     next_frame_us += (int64_t)delay_ms * 1000;
+//     if (next_frame_us < esp_timer_get_time()) {
+//         next_frame_us = esp_timer_get_time();
+//     }
+// }
 
 void XHWISynchronise(int delay_ms) {
     (void)delay_ms;
@@ -323,19 +338,14 @@ extern "C" StreamBufferHandle_t audioStreamBuffer;
 extern "C" volatile int master_volume;
 
 MicrovisionPiezoSynth piezo;
-static int64_t mv_last_edge_us = -1;
-static int64_t mv_sample_rem = 0;
-
-// Add this method to MicrovisionPiezoSynth:
-void MicrovisionPiezoSynth::advanceBy(int deltaSamples) {
-    if (deltaSamples <= 0) return;
-    advanceToSample(sample_cursor + deltaSamples);
-}
+static int64_t mv_frame_start_us = -1;
 
 void MicrovisionPiezoSynth::init(uint32_t sampleRate) {
-    const float f0 = 2800.0f;
-    const float Q  = 3.5f;
-    const float w0 = 2.0f * (float)M_PI * f0 / (float)sampleRate;
+    // 2x oversampled RBJ bandpass centered at 2600 Hz, Q = 2.4
+    const float osRate = (float)(sampleRate * 2);
+    const float f0 = 2600.0f;
+    const float Q  = 2.4f;
+    const float w0 = 2.0f * (float)M_PI * f0 / osRate;
     const float alpha = sinf(w0) / (2.0f * Q);
 
     const float a0 = 1.0f + alpha;
@@ -349,18 +359,17 @@ void MicrovisionPiezoSynth::init(uint32_t sampleRate) {
 
     x1 = x2 = 0;
     y1 = y2 = 0;
+    lp_state = 0;
     current_level = 0;
     sample_cursor = 0;
     frame_samples = 0;
-    //mv_frame_start_us = -1;
+    mv_frame_start_us = -1;
 }
 
 void MicrovisionPiezoSynth::beginFrame(int numSamples) {
     if (numSamples > MAX_FRAME_SAMPLES) numSamples = MAX_FRAME_SAMPLES;
     frame_samples = numSamples;
     sample_cursor = 0;
-    mv_last_edge_us = -1;
-    mv_sample_rem = 0;
 }
 
 void MicrovisionPiezoSynth::advanceToSample(int targetSample) {
@@ -371,13 +380,17 @@ void MicrovisionPiezoSynth::advanceToSample(int targetSample) {
     const int32_t x0  = current_level;
 
     for (int i = sample_cursor; i < targetSample; i++) {
-        int32_t y0 = (b0_q14 * (x0 - x2) - a1_q14 * y1 - a2_q14 * y2) >> 14;
-        x2 = x1;
-        x1 = x0;
-        y2 = y1;
-        y1 = y0;
+        // Two 2x-oversampled filter steps + 1-pole smoothing per output sample
+        for (int os = 0; os < 2; os++) {
+            int32_t y0 = (b0_q14 * (x0 - x2) - a1_q14 * y1 - a2_q14 * y2) >> 14;
+            x2 = x1;
+            x1 = x0;
+            y2 = y1;
+            y1 = y0;
+            lp_state = (lp_state + y0) >> 1;
+        }
 
-        int32_t scaled = (y0 * vol) / 100;
+        int32_t scaled = (lp_state * vol) / 100;
         if (scaled >  32767) scaled =  32767;
         if (scaled < -32768) scaled = -32768;
         frame_buf[i] = (int16_t)scaled;
@@ -399,9 +412,11 @@ void MicrovisionPiezoSynth::endFrame() {
         ptr += sent;
         remaining -= sent;
     }
+
+    if (mv_frame_start_us >= 0) {
+        mv_frame_start_us += ((int64_t)frame_samples * 1000000LL) / (int64_t)AUDIO_SAMPLE_RATE;
+    }
 }
-
-
 
 //*******************************************************************************************************
 //                              Get Rotary Control Value (-1 if not supported)
@@ -415,17 +430,18 @@ int XHWIGetRotaryControl(void) {
 
 
 extern "C" void mv_piezo_edge(int level, int64_t microseconds) {
-    if (microvision::mv_last_edge_us >= 0 && microseconds > microvision::mv_last_edge_us) {
-        int64_t dt_us = microseconds - microvision::mv_last_edge_us;
-        if (dt_us < 50000LL) {
-            int64_t num = dt_us * (int64_t)AUDIO_SAMPLE_RATE + microvision::mv_sample_rem;
-            int delta_samples = (int)(num / 1000000LL);
-            microvision::mv_sample_rem = num % 1000000LL;
-            microvision::piezo.advanceBy(delta_samples);
-        } else {
-            microvision::mv_sample_rem = 0;
-        }
+    int64_t delta_us = microseconds - microvision::mv_frame_start_us;
+
+    // Re-anchor only on the first edge or if emulated time jumped by more than one frame
+    if (microvision::mv_frame_start_us < 0 || delta_us > 45000LL || delta_us < -45000LL) {
+        microvision::mv_frame_start_us = microseconds;
+        delta_us = 0;
     }
-    microvision::mv_last_edge_us = microseconds;
-    microvision::piezo.setDifferentialState(level ? 1 : 0);
+
+    int target_sample = (delta_us > 0)
+        ? (int)((delta_us * (int64_t)AUDIO_SAMPLE_RATE) / 1000000LL)
+        : 0;
+
+    microvision::piezo.advanceToSample(target_sample);
+    microvision::piezo.setDifferentialState(level ? 1 : -1);
 }

@@ -43,10 +43,9 @@ public:
     void beginFrame(int numSamples);
     void advanceToSample(int targetSample);
     inline void setDifferentialState(int8_t diffState) {
-        current_level = (int32_t)diffState * 16384;
+        current_level = (int32_t)diffState * 2048;
     }
     void endFrame();
-    void advanceBy(int deltaSamples);
 
 private:
     static constexpr int MAX_FRAME_SAMPLES = 2048;
@@ -54,6 +53,7 @@ private:
     int32_t b0_q14 = 0, a1_q14 = 0, a2_q14 = 0;
     int32_t x1 = 0, x2 = 0;
     int32_t y1 = 0, y2 = 0;
+    int32_t lp_state = 0;
     int32_t current_level = 0;
     int sample_cursor = 0;
     int frame_samples = 0;
