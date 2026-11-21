@@ -46,6 +46,7 @@ public:
         current_level = (int32_t)diffState * 16384;
     }
     void endFrame();
+    void advanceBy(int deltaSamples);
 
 private:
     static constexpr int MAX_FRAME_SAMPLES = 1024;
@@ -61,8 +62,6 @@ private:
 extern MicrovisionPiezoSynth piezo;
 
 }//namespace microvision
-extern "C" void mv_piezo_set_pins(int pinA, int pinB);
-extern "C" void mv_piezo_sync_cycle(int elapsed_cycles, int total_cycles_per_frame, int samples_per_frame);
 extern "C" void mv_piezo_edge(int level, int64_t microseconds);
 
 #endif

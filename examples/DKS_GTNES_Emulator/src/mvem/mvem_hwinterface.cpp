@@ -243,9 +243,10 @@ void HWISetNotDataClock(int level) {
 //*******************************************************************************************************
 
 void HWISetSpeakerLine(int level,int64_t microseconds) {
-	if (level != levelSoundLine && level != 0) {						// 0->1 transition on the sound line.
+	if (level != levelSoundLine) {
 		mv_piezo_edge(level, microseconds);
-
+	}
+	if (level != levelSoundLine && level != 0) {						// 0->1 transition on the sound line.
 		if (countLowHighSoundTransition == 0)							// Store in first or last dependent on count.
 			timeFirstLowHighSoundTransition = microseconds;
 		else
@@ -253,7 +254,6 @@ void HWISetSpeakerLine(int level,int64_t microseconds) {
 		countLowHighSoundTransition++;									// Bump the transition counter.
 	}
 	levelSoundLine = level;												// Update current level.
-
 }
 
 //*******************************************************************************************************

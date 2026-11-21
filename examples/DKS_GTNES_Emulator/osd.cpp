@@ -603,28 +603,28 @@ static void audio_task_core0(void *pvParameters) {
       }
     } 
 
-    else if (targetSystem == SYSTEM_MICROVISION) {
-        static uint32_t cyclePos = 0;
-        int16_t *out = (int16_t *)pcmBuffer;
-        const int chunkSamples = 64; // ~2.9 ms per chunk at 22050 Hz
+    // else if (targetSystem == SYSTEM_MICROVISION) {
+    //     static uint32_t cyclePos = 0;
+    //     int16_t *out = (int16_t *)pcmBuffer;
+    //     const int chunkSamples = 64; // ~2.9 ms per chunk at 22050 Hz
 
-        int hz = mv_piezo_hz;
-        int16_t amp = (int16_t)((4000 * master_volume / 2) / 100);
-        uint32_t half_rate = AUDIO_SAMPLE_RATE / 2;
+    //     int hz = mv_piezo_hz;
+    //     int16_t amp = (int16_t)((4000 * master_volume / 2) / 100);
+    //     uint32_t half_rate = AUDIO_SAMPLE_RATE / 2;
 
-        for (int i = 0; i < chunkSamples; i++) {
-            int16_t sample = 0;
-            if (hz > 0) {
-                sample = (cyclePos > half_rate) ? -amp : amp;
-                cyclePos = (cyclePos + (uint32_t)hz) % AUDIO_SAMPLE_RATE;
-            } else {
-                cyclePos = 0;
-            }
-            out[i] = sample;
-        }
+    //     for (int i = 0; i < chunkSamples; i++) {
+    //         int16_t sample = 0;
+    //         if (hz > 0) {
+    //             sample = (cyclePos > half_rate) ? -amp : amp;
+    //             cyclePos = (cyclePos + (uint32_t)hz) % AUDIO_SAMPLE_RATE;
+    //         } else {
+    //             cyclePos = 0;
+    //         }
+    //         out[i] = sample;
+    //     }
 
-        i2s_write(I2S_NUM_0, out, chunkSamples * sizeof(int16_t), &bytes_written, portMAX_DELAY);
-    }
+    //     i2s_write(I2S_NUM_0, out, chunkSamples * sizeof(int16_t), &bytes_written, portMAX_DELAY);
+    // }
 
     else {
       // NES Mode: Original StreamBuffer consumer loop
