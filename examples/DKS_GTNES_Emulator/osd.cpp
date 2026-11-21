@@ -226,6 +226,46 @@ void IRAM_ATTR timer_callback_handler(void *arg) {
   if (emu_timer_callback) emu_timer_callback();
 }
 
+bool isMicrovisionRom(File &f) {
+    if (!f || f.isDirectory()) return false;
+
+    const char *name = f.name();
+    size_t len = strlen(name);
+    bool is_mv  = (len >= 3 && strcasecmp(name + len - 3, ".mv") == 0);
+    bool is_bin = (len >= 4 && strcasecmp(name + len - 4, ".bin") == 0);
+    if (!is_mv && !is_bin) return false;
+
+    size_t sz = f.size();
+    if (sz != 1024 && sz != 2048) return false;
+
+    // For 2048-byte .bin files, exclude 2K Atari 2600 ROMs via 6502 reset vector
+    if (is_bin && sz == 2048) {
+        uint8_t tail[4];
+        f.seek(0x7FC);
+        if (f.read(tail, 4) != 4) return false;
+
+        uint16_t reset_vec = (uint16_t)tail[0] | ((uint16_t)tail[1] << 8);
+        if ((reset_vec & 0x1000) != 0) {
+            uint16_t entry = reset_vec & 0x07FF;
+            if (entry <= 0x7FA) {
+                uint8_t op[2];
+                f.seek(entry);
+                if (f.read(op, 2) == 2) {
+                    bool is_6502_init = (op[0] == 0x78 && op[1] == 0xD8) || // SEI; CLD
+                                        (op[0] == 0xD8 && op[1] == 0x78);   // CLD; SEI
+                    if (is_6502_init) {
+                        f.seek(0);
+                        return false;
+                    }
+                }
+            }
+        }
+        f.seek(0);
+    }
+
+    return true;
+}
+
 // extern "C" bool vid_preload_rom(const char *path);
 extern "C" int osd_rom_open(const char *path);
 extern "C" int osd_rom_read(void *dst, int len);
@@ -277,13 +317,17 @@ void scan_games() {
         name = name.substring(1);
       }
 
-      if ((name.endsWith(".nes") || name.endsWith(".NES") || name.endsWith(".gtr") || name.endsWith(".bin")) && (!name.startsWith("._"))) {
-        strncpy(game_list.names[game_list.count], name.c_str(), 31);
-        game_list.names[game_list.count][31] = '\0';
-        game_list.count++;
-        if (name.endsWith(".gtr")) Serial.printf("[MENU] Found GameTank ROM: %s\n", name.c_str());
-        else if (name.endsWith(".bin")) Serial.printf("[MENU] Found MicroVision ROM: %s\n", name.c_str());
-        else Serial.printf("[MENU] Found NES ROM: %s\n", name.c_str());
+      if ((name.endsWith(".nes") || name.endsWith(".NES") || name.endsWith(".gtr") || name.endsWith(".bin")) && (!name.startsWith("._"))) {//file-name filter
+          strncpy(game_list.names[game_list.count], name.c_str(), 31);
+          game_list.names[game_list.count][31] = '\0';
+          game_list.count++;
+          if (name.endsWith(".gtr")) Serial.printf("[MENU] Found GameTank ROM: %s\n", name.c_str());
+          else if (isMicrovisionRom(entry))//(name.endsWith(".bin")) 
+          {
+              Serial.printf("[MENU] Found MicroVision ROM: %s\n", name.c_str());
+          }
+          else Serial.printf("[MENU] Found NES ROM: %s\n", name.c_str());
+        
       }
     }
     entry.close();
