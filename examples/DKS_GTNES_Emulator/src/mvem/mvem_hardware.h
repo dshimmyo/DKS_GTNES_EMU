@@ -49,7 +49,7 @@ public:
     void advanceBy(int deltaSamples);
 
 private:
-    static constexpr int MAX_FRAME_SAMPLES = 1024;
+    static constexpr int MAX_FRAME_SAMPLES = 2048;
     int16_t frame_buf[MAX_FRAME_SAMPLES];
     int32_t b0_q14 = 0, a1_q14 = 0, a2_q14 = 0;
     int32_t x1 = 0, x2 = 0;

@@ -276,21 +276,11 @@ void IF_ProcessRotaryControl() {
 //     lastSync = IF_GetTime();                                                            // Remember time of last sync.
 // }
 
-void XHWISynchronise(int delay_ms) {
-    static int64_t next_frame_us = 0;
-    int64_t now = esp_timer_get_time();
-    if (next_frame_us == 0) next_frame_us = now;
+// x
 
-    int64_t remaining_us = next_frame_us - now;
-    if (remaining_us > 1000) {
-        vTaskDelay(pdMS_TO_TICKS(remaining_us / 1000));
-    } else {
-        taskYIELD();
-    }
-    next_frame_us += (int64_t)delay_ms * 1000;
-    if (next_frame_us < esp_timer_get_time()) {
-        next_frame_us = esp_timer_get_time();
-    }
+void XHWISynchronise(int delay_ms) {
+    (void)delay_ms;
+    taskYIELD();
 }
 
 //*******************************************************************************************************
@@ -369,6 +359,8 @@ void MicrovisionPiezoSynth::beginFrame(int numSamples) {
     if (numSamples > MAX_FRAME_SAMPLES) numSamples = MAX_FRAME_SAMPLES;
     frame_samples = numSamples;
     sample_cursor = 0;
+    mv_last_edge_us = -1;
+    mv_sample_rem = 0;
 }
 
 void MicrovisionPiezoSynth::advanceToSample(int targetSample) {
@@ -402,7 +394,7 @@ void MicrovisionPiezoSynth::endFrame() {
     size_t remaining = (size_t)frame_samples * sizeof(int16_t);
     while (remaining > 0) {
         size_t chunk = (remaining > 256) ? 256 : remaining;
-        size_t sent = xStreamBufferSend(audioStreamBuffer, ptr, chunk, pdMS_TO_TICKS(20));
+        size_t sent = xStreamBufferSend(audioStreamBuffer, ptr, chunk, portMAX_DELAY);
         if (sent == 0) break;
         ptr += sent;
         remaining -= sent;

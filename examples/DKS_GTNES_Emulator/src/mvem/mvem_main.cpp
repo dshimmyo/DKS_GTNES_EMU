@@ -37,7 +37,7 @@ extern TFTDriver tft;
 namespace microvision{
 
 mvem_t microvision_console;
-const int samples_per_frame = AUDIO_SAMPLE_RATE / 60;
+const int samples_per_frame = AUDIO_SAMPLE_RATE / 30;
 
 int microvision_main(void)
 {
