@@ -42,11 +42,11 @@ public:
     void init(uint32_t sampleRate);
     void beginFrame(int numSamples);
     void advanceToSample(int targetSample);
+    void advanceBy(int deltaSamples);
     inline void setDifferentialState(int8_t diffState) {
-        current_level = (int32_t)diffState * 16384;
+        current_level = (int32_t)diffState * 4096;
     }
     void endFrame();
-    void advanceBy(int deltaSamples);
 
 private:
     static constexpr int MAX_FRAME_SAMPLES = 2048;

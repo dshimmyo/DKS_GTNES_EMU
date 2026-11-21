@@ -326,15 +326,10 @@ MicrovisionPiezoSynth piezo;
 static int64_t mv_last_edge_us = -1;
 static int64_t mv_sample_rem = 0;
 
-// Add this method to MicrovisionPiezoSynth:
-void MicrovisionPiezoSynth::advanceBy(int deltaSamples) {
-    if (deltaSamples <= 0) return;
-    advanceToSample(sample_cursor + deltaSamples);
-}
-
 void MicrovisionPiezoSynth::init(uint32_t sampleRate) {
-    const float f0 = 2800.0f;
-    const float Q  = 3.5f;
+    // 2nd-order RBJ bandpass centered at 2600 Hz, Q = 2.5
+    const float f0 = 2600.0f;
+    const float Q  = 2.5f;
     const float w0 = 2.0f * (float)M_PI * f0 / (float)sampleRate;
     const float alpha = sinf(w0) / (2.0f * Q);
 
@@ -352,7 +347,8 @@ void MicrovisionPiezoSynth::init(uint32_t sampleRate) {
     current_level = 0;
     sample_cursor = 0;
     frame_samples = 0;
-    //mv_frame_start_us = -1;
+    mv_last_edge_us = -1;
+    mv_sample_rem = 0;
 }
 
 void MicrovisionPiezoSynth::beginFrame(int numSamples) {
@@ -386,6 +382,11 @@ void MicrovisionPiezoSynth::advanceToSample(int targetSample) {
     sample_cursor = targetSample;
 }
 
+void MicrovisionPiezoSynth::advanceBy(int deltaSamples) {
+    if (deltaSamples <= 0) return;
+    advanceToSample(sample_cursor + deltaSamples);
+}
+
 void MicrovisionPiezoSynth::endFrame() {
     if (frame_samples <= 0) return;
     advanceToSample(frame_samples);
@@ -400,7 +401,6 @@ void MicrovisionPiezoSynth::endFrame() {
         remaining -= sent;
     }
 }
-
 
 
 //*******************************************************************************************************
