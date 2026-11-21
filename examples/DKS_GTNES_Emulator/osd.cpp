@@ -1094,14 +1094,24 @@ void hardware_worker_task(void* pvParameters) {
                                     payload.width, payload.height, payload.x, payload.y);
                       logged_first_mv_frame = true;
                   }
-
-                  tft.pushImageMicroVision15x(
+#if BLOCK_BUSTER_240
+                  tft.pushImageMicroVisionScaled(
+                      72,//(320-176)>>1,//(320 - (16*11))>>1,//payload.x,
+                      32,//(240-176)>>1,//,payload.y,
+                      payload.width,
+                      payload.height,
+                      (const uint16_t *)payload.buffer,
+                      11
+                  );
+#else
+                  tft.pushImageMicroVisionScaled(
                       payload.x,
                       payload.y,
                       payload.width,
                       payload.height,
                       (const uint16_t *)payload.buffer
                   );
+#endif
                   mv_frame_in_flight = false;
               }
               else if (payload.is_12bit) {

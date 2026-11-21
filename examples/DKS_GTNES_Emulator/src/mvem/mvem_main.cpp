@@ -20,7 +20,11 @@
 #include "mvem_main.h"//shared
 #include "Arduino.h"
 #include "../../tft_driver.h"
-#include "../../Block_Buster.h"
+#if BLOCK_BUSTER_240
+    #include "../../Block_Buster_240.h"
+#else
+    #include "../../Block_Buster.h"
+#endif
 #include "../../osd.h"
 
 volatile bool mv_frame_in_flight = false;
@@ -55,7 +59,11 @@ int microvision_main(void)
     SYS_SetMode(bDebug);
     if (bDebug) file++;
     //load overlay here
+    #if BLOCK_BUSTER_240
+    tft.drawRGBBitmap(40,0,Block_Buster_240,240,240);
+    #else
     tft.drawRGBBitmap(0, 0, Block_Buster, 320, 240);
+    #endif
     C11_LoadAndReorganise(file);
     int checksum = C11_ROMCheckSum();
     Serial.printf("[MVEM] ROM Checksum: 0x%04X\n", checksum);
