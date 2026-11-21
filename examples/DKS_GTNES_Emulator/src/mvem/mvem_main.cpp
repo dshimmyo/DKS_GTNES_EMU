@@ -37,6 +37,7 @@ extern TFTDriver tft;
 namespace microvision{
 
 mvem_t microvision_console;
+const int samples_per_frame = AUDIO_SAMPLE_RATE / 60;
 
 int microvision_main(void)
 {
@@ -44,8 +45,9 @@ int microvision_main(void)
     int w = 0, h = 0;
     mv_frame_in_flight = false;
 
-    IF_Initialise(w, h);
+    // IF_Initialise(w, h);
     if (osd_gametank_init_sound() != 0) Serial.println("[OSD] Microvision Sound Init FAILED"); 
+    piezo.init(AUDIO_SAMPLE_RATE);
     IF_SetSound(TRUE);
 
     const char *file = microvision_console.filename;
@@ -71,10 +73,13 @@ int microvision_main(void)
     C11_Reset();
     ::osd_init_fast_adc();
     tft.init_gametank_dma_buffers();
+
     while (!quit)
     {
         IF_ProcessRotaryControl();
+        piezo.beginFrame(samples_per_frame);
         quit = IF_Render(SYS_Process());
+        piezo.endFrame();
     }
 
     IF_Terminate();

@@ -54,11 +54,9 @@ static BOOL isKeyPressed[KEYCOUNT];                                             
 static int rotaryControl = 0;                                                           // Rotary Control position (0-100)
 static int lastRotaryTimeCheck = 0;                                                     // Time of last check
 
-// static SDL_Surface *overlay;  
 static ScreenBuffer *overlay;                                                          // Overlay bitmap
-// static SDL_Texture *overlayTexture;                                                     // as a texture
 
-static void audioCallback(void *_beeper, uint8_t *_stream, int _length);
+//static void audioCallback(void *_beeper, uint8_t *_stream, int _length);
 
 //*******************************************************************************************************
 //                          Initialise the Interface Layer
@@ -66,34 +64,6 @@ static void audioCallback(void *_beeper, uint8_t *_stream, int _length);
 
 void IF_Initialise(int w,int h)
 {
-    /*
-    char buffer[64];
-    if (SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO)<0)                                     // Initialise SDL
-        exit(fprintf(stderr, "Unable to init SDL: %s\n", SDL_GetError() ));
-    atexit(IF_Terminate);                                                               // Call terminate on the way out.
-    snprintf(buffer, sizeof(buffer), "Microvision Emulator (TMS1100) : Build %d", BUILD);
-    window = SDL_CreateWindow(buffer, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, WIDTH, HEIGHT,0);
-    renderer = SDL_CreateRenderer(window, -1, 0);    
-    SDL_SetRelativeMouseMode(SDL_TRUE);                                                     // Grab mouse events.
-    overlay = NULL;                                                                     // No overlay.
-
-    if (w != 0 && h != 0) {                                                             // Set display size if nonzero
-        widthDisplay = w;heightDisplay = h;
-    }
-
-    #ifdef SOUND
-    SDL_AudioSpec desiredSpec;                                                          // Create an SDL Audio Specification.
-    desiredSpec.freq = 44100;
-    desiredSpec.format = AUDIO_S16SYS;
-    desiredSpec.channels = 1;
-    desiredSpec.samples = 2048;
-    desiredSpec.callback = audioCallback;
-    SDL_AudioSpec obtainedSpec;                                                         // Request the specification.
-    SDL_OpenAudio(&desiredSpec, &obtainedSpec);
-    isSoundOn = FALSE;
-    IF_SetSound(FALSE);                                                                 // Sound off.
-    #endif
-    */
 
 }
 
@@ -154,14 +124,14 @@ BOOL IF_Render(BOOL debugMode)
 //                                Load overlay if there is one.
 //*******************************************************************************************************
 
-void IF_LoadOverlay(char *binFile) {
-    char buffer[128];
-    if (strlen(binFile) < 5) return;                                                    // Must be something.bin at least !
-    strcpy(buffer,binFile);strcpy(buffer+strlen(buffer)-3,"bmp");                       // Create a .bmp file name
-    overlay = NULL;//SDL_LoadBMP(buffer);                                                      // Try to load it.
-    //if (overlay != NULL)
-        //overlayTexture = SDL_CreateTextureFromSurface(renderer,overlay);
-}
+// void IF_LoadOverlay(char *binFile) {
+//     char buffer[128];
+//     if (strlen(binFile) < 5) return;                                                    // Must be something.bin at least !
+//     strcpy(buffer,binFile);strcpy(buffer+strlen(buffer)-3,"bmp");                       // Create a .bmp file name
+//     overlay = NULL;//SDL_LoadBMP(buffer);                                                      // Try to load it.
+//     //if (overlay != NULL)
+//         //overlayTexture = SDL_CreateTextureFromSurface(renderer,overlay);
+// }
 
 //*******************************************************************************************************
 //                                          Render Screen
@@ -201,37 +171,9 @@ void IF_RenderScreen(unsigned char mode) {
 //                      Write Character to screen square (x,y) - 32 x 24
 //*******************************************************************************************************
 
-void IF_Write(int x,int y,char ch,int colour)
-{
-    /*
-    int xCSize = WIDTH / 32;                                                            // Work out character box size.
-    int yCSize = HEIGHT / 23;
-    SDL_Rect rc;
-    rc.x = xCSize * x;rc.y = yCSize * y;                                                // Erase character background.
-    rc.w = xCSize;rc.h = yCSize;
-    SDL_SetRenderDrawColor(renderer,0,0,64,255);
-    SDL_RenderFillRect(renderer,&rc);
-    if (ch <= ' ' || ch > 127) return;                                                  // Don't render control and space.
-    unsigned char *byteData = fontdata + (int)((ch - ' ') * 5);                         // point to the font data
-    int xp,yp,pixel;
-    rc.w = xCSize * 16 / 100;                                                           // Work out pixel sizes
-    rc.h = yCSize * 12 / 100;
-    SDL_SetRenderDrawColor(renderer,(colour & 1) ? 255:0,(colour & 2) ? 255:0,(colour & 4) ? 255:0,255);
-    for (xp = 0;xp < 5;xp++)                                                            // Font data is stored vertically
-    {
-        rc.x = xp * rc.w + x * xCSize;                                                  // Horizontal value
-        pixel = *byteData++;                                                            // Pixel data for vertical line.
-        for (yp = 0;yp < 7;yp++)                                                        // Work through pixels.
-        {
-            if (pixel & (1 << yp))                                                      // Bit 0 is the top pixel, if set.
-            {
-                rc.y = yp * rc.h + y * yCSize;                                          // Vertical value
-                SDL_RenderFillRect(renderer,&rc);                                       // Draw Cell.
-            }
-        }
-    }
-    */
-}
+// void IF_Write(int x,int y,char ch,int colour)
+// {
+// }
 
 //*******************************************************************************************************
 //                              Terminate the interface layer
@@ -263,21 +205,6 @@ BOOL IF_KeyPressed(char ch)
 //                                    Control sound.
 //*******************************************************************************************************
 
-// void IF_SetSound(BOOL isOn)
-// {
-//     if (isSoundOn == isOn) return;                                                      // No status change.
-//     isSoundOn = isOn;                                                                   // Update status
-//     #ifdef SOUND
-//     //SDL_PauseAudio(isOn == 0);                                                          // If sound built in, turn on/off.
-//     #endif
-// }
-
-// void IF_SetPitch(int frequency)
-// {
-//     pitch = frequency;
-//     mv_piezo_hz = pitch;
-// }
-
 void IF_SetSound(BOOL soundOn)
 {
     if (!soundOn) {
@@ -285,38 +212,22 @@ void IF_SetSound(BOOL soundOn)
     }
 }
 
-// void IF_SetPitch(int frequency)
-// {
-
-//     int64_t now = esp_timer_get_time();
-//     if (frequency > 0) {
-//         pitch = frequency;
-//         mv_piezo_hz = frequency;
-//         mv_piezo_hold_until_us = now + 25000; // Minimum 25 ms blip duration
-//     } else if (now >= mv_piezo_hold_until_us) {
-//         pitch = 0;
-//         mv_piezo_hz = 0;
-//     }
-
-// }
-
-
 //*******************************************************************************************************
 //                              Audio Callback Function
 //*******************************************************************************************************
 
-static void audioCallback(void *_beeper, uint8_t *_stream, int _length)
-{
-    //Sint16 *stream = (Sint16*) _stream;                                                 // Pointer to audio data
-    uint16_t *stream = ( uint16_t*) _stream;                                                 // Pointer to audio data
-    int length = _length / 2;                                                           // Length of audio data
-    int i;
-    for (i = 0;i < length;i++)                                                          // Fill buffer with data
-    {
-        stream[i] = (cyclePos > 22050 ? -32767:32767);                                  // Square Wave 
-        cyclePos = (cyclePos + pitch) % 44100;                                  
-    }
-}
+// static void audioCallback(void *_beeper, uint8_t *_stream, int _length)
+// {
+//     //Sint16 *stream = (Sint16*) _stream;                                                 // Pointer to audio data
+//     uint16_t *stream = ( uint16_t*) _stream;                                                 // Pointer to audio data
+//     int length = _length / 2;                                                           // Length of audio data
+//     int i;
+//     for (i = 0;i < length;i++)                                                          // Fill buffer with data
+//     {
+//         stream[i] = (cyclePos > 22050 ? -32767:32767);                                  // Square Wave 
+//         cyclePos = (cyclePos + pitch) % 44100;                                  
+//     }
+// }
 
 //*******************************************************************************************************
 //                  Get Tick Timer - needs about a 20Hz minimum granularity.
@@ -395,10 +306,6 @@ BYTE8 XHWIReadKeypad(int col,int row) {
 //                                          Set Sound Pitch, 0 = Off
 //*******************************************************************************************************
 
-//volatile int mv_piezo_hz = 0;
-
-
-
 void XHWISetPitch(int freq)
 {
     static int last_logged_hz = -1;
@@ -418,24 +325,109 @@ void XHWISetPitch(int freq)
         last_logged_hz = mv_piezo_hz;
     }
 }
-// void XHWISetPitch(int freq)
-// {
-//     if (freq == 0) 
-//         IF_SetSound(FALSE);
-//     else {
-//         IF_SetPitch(freq);
-//         IF_SetSound(TRUE);
-//     }
-// }
 
-// void XHWISetPitch(int freq) {
-//     if (freq == 0) 
-//         IF_SetSound(FALSE);
-//     else {
-//         IF_SetPitch(freq);
-//         IF_SetSound(TRUE);
+extern "C" StreamBufferHandle_t audioStreamBuffer;
+extern "C" volatile int master_volume;
+
+MicrovisionPiezoSynth piezo;
+static int64_t mv_frame_start_us = -1;
+
+void MicrovisionPiezoSynth::init(uint32_t sampleRate) {
+    const float f0 = 2800.0f;
+    const float Q  = 3.5f;
+    const float w0 = 2.0f * (float)M_PI * f0 / (float)sampleRate;
+    const float alpha = sinf(w0) / (2.0f * Q);
+
+    const float a0 = 1.0f + alpha;
+    const float b0 = alpha / a0;
+    const float a1 = (-2.0f * cosf(w0)) / a0;
+    const float a2 = (1.0f - alpha) / a0;
+
+    b0_q14 = (int32_t)lroundf(b0 * 16384.0f);
+    a1_q14 = (int32_t)lroundf(a1 * 16384.0f);
+    a2_q14 = (int32_t)lroundf(a2 * 16384.0f);
+
+    x1 = x2 = 0;
+    y1 = y2 = 0;
+    current_level = 0;
+    sample_cursor = 0;
+    frame_samples = 0;
+    mv_frame_start_us = -1;
+}
+
+void MicrovisionPiezoSynth::beginFrame(int numSamples) {
+    if (numSamples > MAX_FRAME_SAMPLES) numSamples = MAX_FRAME_SAMPLES;
+    frame_samples = numSamples;
+    sample_cursor = 0;
+}
+
+void MicrovisionPiezoSynth::advanceToSample(int targetSample) {
+    if (targetSample > frame_samples) targetSample = frame_samples;
+    if (targetSample <= sample_cursor) return;
+
+    const int32_t vol = master_volume;
+    const int32_t x0  = current_level;
+
+    for (int i = sample_cursor; i < targetSample; i++) {
+        int32_t y0 = (b0_q14 * (x0 - x2) - a1_q14 * y1 - a2_q14 * y2) >> 14;
+        x2 = x1;
+        x1 = x0;
+        y2 = y1;
+        y1 = y0;
+
+        int32_t scaled = (y0 * vol) / 100;
+        if (scaled >  32767) scaled =  32767;
+        if (scaled < -32768) scaled = -32768;
+        frame_buf[i] = (int16_t)scaled;
+    }
+
+    sample_cursor = targetSample;
+}
+
+// void MicrovisionPiezoSynth::endFrame() {
+//     if (frame_samples <= 0) return;
+//     advanceToSample(frame_samples);
+//     xStreamBufferSend(audioStreamBuffer, frame_buf, frame_samples * sizeof(int16_t), portMAX_DELAY);
+
+//     if (mv_frame_start_us >= 0) {
+//         mv_frame_start_us += ((int64_t)frame_samples * 1000000LL) / (int64_t)AUDIO_SAMPLE_RATE;
 //     }
 // }
+void MicrovisionPiezoSynth::endFrame() {
+    if (frame_samples <= 0) return;
+    advanceToSample(frame_samples);
+    xStreamBufferSend(audioStreamBuffer, frame_buf, frame_samples * sizeof(int16_t), 0);
+
+    if (mv_frame_start_us >= 0) {
+        mv_frame_start_us += ((int64_t)frame_samples * 1000000LL) / (int64_t)AUDIO_SAMPLE_RATE;
+    }
+}
+
+extern "C" void mv_piezo_edge(int level, int64_t microseconds) {
+    if (microvision::mv_frame_start_us < 0 ||
+        microseconds < microvision::mv_frame_start_us ||
+        (microseconds - microvision::mv_frame_start_us) > 35000LL) {
+        microvision::mv_frame_start_us = microseconds;
+    }
+
+    int target_sample = (int)(((microseconds - microvision::mv_frame_start_us) *
+                               (int64_t)AUDIO_SAMPLE_RATE) / 1000000LL);
+    microvision::piezo.advanceToSample(target_sample);
+    microvision::piezo.setDifferentialState(level ? 1 : 0);
+}
+
+static int mv_current_target_sample = 0;
+
+extern "C" void mv_piezo_set_pins(int pinA, int pinB) {
+    piezo.advanceToSample(mv_current_target_sample);
+    piezo.setDifferentialState((int8_t)((pinA & 1) - (pinB & 1)));
+}
+
+extern "C" void mv_piezo_sync_cycle(int elapsed_cycles, int total_cycles_per_frame, int samples_per_frame) {
+    if (total_cycles_per_frame <= 0) return;
+    mv_current_target_sample = (int)(((int64_t)elapsed_cycles * samples_per_frame) / total_cycles_per_frame);
+    piezo.advanceToSample(mv_current_target_sample);
+}
 
 //*******************************************************************************************************
 //                              Get Rotary Control Value (-1 if not supported)
