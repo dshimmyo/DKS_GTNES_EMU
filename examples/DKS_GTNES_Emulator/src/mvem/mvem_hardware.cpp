@@ -308,22 +308,25 @@ BYTE8 XHWIReadKeypad(int col,int row) {
 
 void XHWISetPitch(int freq)
 {
-    static int last_logged_hz = -1;
-    int64_t now = esp_timer_get_time();
+    // static int last_logged_hz = -1;
+    // int64_t now = esp_timer_get_time();
 
-    if (freq > 0) {
-        pitch = freq;
-        mv_piezo_hz = freq;
-        mv_piezo_hold_until_us = now + 35000; // Bridge single-frame LCD refresh gaps
-    } else if (now >= mv_piezo_hold_until_us) {
-        pitch = 0;
-        mv_piezo_hz = 0;
-    }
+    // if (freq > 0) {
+    //     pitch = freq;
+    //     mv_piezo_hz = freq;
+    //     mv_piezo_hold_until_us = now + 35000; // Bridge single-frame LCD refresh gaps
+    // } else if (now >= mv_piezo_hold_until_us) {
+    //     pitch = 0;
+    //     mv_piezo_hz = 0;
+    // }
 
-    if (mv_piezo_hz != last_logged_hz) {
-        //Serial.printf("[MVEM PITCH] in=%d mv_piezo_hz=%d\n", freq, mv_piezo_hz);
-        last_logged_hz = mv_piezo_hz;
-    }
+    // if (mv_piezo_hz != last_logged_hz) {
+    //     //Serial.printf("[MVEM PITCH] in=%d mv_piezo_hz=%d\n", freq, mv_piezo_hz);
+    //     last_logged_hz = mv_piezo_hz;
+    // }
+    pitch = freq;
+    mv_piezo_hz = 0; // Disabled so osd.cpp does not mix raw square waves over MicrovisionPiezoSynth
+
 }
 
 extern "C" StreamBufferHandle_t audioStreamBuffer;
@@ -384,19 +387,19 @@ void MicrovisionPiezoSynth::advanceToSample(int targetSample) {
     sample_cursor = targetSample;
 }
 
-// void MicrovisionPiezoSynth::endFrame() {
-//     if (frame_samples <= 0) return;
-//     advanceToSample(frame_samples);
-//     xStreamBufferSend(audioStreamBuffer, frame_buf, frame_samples * sizeof(int16_t), portMAX_DELAY);
-
-//     if (mv_frame_start_us >= 0) {
-//         mv_frame_start_us += ((int64_t)frame_samples * 1000000LL) / (int64_t)AUDIO_SAMPLE_RATE;
-//     }
-// }
 void MicrovisionPiezoSynth::endFrame() {
     if (frame_samples <= 0) return;
     advanceToSample(frame_samples);
-    xStreamBufferSend(audioStreamBuffer, frame_buf, frame_samples * sizeof(int16_t), 0);
+
+    const uint8_t *ptr = (const uint8_t *)frame_buf;
+    size_t remaining = (size_t)frame_samples * sizeof(int16_t);
+    while (remaining > 0) {
+        size_t chunk = (remaining > 256) ? 256 : remaining;
+        size_t sent = xStreamBufferSend(audioStreamBuffer, ptr, chunk, pdMS_TO_TICKS(20));
+        if (sent == 0) break;
+        ptr += sent;
+        remaining -= sent;
+    }
 
     if (mv_frame_start_us >= 0) {
         mv_frame_start_us += ((int64_t)frame_samples * 1000000LL) / (int64_t)AUDIO_SAMPLE_RATE;
