@@ -727,20 +727,20 @@ void clearFullPhysicalScreen(uint16_t color565) {
                     }
                 }
 #endif
-            } //
-            // else {
-            //     // No cell border for 1x or 2x scales
-            //     uint16_t *dst_px = cell_top;
-            //     for (int sx = 0; sx < src_w; sx++) {
-            //         uint16_t px = s_row[sx];
-            //         for (int rx = 0; rx < scale; rx++) {
-            //             *dst_px++ = px;
-            //         }
-            //     }
-            //     for (int ry = 1; ry < scale; ry++) {
-            //         memcpy(cell_top + ry * dst_w, cell_top, dst_row_bytes);
-            //     }
-            // }
+            } 
+            else {
+                // No cell border for 1x or 2x scales
+                uint16_t *dst_px = cell_top;
+                for (int sx = 0; sx < src_w; sx++) {
+                    uint16_t px = s_row[sx];
+                    for (int rx = 0; rx < scale; rx++) {
+                        *dst_px++ = px;
+                    }
+                }
+                for (int ry = 1; ry < scale; ry++) {
+                    memcpy(cell_top + ry * dst_w, cell_top, dst_row_bytes);
+                }
+            }
         }
 
         // Wait for chunk N-1 to finish before queuing chunk N
