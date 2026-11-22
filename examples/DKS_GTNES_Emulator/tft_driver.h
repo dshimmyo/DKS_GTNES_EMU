@@ -695,20 +695,37 @@ void clearFullPhysicalScreen(uint16_t color565) {
                 // Row (scale - 1): copy the top gap line to form the bottom gap of the cell row
                 memcpy(cell_top + (scale - 1) * dst_w, cell_top, dst_row_bytes);
 #if MICROVISION_DROPSHADOW
-                // 10px quadratic penumbra curve (distance 0 = bezel edge -> 9 = 10th pixel inward)
+                // 10px primary penumbra (top & right bezel edges)
                 static const uint16_t shadow_lut[10] = {
                     120, 142, 163, 182, 199, 214, 227, 238, 246, 252
                 };
+                // 5px lighter ambient occlusion (left & bottom bezel edges)
+                static const uint16_t ambient_lut[5] = {
+                    188, 212, 232, 245, 253
+                };
+                const int left_end = (dst_w > 5) ? 5 : dst_w;
                 const int right_start = (dst_w > 10) ? (dst_w - 10) : 0;
+                const int bottom_start = (dst_h > 5) ? (dst_h - 5) : 0;
 
                 for (int ry = 0; ry < scale; ry++) {
                     const int global_y = (src_line + sy) * scale + ry;
                     uint16_t *row_ptr = cell_top + ry * dst_w;
 
+                    uint16_t y_scale = 256;
                     if (global_y < 10) {
-                        const uint16_t top_scale = shadow_lut[global_y];
+                        y_scale = shadow_lut[global_y];
+                    }
+                    if (global_y >= bottom_start) {
+                        const int dist_bottom = dst_h - 1 - global_y;
+                        y_scale = (uint16_t)((y_scale * ambient_lut[dist_bottom]) >> 8);
+                    }
+
+                    if (y_scale < 256) {
                         for (int dx = 0; dx < dst_w; dx++) {
-                            uint16_t s = top_scale;
+                            uint16_t s = y_scale;
+                            if (dx < left_end) {
+                                s = (uint16_t)((s * ambient_lut[dx]) >> 8);
+                            }
                             if (dx >= right_start) {
                                 const int dist_right = dst_w - 1 - dx;
                                 s = (uint16_t)((s * shadow_lut[dist_right]) >> 8);
@@ -717,6 +734,10 @@ void clearFullPhysicalScreen(uint16_t color565) {
                             row_ptr[dx] = scaleRGB565ForDMA(native_px, s, dx, global_y);
                         }
                     } else {
+                        for (int dx = 0; dx < left_end; dx++) {
+                            uint16_t native_px = __builtin_bswap16(row_ptr[dx]);
+                            row_ptr[dx] = scaleRGB565ForDMA(native_px, ambient_lut[dx], dx, global_y);
+                        }
                         for (int dx = right_start; dx < dst_w; dx++) {
                             const int dist_right = dst_w - 1 - dx;
                             uint16_t native_px = __builtin_bswap16(row_ptr[dx]);
