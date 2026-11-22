@@ -143,6 +143,7 @@
 #define PADDLE_ADC_PIN 7 //will be made redundant by adc shift register update
 #define PADDLE_ADC_CHAN ADC_CHANNEL_6 // GPIO 7 corresponds to ADC1 Channel 6 on ESP32-S3
 
+#define MVEM_PIEZO_SIMULATE 1
 #define BLOCK_BUSTER_240 true
-
+#define MVEM_PIEZO_LEVEL 12288//8192;//16384;//4096
 #endif

@@ -46,6 +46,7 @@ static long chargeEndTime = 0L;											// Time when charging ends.
 //static BOOL bOptimisedRendering = FALSE;								// True to use fast rendering.
 
 static void HWITransferAddressedLatchesToLCDScreen();
+extern "C" void mv_piezo_edge(int level, int64_t microseconds);
 
 //*******************************************************************************************************
 //									Get Hardware Interface Status
@@ -241,6 +242,9 @@ void HWISetNotDataClock(int level) {
 //*******************************************************************************************************
 
 void HWISetSpeakerLine(int level,int64_t microseconds) {
+	if (level != levelSoundLine) {
+		mv_piezo_edge(level, microseconds);
+	}
 	if (level != levelSoundLine && level != 0) {						// 0->1 transition on the sound line.
 		if (countLowHighSoundTransition == 0)							// Store in first or last dependent on count.
 			timeFirstLowHighSoundTransition = microseconds;
