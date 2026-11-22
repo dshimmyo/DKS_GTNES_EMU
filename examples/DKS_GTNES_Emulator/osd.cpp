@@ -579,7 +579,7 @@ extern "C" const char *get_selected_game() {
 }
 
 // Private module-scoped variables
-static StreamBufferHandle_t audioStreamBuffer = NULL;
+StreamBufferHandle_t audioStreamBuffer = NULL;
 static TaskHandle_t audioTaskHandle = NULL;
 
 // Background I2S DMA worker pinned to Core 0
@@ -603,6 +603,7 @@ static void audio_task_core0(void *pvParameters) {
       }
     } 
 
+#if !MVEM_PIEZO_SIMULATE
     else if (targetSystem == SYSTEM_MICROVISION) {
         static uint32_t cyclePos = 0;
         int16_t *out = (int16_t *)pcmBuffer;
@@ -625,6 +626,7 @@ static void audio_task_core0(void *pvParameters) {
 
         i2s_write(I2S_NUM_0, out, chunkSamples * sizeof(int16_t), &bytes_written, portMAX_DELAY);
     }
+#endif
 
     else {
       // NES Mode: Original StreamBuffer consumer loop
