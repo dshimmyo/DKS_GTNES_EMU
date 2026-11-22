@@ -702,12 +702,10 @@ void clearFullPhysicalScreen(uint16_t color565) {
                 const int right_start = (dst_w > 10) ? (dst_w - 10) : 0;
 
                 for (int ry = 0; ry < scale; ry++) {
-                    bool has_top_shadow = src_line<=2;//(sy <= 1) && (sy * scale < 10);
-
-                    const int global_y = sy * scale + ry;
+                    const int global_y = (src_line + sy) * scale + ry;
                     uint16_t *row_ptr = cell_top + ry * dst_w;
 
-                    if ( has_top_shadow && global_y < 10) {
+                    if (global_y < 10) {
                         const uint16_t top_scale = shadow_lut[global_y];
                         for (int dx = 0; dx < dst_w; dx++) {
                             uint16_t s = top_scale;
