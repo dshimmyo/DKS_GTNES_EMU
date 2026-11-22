@@ -579,7 +579,7 @@ extern "C" const char *get_selected_game() {
 }
 
 // Private module-scoped variables
-static StreamBufferHandle_t audioStreamBuffer = NULL;
+StreamBufferHandle_t audioStreamBuffer = NULL;
 static TaskHandle_t audioTaskHandle = NULL;
 
 // Background I2S DMA worker pinned to Core 0
