@@ -613,6 +613,24 @@ void clearFullPhysicalScreen(uint16_t color565) {
         }
     }
 
+    // Takes a native RGB565 pixel and screen coordinates (x, y), returning a
+    // byte-swapped RGB565 pixel ready for the SPI/DMA framebuffer.
+    // scale: 0 = pure black, 256 = full original brightness.
+    static inline uint16_t scaleRGB565ForDMA(uint16_t rgb565, uint16_t scale, int x, int y) {
+        static const uint8_t bayer2x2[2][2] = {
+            {  64, 192 },
+            { 255, 128 }
+        };
+        const uint32_t dither = bayer2x2[y & 1][x & 1];
+
+        uint32_t r = (((rgb565 >> 11) & 0x1F) * scale + dither) >> 8;
+        uint32_t g = (((rgb565 >> 5)  & 0x3F) * scale + dither) >> 8;
+        uint32_t b = (( rgb565        & 0x1F) * scale + dither) >> 8;
+
+        uint16_t packed = (uint16_t)((r << 11) | (g << 5) | b);
+        return __builtin_bswap16(packed);
+    }
+
     void pushImageMicroVisionScaled(int dst_x, int dst_y, int src_w, int src_h, const uint16_t *src, int scale=15, bool a = true, bool b = true) {
     // Point directly to the TFT class's pre-existing internal DMA ping-pong buffers
     // (up to 30,720 bytes per buffer)
@@ -676,19 +694,53 @@ void clearFullPhysicalScreen(uint16_t color565) {
 
                 // Row (scale - 1): copy the top gap line to form the bottom gap of the cell row
                 memcpy(cell_top + (scale - 1) * dst_w, cell_top, dst_row_bytes);
-            } else {
-                // No cell border for 1x or 2x scales
-                uint16_t *dst_px = cell_top;
-                for (int sx = 0; sx < src_w; sx++) {
-                    uint16_t px = s_row[sx];
-                    for (int rx = 0; rx < scale; rx++) {
-                        *dst_px++ = px;
+#if MICROVISION_DROPSHADOW
+                // 10px quadratic penumbra curve (distance 0 = bezel edge -> 9 = 10th pixel inward)
+                static const uint16_t shadow_lut[10] = {
+                    120, 142, 163, 182, 199, 214, 227, 238, 246, 252
+                };
+                const int right_start = (dst_w > 10) ? (dst_w - 10) : 0;
+
+                for (int ry = 0; ry < scale; ry++) {
+                    bool has_top_shadow = src_line<=2;//(sy <= 1) && (sy * scale < 10);
+
+                    const int global_y = sy * scale + ry;
+                    uint16_t *row_ptr = cell_top + ry * dst_w;
+
+                    if ( has_top_shadow && global_y < 10) {
+                        const uint16_t top_scale = shadow_lut[global_y];
+                        for (int dx = 0; dx < dst_w; dx++) {
+                            uint16_t s = top_scale;
+                            if (dx >= right_start) {
+                                const int dist_right = dst_w - 1 - dx;
+                                s = (uint16_t)((s * shadow_lut[dist_right]) >> 8);
+                            }
+                            uint16_t native_px = __builtin_bswap16(row_ptr[dx]);
+                            row_ptr[dx] = scaleRGB565ForDMA(native_px, s, dx, global_y);
+                        }
+                    } else {
+                        for (int dx = right_start; dx < dst_w; dx++) {
+                            const int dist_right = dst_w - 1 - dx;
+                            uint16_t native_px = __builtin_bswap16(row_ptr[dx]);
+                            row_ptr[dx] = scaleRGB565ForDMA(native_px, shadow_lut[dist_right], dx, global_y);
+                        }
                     }
                 }
-                for (int ry = 1; ry < scale; ry++) {
-                    memcpy(cell_top + ry * dst_w, cell_top, dst_row_bytes);
-                }
-            }
+#endif
+            } //
+            // else {
+            //     // No cell border for 1x or 2x scales
+            //     uint16_t *dst_px = cell_top;
+            //     for (int sx = 0; sx < src_w; sx++) {
+            //         uint16_t px = s_row[sx];
+            //         for (int rx = 0; rx < scale; rx++) {
+            //             *dst_px++ = px;
+            //         }
+            //     }
+            //     for (int ry = 1; ry < scale; ry++) {
+            //         memcpy(cell_top + ry * dst_w, cell_top, dst_row_bytes);
+            //     }
+            // }
         }
 
         // Wait for chunk N-1 to finish before queuing chunk N
