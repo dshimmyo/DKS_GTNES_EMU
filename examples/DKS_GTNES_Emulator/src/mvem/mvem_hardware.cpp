@@ -64,10 +64,10 @@ static void audioCallback(void *_beeper, uint8_t *_stream, int _length);
 //                          Initialise the Interface Layer
 //*******************************************************************************************************
 
-void IF_Initialise(int w,int h)
-{
+// void IF_Initialise(int w,int h)
+// {
 
-}
+// }
 
 //*******************************************************************************************************
 //                      Render the interface layer - in debug mode, or not

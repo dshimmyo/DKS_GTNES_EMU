@@ -47,9 +47,9 @@ int microvision_main(void)
     int w = 0, h = 0;
     mv_frame_in_flight = false;
 
-#if !MVEM_PIEZO_SIMULATE
-    IF_Initialise(w, h);
-#endif
+// #if !MVEM_PIEZO_SIMULATE
+//     IF_Initialise(w, h);
+// #endif
     if (osd_gametank_init_sound() != 0) Serial.println("[OSD] Microvision Sound Init FAILED"); 
 #if MVEM_PIEZO_SIMULATE
     piezo.init(AUDIO_SAMPLE_RATE);

@@ -53,7 +53,8 @@ typedef struct sndinfo_s
 typedef enum {
     SYSTEM_NES,
     SYSTEM_GAMETANK,
-    SYSTEM_MICROVISION
+    SYSTEM_MICROVISION,
+    SYSTEM_ATARI2600
 } ActiveSystem;
 
 // Declare extern using the defined type

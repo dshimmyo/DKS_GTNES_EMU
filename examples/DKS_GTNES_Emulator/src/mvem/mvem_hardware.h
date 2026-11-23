@@ -20,7 +20,7 @@
 
 namespace microvision {
 
-void IF_Initialise(int w,int h);
+//void IF_Initialise(int w,int h);
 BOOL IF_Render(BOOL debugMode);
 void IF_Terminate(void);
 //void IF_Write(int x,int y,char ch,int colour);

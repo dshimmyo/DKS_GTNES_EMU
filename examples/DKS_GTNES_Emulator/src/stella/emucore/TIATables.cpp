@@ -16,13 +16,22 @@
 //
 // $Id: TIATables.cxx 2838 2014-01-17 23:34:03Z stephena $
 //============================================================================
-
+#include <esp_attr.h>
 #include "bspf.h"
 #include "TIATables.h"
+#include <esp_heap_caps.h>
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 void TIATables::computeAllTables()
 {
+  if (!PxMask) {
+    PxMask         = (uint8_t  (*)[8][320])   heap_caps_calloc(1, sizeof(uint8_t[2][8][320]),   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    MxMask         = (uint8_t  (*)[5][320])   heap_caps_calloc(1, sizeof(uint8_t[8][5][320]),   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    BLMask         = (uint8_t  (*)[320])      heap_caps_calloc(1, sizeof(uint8_t[4][320]),      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    PFMask         = (uint32_t (*)[160])      heap_caps_calloc(1, sizeof(uint32_t[2][160]),     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    PxPosResetWhen = (int8_t   (*)[160][160]) heap_caps_calloc(1, sizeof(int8_t[8][160][160]),  MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  }
+
   memset(DisabledMask, 0, 640);
   buildCollisionMaskTable();
   buildPxMaskTable();
@@ -698,17 +707,17 @@ const int32_t TIATables::CompleteMotion[76][16] = {
 };
 #endif
 
-// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-uint8_t TIATables::PxMask[2][8][320];
+// // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+// EXT_RAM_BSS_ATTR uint8_t TIATables::PxMask[2][8][320];
 
-// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-uint8_t TIATables::MxMask[8][5][320];
+// // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+// EXT_RAM_BSS_ATTR uint8_t TIATables::MxMask[8][5][320];
 
-// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-uint8_t TIATables::BLMask[4][320];
+// // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+// EXT_RAM_BSS_ATTR uint8_t TIATables::BLMask[4][320];
 
-// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-uint32_t TIATables::PFMask[2][160];
+// // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+// EXT_RAM_BSS_ATTR uint32_t TIATables::PFMask[2][160];
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 uint8_t TIATables::GRPReflect[256];
@@ -720,4 +729,10 @@ uint16_t TIATables::CollisionMask[64];
 uint8_t TIATables::DisabledMask[640];
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-int8_t TIATables::PxPosResetWhen[8][160][160];
+// EXT_RAM_BSS_ATTR int8_t TIATables::PxPosResetWhen[8][160][160];
+
+uint8_t  (*TIATables::PxMask)[8][320]           = nullptr;
+uint8_t  (*TIATables::MxMask)[5][320]           = nullptr;
+uint8_t  (*TIATables::BLMask)[320]              = nullptr;
+uint32_t (*TIATables::PFMask)[160]              = nullptr;
+int8_t   (*TIATables::PxPosResetWhen)[160][160] = nullptr;

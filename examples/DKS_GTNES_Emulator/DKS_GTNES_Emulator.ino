@@ -2,6 +2,7 @@
 // Enable OPI PSRAM (critical for your N16R8 board memory mapping).
 // Set USB CDC On Boot to Enabled so you get serial output for debugging.
 // use usb otg port, usb cdc on boot enabled, usb mode hardware cdc and jtag, upload mode uart0
+// In Arduino IDE, open Tools → Partition Scheme and select Huge APP (3MB No OTA/1MB SPIFFS).
 #include <Arduino.h>
 #include <SPI.h>
 #include "hw_config.h"
@@ -19,13 +20,15 @@
 #include "osd.h"
 #include "src/gametank/gametank_gte.h"
 #include "src/mvem/mvem_main.h"
+#include "atari_hal.h"
 
 // Stringification helper macros
 #define STR_HELPER(x) #x
 #define STR(x) STR_HELPER(x)
 
 TFTDriver tft;
-static bool emergencyRestart = false;
+//static bool emergencyRestart = false;
+volatile bool emergencyRestart = false;
 
 extern void setup_controller();
 extern "C" int nofrendo_main(int argc, char* argv[]);
@@ -51,6 +54,9 @@ void emulator_task(void *pvParameters) {
       gametank::gametank_main();
     } else if (system == SYSTEM_MICROVISION) {
       microvision::microvision_main();
+    } 
+    else if (system == SYSTEM_ATARI2600) {
+      atari2600::atari2600_main();
     }
   // If nofrendo_main ever exits, clean up the FreeRTOS task
   emergencyRestart = true;
@@ -180,6 +186,13 @@ void setup() {
     microvision::microvision_console.nextfilename = rom_file;
     microvision::microvision_console.nexttype = microvision::MVEM_SYSTEM_MICROVISION;
     targetSystem = SYSTEM_MICROVISION;
+  }
+  else if (((String) rom_file).endsWith(".a26")) {
+    Serial.println("Atari 2600 Game Selected!");
+    //atari2600::console.filename = rom_file;
+    //atari2600::console.nextfilename = rom_file;
+    //atari2600::console.nexttype = microvision::MVEM_SYSTEM_MICROVISION;
+    targetSystem = SYSTEM_ATARI2600;
   }
   else
   {

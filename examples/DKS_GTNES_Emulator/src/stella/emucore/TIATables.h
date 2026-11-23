@@ -145,22 +145,26 @@ class TIATables
 
     // Player mask table
     // [suppress mode][nusiz][pixel]
-    static uint8_t PxMask[2][8][320];
+    //static uint8_t PxMask[2][8][320];
+    static uint8_t  (*PxMask)[8][320];
 
     // Missle mask table (entries are true or false)
     // [number][size][pixel]
     // There are actually only 4 possible size combinations on a real system
     // The fifth size is used for simulating the starfield effect in
     // Cosmic Ark and Stay Frosty
-    static uint8_t MxMask[8][5][320];
+    //static uint8_t MxMask[8][5][320];
+    static uint8_t  (*MxMask)[5][320];
 
     // Ball mask table (entries are true or false)
     // [size][pixel]
-    static uint8_t BLMask[4][320];
+    //static uint8_t BLMask[4][320];
+    static uint8_t  (*BLMask)[320];
 
     // Playfield mask table for reflected and non-reflected playfields
     // [reflect, pixel]
-    static uint32_t PFMask[2][160];
+    //static uint32_t PFMask[2][160];
+    static uint32_t (*PFMask)[160];
 
     // A mask table which can be used when an object is disabled
     static uint8_t DisabledMask[640];
@@ -185,8 +189,9 @@ class TIATables
 
     // Indicates if player is being reset during delay, display or other times
     // [nusiz][old pixel][new pixel]
-    static int8_t PxPosResetWhen[8][160][160];
-
+    //static int8_t PxPosResetWhen[8][160][160];
+    static int8_t   (*PxPosResetWhen)[160][160];
+    
   private:
     // Compute the collision decode table
     static void buildCollisionMaskTable();

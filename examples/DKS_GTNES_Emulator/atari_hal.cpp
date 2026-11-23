@@ -16,14 +16,23 @@
 #include "src/stella/emucore/Stubs.h"
 #include "hw_config.h"
 #include "osd.h"
+#include "tft_driver.h"
 
 // --- Host globals from your main sketch ---
 extern StreamBufferHandle_t audioStreamBuffer;
 extern volatile int master_volume;
 extern const char *rom_file;
 extern volatile bool emergencyRestart;
-extern int hw_controller_state;
-extern uint8_t read_internal_adc_vaus();
+extern "C" int hw_controller_state;
+extern "C" uint8_t read_internal_adc_vaus();
+extern "C" TFTDriver tft;
+
+extern "C" {
+void*   rfopen(const char *path, const char *mode) { (void)path; (void)mode; return nullptr; }
+int     rfclose(void *stream) { (void)stream; return 0; }
+int64_t rfseek(void *stream, int64_t offset, int origin) { (void)stream; (void)offset; (void)origin; return -1; }
+int64_t rfread(void *stream, void *s, uint64_t len) { (void)stream; (void)s; (void)len; return 0; }
+}
 
 // Replace or implement this wrapper to push a 320-pixel-wide byte-swapped RGB565
 // buffer of `height` lines centered vertically at y = (240 - height) / 2.
@@ -33,7 +42,7 @@ extern void pushAtariFrameToDisplay(const uint16_t *rgb565_320w, int height);
 static Console   *console   = nullptr;
 static Cartridge *cartridge = nullptr;
 static Settings  *settings  = nullptr;
-static OSystem    osystem;
+static OSystem  *osystem     = nullptr;
 
 static Controller::Type left_controller_type  = Controller::Joystick;
 static Controller::Type right_controller_type = Controller::Joystick;
@@ -89,10 +98,10 @@ static void init_controllers()
 
 static void update_input()
 {
-    Event &ev = osystem.eventHandler().event();
+    Event &ev = osystem->eventHandler().event();
 
     int hw_buttons = hw_controller_state;
-    uint8_t raw8bitPaddle = read_internal_adc_vaus();
+    uint8_t raw8bitPaddle = ::read_internal_adc_vaus();
 
     bool btn_up     = hw_buttons & NES_UP;
     bool btn_down   = hw_buttons & NES_DOWN;
@@ -136,6 +145,28 @@ static void update_input()
     console->switches().update();
 }
 
+void pushAtariFrameToDisplay(const uint16_t *frame, int height)
+{
+    if (!frame || height <= 0) return;
+
+    const int screen_w = 320;
+    const int screen_h = 240;
+    int dst_y = 0;
+
+    if (height > screen_h) {
+        // Crop top/bottom equally if a PAL ROM outputs > 240 lines
+        int crop_top = (height - screen_h) / 2;
+        frame += crop_top * screen_w;
+        height = screen_h;
+    } else {
+        // Center 210-line NTSC vertically (dst_y = 15)
+        dst_y = (screen_h - height) / 2;
+    }
+
+    // Replace with the exact DMA push call your NES/GameTank core uses for pre-swapped RGB565
+    tft.pushImage(0, dst_y, screen_w, height, frame);
+}
+
 static void render_video_2x()
 {
     TIA &tia = console->tia();
@@ -174,7 +205,7 @@ static void process_audio_frame()
     if (tia_samples > MAX_TIA_SAMPLES) tia_samples = MAX_TIA_SAMPLES;
 
     // Generate 31,400 Hz interleaved stereo PCM from TIA
-    osystem.sound().processFragment(tiaStereoBuf, tia_samples);
+    osystem->sound().processFragment(tiaStereoBuf, tia_samples);
 
     // Resample 31,400 Hz stereo -> AUDIO_SAMPLE_RATE mono, apply DC-block + master_volume
     uint32_t out_samples = ((uint32_t)AUDIO_SAMPLE_RATE * fps_den) / fps_num;
@@ -254,26 +285,39 @@ void atari2600_main()
     f.read(rom_data, rom_size);
     f.close();
 
-    rgb565Frame = (uint16_t *)ps_malloc(320 * ATARI_MAX_LINES * sizeof(uint16_t));
-    if (!rgb565Frame) rgb565Frame = (uint16_t *)malloc(320 * ATARI_MAX_LINES * sizeof(uint16_t));
+    // rgb565Frame = (uint16_t *)ps_malloc(320 * ATARI_MAX_LINES * sizeof(uint16_t));
+    // if (!rgb565Frame) rgb565Frame = (uint16_t *)malloc(320 * ATARI_MAX_LINES * sizeof(uint16_t));
+    // if (!rgb565Frame) {
+    //     free(rom_data);
+    //     return;
+    // }
+    // rgb565Frame = (uint16_t *)heap_caps_malloc(
+    //     320 * ATARI_MAX_LINES * sizeof(uint16_t),
+    //     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT
+    // );
     if (!rgb565Frame) {
-        free(rom_data);
-        return;
+        rgb565Frame = (uint16_t *)heap_caps_malloc(
+            320 * ATARI_MAX_LINES * sizeof(uint16_t),
+            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT
+        );
     }
+
+    osystem = new OSystem();
 
     string cartMD5 = MD5(rom_data, (uint32_t)rom_size);
     Properties props;
-    osystem.propSet().getMD5(cartMD5, props);
+    osystem->propSet().getMD5(cartMD5, props);
 
     string cartType = props.get(Cartridge_Type);
     string cartId;
-    settings = new Settings(&osystem);
+    settings = new Settings(osystem);
     settings->setValue("romloadcount", false);
     settings->setValue("palette", "standard");
 
     string cartPath(rom_file);
-    cartridge = Cartridge::create(rom_data, (uint32_t)rom_size, cartMD5,
-                                  cartType, cartId, osystem, *settings, cartPath);
+    std::string md5 = MD5((const uint8_t *)rom_data, (uint32_t)rom_size);
+    cartridge = Cartridge::create((const uint8_t *)rom_data, (uint32_t)rom_size, md5,
+                                  cartType, cartId, *osystem, *settings, cartPath);
     free(rom_data);
 
     if (!cartridge) {
@@ -282,11 +326,13 @@ void atari2600_main()
         return;
     }
 
-    console = new Console(&osystem, cartridge, props);
-    osystem.myConsole = console;
+    console = new Console(osystem, cartridge, props);
+    osystem->myConsole = console;
 
     console->initializeVideo();
     console->initializeAudio();
+    ::tft.gametank_set_16bit_mode();
+    ::tft.init_gametank_dma_buffers();
     dc_block_reset();
     init_controllers();
 
