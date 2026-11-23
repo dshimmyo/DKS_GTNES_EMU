@@ -21,8 +21,6 @@ uint8_t mv_raw[256] = {0};
 
 namespace microvision {
 
-#define LATENCY 	(30) 												// (50) LCD latency in milliseconds.
-
 static BYTE8 dataLine = 0;												// D0-D3 Status
 static BYTE8 latchPulse = 0;											// Latch Pulse line
 static BYTE8 notDataClock = 0;											// Current Data Clock line
@@ -30,8 +28,7 @@ static BYTE8 addressedLatchCounter = 0; 								// 3 bit Addressed Latch counter
 static BYTE8 addressedLatches[8] = { 0 };								// 8 x 4 bit Addressed Latches
 static BYTE8 polarity = 0;												// LCD Polarity
 static WORD16 lcdDisplay[16] = { 0 } ;									// LCD Display, 0 = top row, MSB = left pixel
-static short lcdDisplayLatency[16*16] = { 0 };							// Time left for each row (pixel) before latency clears pixels.
-																		// should be done on a pixel basis really (!)
+
 static BYTE8 latchUpdateCount = 0;										// No. of times latches have been updated this frame.
 
 static int polaritySwitchCount = 0;										// Number of polarity switches
@@ -72,42 +69,26 @@ extern volatile uint64_t mv_emu_sub_us;
 extern volatile uint32_t mv_sub_us_per_inst;
 extern volatile uint32_t mv_frame_inst_count;
 void HWISynchronise(int framesPerSecond) {
-	int row,col;
 	short elapsedTime = 1000/framesPerSecond;							// Elapsed time in ms this frame.
 	elapsedMilliseconds += elapsedTime;									// Update the timer
 	XHWISynchronise(elapsedTime);										// Synchronise the system.
 
-	//
-	// Process LCD latency. This should really be done on a pixel by pixel basis, but a row basis is
-	// reasonable approximation and more efficient. It will work fine provided there is a typical 
-	// 'update the screen loop' running.
-	//
-
-	if (latchUpdateCount == 0) { 										// If no latch updates, then don't
-		elapsedTime = 0;												// reduce the latency as the LCD driver
-	}																	// will refresh it.
-
+	if (latchUpdateCount > 0) {
 	memset(mv_raw, 0, sizeof(mv_raw));
-
-	for (row = 0;row < 16;row++) {										// Check for LCD latency
+	for (int row = 0; row < 16; row++) {
+		uint16_t row_bits = lcdDisplay[row];
+		if (row_bits != 0) {
 			int rm = row * 16;
-			if (lcdDisplay[row] != 0) {									// Optimisation, don't if all pixels are off.
-				for (col = 0;col < 16;col++) { 							// Process latency on each pixel individually.
-					uint16_t mask = (uint16_t)(0x8000 >> col);
-					if (lcdDisplay[row] & mask) {
-						mv_raw[rm+col] = 1;
-					}
-					if (lcdDisplayLatency[rm+col] >= 0) {
-						lcdDisplayLatency[rm+col] -= elapsedTime;
-						if (lcdDisplayLatency[rm+col] <= 0) { 			// Pixel off due to latency time elapsed.
-							lcdDisplayLatency[rm+col] = 0;
-							lcdDisplay[row] &= (mask ^ 0xFFFF);
-						}
-					}
+			for (int col = 0; col < 16; col++) {
+				if (row_bits & (0x8000 >> col)) {
+					mv_raw[rm + col] = 1;
 				}
 			}
+			lcdDisplay[row] = 0;
+		}
 	}
 	latchUpdateCount = 0; 												// Clear the count of latch updates.
+}
 
 	if (countLowHighSoundTransition >= 2) {
 		int64_t us = timeLastLowHighSoundTransition - timeFirstLowHighSoundTransition;
@@ -119,7 +100,6 @@ void HWISynchronise(int framesPerSecond) {
 		XHWISetPitch(0);
 	}
 	countLowHighSoundTransition = 0;
-
 }
 
 //*******************************************************************************************************
@@ -127,37 +107,20 @@ void HWISynchronise(int framesPerSecond) {
 //*******************************************************************************************************
 
 static void HWITransferAddressedLatchesToLCDScreen() {
-
-	// #ifdef ARDUINO
-	// bOptimisedRendering = TRUE;
-	// #endif
-
 	WORD16 rowData = (addressedLatches[0] << 12) | 						// Get row data as a 16 bit value
 					(addressedLatches[1] << 8) | (addressedLatches[2] << 4) | (addressedLatches[3]);
 	WORD16 colData = (addressedLatches[4] << 12) | 						// Get col data as a 16 bit value
 					(addressedLatches[5] << 8) | (addressedLatches[6] << 4) | (addressedLatches[7]);
 
-	latchUpdateCount++; 												// The laatches have been transferred.
+	latchUpdateCount++; 												// The latches have been transferred.
 	if (rowData == 0 || colData == 0) return;							// Has to be at least one bit on in each.
 
 	int row = 0;
 	while (rowData != 0) {												// Bit shift through the rows
 		ASSERT(RANGE(row,0,15));
 		if (rowData & 0x8000) {											// If the MSB is set
-			// if (bOptimisedRendering) {
-			// 	lcdDisplay[row] = colData;								// Copy the column data into the current row
-			// 	lcdDisplayLatency[row] = LATENCY;						// Set the LCD latency - how long it stays on for.
-			// } else {
-				lcdDisplay[row] |= colData; 							// Slow pixel based latency.
-				int c = colData;										// Copy Latency value where all the pixels are set.
-				int p = row * 16;
-				while (c != 0) {
-					if (c & 0x8000) lcdDisplayLatency[p] = LATENCY;
-					c = (c << 1) & 0xFFFF;
-					p++;
-				}
-			// }
-		}																// done at row level for efficiency.
+			lcdDisplay[row] |= colData;
+		}
 		rowData = (rowData << 1) & 0xFFFF;								// Bit shift for the next row
 		row++;
 	}
