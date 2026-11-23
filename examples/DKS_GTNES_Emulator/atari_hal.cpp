@@ -15,12 +15,15 @@
 #include "src/stella/emucore/Version.h"
 #include "src/stella/emucore/Stubs.h"
 #include "hw_config.h"
+#include "osd.h"
 
 // --- Host globals from your main sketch ---
 extern StreamBufferHandle_t audioStreamBuffer;
 extern volatile int master_volume;
 extern const char *rom_file;
 extern volatile bool emergencyRestart;
+extern int hw_controller_state;
+extern uint8_t read_internal_adc_vaus();
 
 // Replace or implement this wrapper to push a 320-pixel-wide byte-swapped RGB565
 // buffer of `height` lines centered vertically at y = (240 - height) / 2.
@@ -88,32 +91,36 @@ static void update_input()
 {
     Event &ev = osystem.eventHandler().event();
 
-    // TODO: Read your handheld buttons and optional analog paddle ADC (0..4095) here:
-    bool btn_up     = false;
-    bool btn_down   = false;
-    bool btn_left   = false;
-    bool btn_right  = false;
-    bool btn_fire   = false; // A / B button
-    bool btn_select = false; // SELECT -> 2600 Game Select
-    bool btn_reset  = false; // START  -> 2600 Game Reset
-    int  paddle_adc = -1;    // Set to 0..4095 when analog paddle is active, or -1 if unused
+    int hw_buttons = hw_controller_state;
+    uint8_t raw8bitPaddle = read_internal_adc_vaus();
+
+    bool btn_up     = hw_buttons & NES_UP;
+    bool btn_down   = hw_buttons & NES_DOWN;
+    bool btn_left   = hw_buttons & NES_LEFT;
+    bool btn_right  = hw_buttons & NES_RIGHT;
+    bool btn_fire   = hw_buttons & (NES_A | NES_B);
+    bool btn_select = hw_buttons & NES_SELECT; // SELECT -> 2600 Game Select
+    bool btn_reset  = hw_buttons & NES_START;  // START  -> 2600 Game Reset
+    //int  paddle_adc = ((int) raw8bitPaddle) << 4;//-1;    // Set to 0..4095 when analog paddle is active, or -1 if unused
+    int  paddle_adc = (int)raw8bitPaddle;       // 0..255 when analog paddle is active, or -1 if unused
 
     // Console switches
     ev.set(Event::ConsoleSelect, btn_select ? 1 : 0);
     ev.set(Event::ConsoleReset,  btn_reset  ? 1 : 0);
 
     if (left_controller_type == Controller::Paddles) {
-        // Digital D-pad fallback for paddle games
-        ev.set(Event::PaddleZeroDecrease, btn_left  ? 1 : 0);
-        ev.set(Event::PaddleZeroIncrease, btn_right ? 1 : 0);
         ev.set(swap_paddles ? Event::PaddleOneFire : Event::PaddleZeroFire, btn_fire ? 1 : 0);
 
-        // Direct absolute Stelladaptor axis (-32767..32767) when analog pot is read
         if (paddle_adc >= 0) {
-            int32_t sa_val = ((int32_t)paddle_adc * 65534L) / 4095L - 32767L;
+            // Direct absolute Stelladaptor axis (-32767..32767) when analog pot is read
+            int32_t sa_val = ((int32_t)paddle_adc * 65534L) / 255L - 32767L;
             if (sa_val >  32767) sa_val =  32767;
             if (sa_val < -32767) sa_val = -32767;
             ev.set(swap_paddles ? Event::SALeftAxis1Value : Event::SALeftAxis0Value, sa_val);
+        } else {
+            // Digital D-pad fallback when no analog paddle is active
+            ev.set(swap_paddles ? Event::PaddleOneDecrease : Event::PaddleZeroDecrease, btn_left  ? 1 : 0);
+            ev.set(swap_paddles ? Event::PaddleOneIncrease : Event::PaddleZeroIncrease, btn_right ? 1 : 0);
         }
     } else {
         // Standard Atari 2600 Joystick (Left Port)
