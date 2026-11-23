@@ -93,7 +93,7 @@ BOOL IF_Render(BOOL debugMode)
     IF_RenderScreen(debugMode);
     int hw_buttons = hw_controller_state;//gamepad is always polled by osd
     uint16_t mask = 0;
-    uint8_t paddle_val = map_range(read_internal_adc_vaus(), 64, 192, 0, 100 );//inMin and inMax are 8-bit
+    uint8_t paddle_val = map_range(read_internal_adc_vaus(), MICROVISION_PADDLE_INMIN, MICROVISION_PADDLE_INMAX, 0, 100 );//inMin and inMax are 8-bit
     //uint8_t scaled_paddle = paddle_val;//(paddle_val * 100) / 256;
     //if (scaled_paddle < 0) scaled_paddle = 0;
     //if (scaled_paddle > 100) scaled_paddle = 100;
