@@ -1113,6 +1113,28 @@ void vid_flush() {
     xQueueOverwrite(hardwareQueue, &payload);
 }
 
+static uint8_t lcd_charge[256] = {0};
+static uint16_t mv_lcd_buf[256];
+
+void refreshMicroVisionLCD(int dst_x, int dst_y, int scale) {
+    for (int i = 0; i < 256; i++) {
+        if (mv_raw[i]) {
+            // Fast rise when segment is energized
+            int c = lcd_charge[i] + 180;
+            lcd_charge[i] = (c > 255) ? 255 : c;
+        } else {
+            // Smooth exponential fade when segment turns off
+            lcd_charge[i] = (lcd_charge[i] * 140) >> 8;//was 210) >> 8;//try 165, 140
+        }
+
+        // Map charge (0..255) to brightness scale (256 = 0xBDF7 background, 16 = dark ink)
+        uint16_t brightness = 256 - ((lcd_charge[i] * 240) >> 8);
+        mv_lcd_buf[i] = scaleRGB565ForDMA(0xBDF7, brightness, i & 15, i >> 4);
+    }
+
+    tft.pushImageMicroVisionScaled(dst_x, dst_y, 16, 16, mv_lcd_buf, scale);
+}
+
 static bool resetComboHeld = false;
 static uint32_t resetComboStartMs = 0;
 
@@ -1150,14 +1172,15 @@ void hardware_worker_task(void* pvParameters) {
                       logged_first_mv_frame = true;
                   }
 #if BLOCK_BUSTER_240
-                  tft.pushImageMicroVisionScaled(
-                      72,//(320-176)>>1,//(320 - (16*11))>>1,//payload.x,
-                      32,//(240-176)>>1,//,payload.y,
-                      payload.width,
-                      payload.height,
-                      (const uint16_t *)payload.buffer,
-                      11
-                  );
+                  // tft.pushImageMicroVisionScaled(
+                  //     72,//(320-176)>>1,//(320 - (16*11))>>1,//payload.x,
+                  //     32,//(240-176)>>1,//,payload.y,
+                  //     payload.width,
+                  //     payload.height,
+                  //     (const uint16_t *)payload.buffer,
+                  //     11
+                  // );
+                  refreshMicroVisionLCD(72,32,11);
 #else
                   tft.pushImageMicroVisionScaled(
                       payload.x,
@@ -1166,6 +1189,8 @@ void hardware_worker_task(void* pvParameters) {
                       payload.height,
                       (const uint16_t *)payload.buffer
                   );
+                  refreshMicroVisionLCD(payload.x,payload.y,11);
+
 #endif
                   mv_frame_in_flight = false;
               }

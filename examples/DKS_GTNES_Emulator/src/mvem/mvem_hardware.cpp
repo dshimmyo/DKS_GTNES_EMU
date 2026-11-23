@@ -444,7 +444,17 @@ void MicrovisionPiezoSynth::endFrame() {
         remaining -= sent;
     }
 }
-
+void MicrovisionPiezoSynth::sendAudioSlice(int startSample, int count) {
+    const uint8_t *ptr = (const uint8_t *)(frame_buf + startSample);
+    size_t remaining = (size_t)count * sizeof(int16_t);
+    while (remaining > 0) {
+        size_t chunk = (remaining > 256) ? 256 : remaining;
+        size_t sent = xStreamBufferSend(audioStreamBuffer, ptr, chunk, portMAX_DELAY);
+        if (sent == 0) break;
+        ptr += sent;
+        remaining -= sent;
+    }
+}
 
 //*******************************************************************************************************
 //                              Get Rotary Control Value (-1 if not supported)

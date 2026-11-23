@@ -48,6 +48,7 @@ public:
         current_level = (int32_t)diffState * MVEM_PIEZO_LEVEL;//12288;//8192;//16384;//4096
     }
     void endFrame();
+    void sendAudioSlice(int startSample, int count);
 
 private:
     static constexpr int MAX_FRAME_SAMPLES = 2048;

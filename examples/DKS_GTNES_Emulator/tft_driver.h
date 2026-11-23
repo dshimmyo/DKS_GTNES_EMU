@@ -137,6 +137,25 @@ static const uint8_t font_5x7[] PROGMEM = {
 };
 
 extern spi_device_handle_t spi_handle; // Declared here, instantiated in tft_driver.cpp or main sketch
+extern uint8_t mv_raw[256]; //for microvision data
+
+// Takes a native RGB565 pixel and screen coordinates (x, y), returning a
+// byte-swapped RGB565 pixel ready for the SPI/DMA framebuffer.
+// scale: 0 = pure black, 256 = full original brightness.
+static inline uint16_t scaleRGB565ForDMA(uint16_t rgb565, uint16_t scale, int x, int y) {
+    static const uint8_t bayer2x2[2][2] = {
+        {  64, 192 },
+        { 255, 128 }
+    };
+    const uint32_t dither = bayer2x2[y & 1][x & 1];
+
+    uint32_t r = (((rgb565 >> 11) & 0x1F) * scale + dither) >> 8;
+    uint32_t g = (((rgb565 >> 5)  & 0x3F) * scale + dither) >> 8;
+    uint32_t b = (( rgb565        & 0x1F) * scale + dither) >> 8;
+
+    uint16_t packed = (uint16_t)((r << 11) | (g << 5) | b);
+    return __builtin_bswap16(packed);
+}
 
 class TFTDriver {
 private:
@@ -611,24 +630,6 @@ void clearFullPhysicalScreen(uint16_t color565) {
             spi_transaction_t *rtrans;
             spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
         }
-    }
-
-    // Takes a native RGB565 pixel and screen coordinates (x, y), returning a
-    // byte-swapped RGB565 pixel ready for the SPI/DMA framebuffer.
-    // scale: 0 = pure black, 256 = full original brightness.
-    static inline uint16_t scaleRGB565ForDMA(uint16_t rgb565, uint16_t scale, int x, int y) {
-        static const uint8_t bayer2x2[2][2] = {
-            {  64, 192 },
-            { 255, 128 }
-        };
-        const uint32_t dither = bayer2x2[y & 1][x & 1];
-
-        uint32_t r = (((rgb565 >> 11) & 0x1F) * scale + dither) >> 8;
-        uint32_t g = (((rgb565 >> 5)  & 0x3F) * scale + dither) >> 8;
-        uint32_t b = (( rgb565        & 0x1F) * scale + dither) >> 8;
-
-        uint16_t packed = (uint16_t)((r << 11) | (g << 5) | b);
-        return __builtin_bswap16(packed);
     }
 
     void pushImageMicroVisionScaled(int dst_x, int dst_y, int src_w, int src_h, const uint16_t *src, int scale=15, bool a = true, bool b = true) {

@@ -17,9 +17,11 @@
 #include "mvem_hwinterface.h"
 #include "Arduino.h"
 
+uint8_t mv_raw[256] = {0};
+
 namespace microvision {
 
-#define LATENCY 	(50) 												// LCD latency in milliseconds.
+#define LATENCY 	(30) 												// (50) LCD latency in milliseconds.
 
 static BYTE8 dataLine = 0;												// D0-D3 Status
 static BYTE8 latchPulse = 0;											// Latch Pulse line
@@ -85,27 +87,25 @@ void HWISynchronise(int framesPerSecond) {
 		elapsedTime = 0;												// reduce the latency as the LCD driver
 	}																	// will refresh it.
 
+	memset(mv_raw, 0, sizeof(mv_raw));
+
 	for (row = 0;row < 16;row++) {										// Check for LCD latency
-		// if (bOptimisedRendering) {
-		// 	lcdDisplayLatency[row] -= elapsedTime;						// Deduct time from latency timer
-		// 	if (lcdDisplayLatency[row] <= 0) {							// Has it timed out, e.g. turn off pixels		
-		// 		lcdDisplayLatency[row] = 0;								// Clear that counter
-		// 		lcdDisplay[row] = 0;									// And clear that row.
-		// 	}
-		// } else { 														// Slow latency processing, each individually.
 			int rm = row * 16;
 			if (lcdDisplay[row] != 0) {									// Optimisation, don't if all pixels are off.
 				for (col = 0;col < 16;col++) { 							// Process latency on each pixel individually.
+					uint16_t mask = (uint16_t)(0x8000 >> col);
+					if (lcdDisplay[row] & mask) {
+						mv_raw[rm+col] = 1;
+					}
 					if (lcdDisplayLatency[rm+col] >= 0) {
 						lcdDisplayLatency[rm+col] -= elapsedTime;
 						if (lcdDisplayLatency[rm+col] <= 0) { 			// Pixel off due to latency time elapsed.
 							lcdDisplayLatency[rm+col] = 0;
-							lcdDisplay[row] &= ((0x8000 >> col) ^ 0xFFFF);
+							lcdDisplay[row] &= (mask ^ 0xFFFF);
 						}
 					}
 				}
 			}
-		//}//optimised rendering
 	}
 	latchUpdateCount = 0; 												// Clear the count of latch updates.
 
