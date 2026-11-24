@@ -46,7 +46,7 @@ extern volatile bool mv_frame_in_flight;
 
 volatile bool atari_frame_in_flight = false;
 uint16_t atari_shared_palette[256];
-static uint8_t *atari_staging_buf = nullptr;
+// static uint8_t *atari_staging_buf = nullptr;
 
 extern volatile bool emergencyRestart;
 
@@ -1150,15 +1150,6 @@ void osd_atari_vid_flush(const uint8_t *indexed_frame, int width, int height, co
 {
     if (atari_frame_in_flight || !indexed_frame || !palette16 || !hardwareQueue) return;
 
-    // if (!atari_staging_buf) {
-    //     atari_staging_buf = (uint8_t *)heap_caps_malloc(160 * 240, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    //     if (!atari_staging_buf) return;
-    // }
-    if (!atari_staging_buf) {
-        atari_staging_buf = (uint8_t *)heap_caps_malloc(160 * 240, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-        if (!atari_staging_buf) return;
-    }
-
     int dst_y = 0;
     if (height > 240) {
         int crop_top = (height - 240) / 2;
@@ -1168,11 +1159,10 @@ void osd_atari_vid_flush(const uint8_t *indexed_frame, int width, int height, co
         dst_y = (240 - height) / 2;
     }
 
-    memcpy(atari_staging_buf, indexed_frame, width * height);
     memcpy(atari_shared_palette, palette16, sizeof(atari_shared_palette));
 
     FramePayload payload = {};
-    payload.buffer = atari_staging_buf;
+    payload.buffer = (void *)indexed_frame;
     payload.x = 0;
     payload.y = dst_y;
     payload.width = width;
@@ -1183,7 +1173,6 @@ void osd_atari_vid_flush(const uint8_t *indexed_frame, int width, int height, co
         atari_frame_in_flight = false;
     }
 }
-
 
 static bool resetComboHeld = false;
 static uint32_t resetComboStartMs = 0;

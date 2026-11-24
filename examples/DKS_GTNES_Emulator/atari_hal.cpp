@@ -30,6 +30,7 @@ extern volatile bool atari_frame_in_flight;
 extern uint16_t atari_shared_palette[256];
 // static uint8_t *atariFrameBuf = nullptr; // Allocated 160 * 240 bytes in PSRAM
 extern QueueHandle_t hardwareQueue;
+extern volatile uint32_t g_tia_render_cycles;
 
 extern "C" {
 void*   rfopen(const char *path, const char *mode) { (void)path; (void)mode; return nullptr; }
@@ -422,10 +423,16 @@ void atari2600_main()
         acc_aud += (t3 - t2);
 
         if (++frame_count >= 60) {
-            ::Serial.printf("[ATARI] us/frame: TIA=%lu VID=%lu AUD=%lu\n",
-                            acc_tia / 60, acc_vid / 60, acc_aud / 60);
+            uint32_t tia_us    = acc_tia / 60u;
+            uint32_t render_us = (g_tia_render_cycles / 240u) / 60u;
+            uint32_t cpu_us    = (tia_us > render_us) ? (tia_us - render_us) : 0;
+
+            ::Serial.printf("[ATARI] us/frame: TIA=%lu (CPU=%lu RENDER=%lu) VID=%lu AUD=%lu\n",
+                            tia_us, cpu_us, render_us, acc_vid / 60u, acc_aud / 60u);
+
             frame_count = 0;
             acc_tia = acc_vid = acc_aud = 0;
+            g_tia_render_cycles = 0;
         }
     }
 

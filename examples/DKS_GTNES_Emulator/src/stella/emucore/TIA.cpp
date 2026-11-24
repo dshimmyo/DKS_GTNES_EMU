@@ -19,6 +19,8 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <esp_heap_caps.h>
+#include <xtensa/core-macros.h>
 
 #include "bspf.h"
 
@@ -33,6 +35,7 @@
 
 #include "TIA.h"
 #pragma GCC optimize("O3")
+volatile uint32_t g_tia_render_cycles = 0;
 #define HBLANK 68
 
 #define CLAMP_POS(reg) if(reg < 0) { reg += 160; }  reg %= 160;
@@ -56,9 +59,16 @@ TIA::TIA(Console& console, Sound& sound, Settings& settings)
    
 {
   // Allocate buffers for two frame buffers
-  myCurrentFrameBuffer = new uint8_t[160 * 320];
-  myPreviousFrameBuffer = new uint8_t[160 * 320];
-
+  // myCurrentFrameBuffer = new uint8_t[160 * 320];
+  // myPreviousFrameBuffer = new uint8_t[160 * 320];
+  myCurrentFrameBuffer = (uint8_t*)heap_caps_calloc(1, 160 * 320, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!myCurrentFrameBuffer) {
+    myCurrentFrameBuffer = (uint8_t*)heap_caps_calloc(1, 160 * 320, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  }
+  myPreviousFrameBuffer = (uint8_t*)heap_caps_calloc(1, 160 * 320, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!myPreviousFrameBuffer) {
+    myPreviousFrameBuffer = (uint8_t*)heap_caps_calloc(1, 160 * 320, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  }
   // Make sure all TIA bits are enabled
   enableBits(true);
 
@@ -78,8 +88,10 @@ TIA::TIA(Console& console, Sound& sound, Settings& settings)
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 TIA::~TIA()
 {
-  delete[] myCurrentFrameBuffer;
-  delete[] myPreviousFrameBuffer;
+  // delete[] myCurrentFrameBuffer;
+  // delete[] myPreviousFrameBuffer;
+  if (myCurrentFrameBuffer)  heap_caps_free(myCurrentFrameBuffer);
+  if (myPreviousFrameBuffer) heap_caps_free(myPreviousFrameBuffer);
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -585,8 +597,6 @@ inline void TIA::endFrame()
     {
       memset(myCurrentFrameBuffer, 0, 160 * 320);
       memset(myPreviousFrameBuffer, 1, 160 * 320);
-        // myCurrentFrameBuffer = (uint8_t *)heap_caps_malloc(160*320*sizeof*uint8_t),MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-        // myPreviousFrameBuffer = (uint8_t *)heap_caps_malloc(160*320*sizeof*uint8_t),MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     }
   }
   // Did the number of scanlines decrease?
@@ -813,13 +823,16 @@ bool TIA::driveUnusedPinsRandom(uint8_t mode)
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-void TIA::updateFrame(int32_t clock)
+//void TIA::updateFrame(int32_t clock)
+void IRAM_ATTR TIA::updateFrame(int32_t clock)
 {
   // See if we've already updated this portion of the screen
   if((clock < myClockStartDisplay) ||
      (myClockAtLastUpdate >= myClockStopDisplay) ||
      (myClockAtLastUpdate >= clock))
     return;
+
+  uint32_t c_start = xthal_get_ccount();
 
   // Truncate the number of cycles to update to the stop display point
   if(clock > myClockStopDisplay)
@@ -1047,6 +1060,7 @@ void TIA::updateFrame(int32_t clock)
     }
 #endif
   }
+  g_tia_render_cycles += (xthal_get_ccount() - c_start);
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
