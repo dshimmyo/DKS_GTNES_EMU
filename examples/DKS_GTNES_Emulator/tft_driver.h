@@ -800,7 +800,8 @@ void pushImageAtari2xIndexed(int dst_x, int dst_y, int src_w, int src_h,
 
         const int dst_w = src_w * 2; // 320
         const size_t dst_row_bytes = dst_w * sizeof(uint16_t); // 640 bytes
-        const size_t max_chunk_bytes = 28800; // Fits safely inside 30,720-byte dma_buf
+        //const size_t max_chunk_bytes = 28800; // Fits safely inside 30,720-byte dma_buf
+        const size_t max_chunk_bytes = 256 * LINES_PER_CHUNK * sizeof(uint16_t);
         const int lines_per_chunk = max(1, (int)(max_chunk_bytes / dst_row_bytes)); // 45 lines
 
         bool trans_in_flight = false;

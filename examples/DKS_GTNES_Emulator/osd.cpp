@@ -43,8 +43,11 @@ extern "C" {
 ActiveSystem targetSystem = SYSTEM_NES;
 extern volatile bool gt_frame_in_flight;
 extern volatile bool mv_frame_in_flight;
+
 volatile bool atari_frame_in_flight = false;
 uint16_t atari_shared_palette[256];
+static uint8_t *atari_staging_buf = nullptr;
+
 extern volatile bool emergencyRestart;
 
 int master_volume = 100;
@@ -845,19 +848,18 @@ static adc_oneshot_unit_handle_t adc1_handle = NULL;
 extern "C" void osd_init_fast_adc() {
     if (adc1_handle != NULL) return;
 
-    // Configure ADC Unit 1
     adc_oneshot_unit_init_cfg_t init_config = {};
     init_config.unit_id = ADC_UNIT_1;
     init_config.ulp_mode = ADC_ULP_MODE_DISABLE;
-    
-    adc_oneshot_new_unit(&init_config, &adc1_handle);
 
-    // Configure Channel 6 (GPIO 7)
+    esp_err_t err1 = adc_oneshot_new_unit(&init_config, &adc1_handle);
+
     adc_oneshot_chan_cfg_t config = {};
     config.atten = ADC_ATTEN_DB_12;
     config.bitwidth = ADC_BITWIDTH_12;
 
-    adc_oneshot_config_channel(adc1_handle, PADDLE_ADC_CHAN, &config);
+    esp_err_t err2 = adc1_handle ? adc_oneshot_config_channel(adc1_handle, PADDLE_ADC_CHAN, &config) : ESP_ERR_INVALID_STATE;
+    Serial.printf("[OSD] ADC init: err1=0x%x err2=0x%x handle=%p\n", err1, err2, adc1_handle);
 }
 
 inline uint16_t fast_adc_read_raw() {
@@ -942,7 +944,7 @@ extern "C" int osd_init() {
   input_register(&joypad_p1);
   Serial.println("[OSD] Input registered successfully");
   
-  osd_init_fast_adc();
+  // osd_init_fast_adc();
 
   if (osd_init_sound() != 0) { 
     Serial.println("[OSD] Sound Init FAILED"); 
@@ -1144,6 +1146,41 @@ void refreshMicroVisionLCD(int dst_x, int dst_y, int scale) {
     tft.pushImageMicroVisionScaled(dst_x, dst_y, 16, 16, mv_lcd_buf, scale);
 }
 
+void osd_atari_vid_flush(const uint8_t *indexed_frame, int width, int height, const uint16_t *palette16)
+{
+    if (atari_frame_in_flight || !indexed_frame || !palette16 || !hardwareQueue) return;
+
+    if (!atari_staging_buf) {
+        atari_staging_buf = (uint8_t *)heap_caps_malloc(160 * 240, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!atari_staging_buf) return;
+    }
+
+    int dst_y = 0;
+    if (height > 240) {
+        int crop_top = (height - 240) / 2;
+        indexed_frame += crop_top * width;
+        height = 240;
+    } else {
+        dst_y = (240 - height) / 2;
+    }
+
+    memcpy(atari_staging_buf, indexed_frame, width * height);
+    memcpy(atari_shared_palette, palette16, sizeof(atari_shared_palette));
+
+    FramePayload payload = {};
+    payload.buffer = atari_staging_buf;
+    payload.x = 0;
+    payload.y = dst_y;
+    payload.width = width;
+    payload.height = height;
+
+    atari_frame_in_flight = true;
+    if (xQueueSend(hardwareQueue, &payload, 0) != pdTRUE) {
+        atari_frame_in_flight = false;
+    }
+}
+
+
 static bool resetComboHeld = false;
 static uint32_t resetComboStartMs = 0;
 
@@ -1175,16 +1212,16 @@ void hardware_worker_task(void* pvParameters) {
                 gt_frame_in_flight = false;
               } 
               else if (targetSystem == SYSTEM_ATARI2600) {
-                  tft.pushImageAtari2xIndexed(
-                      payload.x,
-                      payload.y,
-                      payload.width,
-                      payload.height,
-                      (const uint8_t *)payload.buffer,
-                      atari_shared_palette
-                  );
-                  atari_frame_in_flight = false;
-              }              
+                tft.pushImageAtari2xIndexed(
+                    payload.x,
+                    payload.y,
+                    payload.width,
+                    payload.height,
+                    (const uint8_t *)payload.buffer,
+                    atari_shared_palette
+                );
+                atari_frame_in_flight = false;
+              }          
               
               else if (targetSystem == SYSTEM_MICROVISION) {
                   static bool logged_first_mv_frame = false;
@@ -1271,7 +1308,7 @@ void hardware_worker_task(void* pvParameters) {
 }
 
 extern "C" void init_hardware_pipeline() {
-    osd_init_fast_adc();
+    // osd_init_fast_adc();
     if (hardwareQueue == NULL) {
         hardwareQueue = xQueueCreate(1, sizeof(FramePayload));
     }

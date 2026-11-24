@@ -29,6 +29,7 @@ extern "C" TFTDriver tft;
 extern volatile bool atari_frame_in_flight;
 extern uint16_t atari_shared_palette[256];
 static uint8_t *atariFrameBuf = nullptr; // Allocated 160 * 240 bytes in PSRAM
+extern QueueHandle_t hardwareQueue;
 
 extern "C" {
 void*   rfopen(const char *path, const char *mode) { (void)path; (void)mode; return nullptr; }
@@ -69,6 +70,7 @@ static int16_t monoOutBuf[MAX_TIA_SAMPLES];
 #define DC_BLOCK_R 65274 // 0.996 in Q16
 static int32_t dc_block_x_prev = 0;
 static int32_t dc_block_y_prev = 0;
+#define CHECK_LOCK(tag) ::Serial.printf("[LOCK %s] *0x3fccef94 = 0x%08lx\n", tag, *(volatile uint32_t *)0x3fccef94)
 
 static void dc_block_reset()
 {
@@ -172,44 +174,66 @@ void pushAtariFrameToDisplay(const uint16_t *frame, int height)
     tft.pushImage(0, dst_y, screen_w, height, frame);
 }
 
+// static void render_video_2x()
+// {
+//     if (atari_frame_in_flight || !atariFrameBuf) return;
+//     // static bool logged_first_send = false;
+//     // BaseType_t sent = xQueueSend(hardwareQueue, &payload, 0);
+//     // if (!logged_first_send) {
+//     //     Serial.printf("[ATARI] 6. First frame queued: sent=%d w=%d h=%d y=%d\n",
+//     //                 (int)sent, payload.width, payload.height, payload.y);
+//     //     logged_first_send = true;
+//     // }
+//     // if (sent != pdTRUE) {
+//     //     atari_frame_in_flight = false;
+//     // }
+
+//     TIA &tia = console->tia();
+//     const int width = tia.width(); // 160
+//     int height = tia.height();     // 210 (NTSC) or 256 (PAL)
+
+//     const uint32_t *palette32 = console->getPalette(0);
+//     if (palette32 != currentPalette32) {
+//         currentPalette32 = palette32;
+//         convert_palette_swapped(palette32, atari_shared_palette);
+//     }
+
+//     const uint8_t *src = tia.currentFrameBuffer();
+//     int dst_y = 0;
+
+//     if (height > 240) {
+//         int crop_top = (height - 240) / 2;
+//         src += crop_top * width;
+//         height = 240;
+//     } else {
+//         dst_y = (240 - height) / 2; // 15 for 210-line NTSC
+//     }
+
+//     memcpy(atariFrameBuf, src, width * height);
+
+//     FramePayload payload = {};
+//     payload.buffer = atariFrameBuf;
+//     payload.x = 0;
+//     payload.y = dst_y;
+//     payload.width = width;
+//     payload.height = height;
+
+//     atari_frame_in_flight = true;
+//     if (xQueueSend(hardwareQueue, &payload, 0) != pdTRUE) {
+//         atari_frame_in_flight = false;
+//     }
+// }
+
 static void render_video_2x()
 {
-    if (atari_frame_in_flight || !atariFrameBuf) return;
-
     TIA &tia = console->tia();
-    const int width = tia.width(); // 160
-    int height = tia.height();     // 210 (NTSC) or 256 (PAL)
-
     const uint32_t *palette32 = console->getPalette(0);
     if (palette32 != currentPalette32) {
         currentPalette32 = palette32;
-        convert_palette_swapped(palette32, atari_shared_palette);
+        convert_palette_swapped(palette32, currentPalette16);
     }
 
-    const uint8_t *src = tia.currentFrameBuffer();
-    int dst_y = 0;
-
-    if (height > 240) {
-        int crop_top = (height - 240) / 2;
-        src += crop_top * width;
-        height = 240;
-    } else {
-        dst_y = (240 - height) / 2; // 15 for 210-line NTSC
-    }
-
-    memcpy(atariFrameBuf, src, width * height);
-
-    FramePayload payload = {};
-    payload.buffer = atariFrameBuf;
-    payload.x = 0;
-    payload.y = dst_y;
-    payload.width = width;
-    payload.height = height;
-
-    atari_frame_in_flight = true;
-    if (xQueueSend(hardwareQueue, &payload, 0) != pdTRUE) {
-        atari_frame_in_flight = false;
-    }
+    ::osd_atari_vid_flush(tia.currentFrameBuffer(), tia.width(), tia.height(), currentPalette16);
 }
 
 static void process_audio_frame()
@@ -284,6 +308,8 @@ AtariConsole atari_console;
 
 void atari2600_main()
 {
+    CHECK_LOCK("1_entry");
+    ::Serial.printf("[ATARI] 1. Loading %s\n", atari_console.filename);
     if (!atari_console.filename || atari_console.filename[0] == '\0') {
         Serial.println("[ATARI] No ROM filename set");
         emergencyRestart = true;
@@ -292,7 +318,7 @@ void atari2600_main()
 
     File f = SD.open(atari_console.filename, FILE_READ);
     if (!f) {
-        Serial.printf("[ATARI] Failed to open %s\n", atari_console.filename);
+        ::Serial.printf("[ATARI] Failed to open %s\n", atari_console.filename);
         emergencyRestart = true;
         return;
     }
@@ -302,19 +328,23 @@ void atari2600_main()
     if (!rom_data || f.read(rom_data, rom_size) != rom_size) {
         f.close();
         if (rom_data) heap_caps_free(rom_data);
-        Serial.println("[ATARI] Failed to read ROM into PSRAM");
+        ::Serial.println("[ATARI] Failed to read ROM into PSRAM");
         emergencyRestart = true;
         return;
     }
     f.close();
-
+    CHECK_LOCK("2_sd_read");
     if (!rgb565Frame) {
         rgb565Frame = (uint16_t *)heap_caps_malloc(
             320 * ATARI_MAX_LINES * sizeof(uint16_t),
             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT
         );
     }
-
+    if (!atariFrameBuf) {
+        atariFrameBuf = (uint8_t *)heap_caps_malloc(160 * 240, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
+    ::Serial.printf("[ATARI] 2. atariFrameBuf=%p\n", atariFrameBuf);
+    
     osystem = new OSystem();
     settings = new Settings(osystem);
     settings->setValue("romloadcount", false);
@@ -333,27 +363,45 @@ void atari2600_main()
     heap_caps_free(rom_data);
 
     if (!cartridge) {
-        Serial.println("[ATARI] Cartridge::create failed");
+        ::Serial.println("[ATARI] Cartridge::create failed");
         cleanup_atari();
         emergencyRestart = true;
         return;
     }
+    CHECK_LOCK("3_cart_create");
+    ::Serial.printf("[ATARI] 3. cartridge=%p\n", cartridge);
 
     console = new Console(osystem, cartridge, props);
     cartridge = nullptr; // Owned and deleted by Console::~Console()
     osystem->myConsole = console;
+    CHECK_LOCK("4_console_new");
+    ::Serial.println("[ATARI] 4. Console constructed");
 
+    if (osd_gametank_init_sound() != 0) Serial.println("[OSD] Sound Init FAILED");
+    CHECK_LOCK("5_i2s_init");
     ::tft.gametank_set_16bit_mode();
     ::tft.init_gametank_dma_buffers();
+    CHECK_LOCK("6_tft_dma");
+    ::Serial.printf("[ATARI] free DMA SRAM after TFT init: %u bytes\n",
+                    (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
+
     console->initializeVideo();
     console->initializeAudio();
-    if (osd_gametank_init_sound() != 0) Serial.println("[OSD] Sound Init FAILED"); 
+    CHECK_LOCK("7_vid_aud_init");
+    // ::tft.gametank_set_16bit_mode();
+    // ::tft.init_gametank_dma_buffers();
+    // console->initializeVideo();
+    // console->initializeAudio();
+    // if (osd_gametank_init_sound() != 0) Serial.println("[OSD] Sound Init FAILED"); 
 
     dc_block_reset();
+    heap_caps_check_integrity_all(true);
     init_controllers();
-
-    Serial.printf("[ATARI] Running %s (%dx%d)\n",
+    CHECK_LOCK("8_ctrl_init");
+    ::Serial.printf("[ATARI] Running %s (%dx%d)\n",
                   atari_console.filename, console->tia().width(), console->tia().height());
+    ::Serial.printf("[ATARI] 5. Init done, entering loop (%dx%d)\n",
+                  console->tia().width(), console->tia().height());
 
     while (!emergencyRestart) {
         update_input();

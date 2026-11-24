@@ -70,6 +70,7 @@ extern int osd_init_sound(void);
 extern int osd_gametank_init_sound(void);
 extern void osd_init_fast_adc(void);
 extern void init_hardware_pipeline();
+extern void osd_atari_vid_flush(const uint8_t *indexed_frame, int width, int height, const uint16_t *palette16);
 
 #ifdef __cplusplus
 }
@@ -98,7 +99,6 @@ extern void osd_start_frame(void);
 extern void osd_finish_frame(void);
 extern void osd_init_dma_buffers(void);
 extern void osd_mark_frame_ready(void);
-
 // Structure passed from Core 1 to Core 0 via queue
 struct FramePayload {
     const void* buffer;

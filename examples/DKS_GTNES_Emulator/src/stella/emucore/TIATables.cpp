@@ -20,26 +20,32 @@
 #include "bspf.h"
 #include "TIATables.h"
 #include <esp_heap_caps.h>
+#include <Arduino.h>
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 void TIATables::computeAllTables()
 {
-  // if (!PxMask) {
-  //   PxMask         = (uint8_t  (*)[8][320])   heap_caps_calloc(1, sizeof(uint8_t[2][8][320]),   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  //   MxMask         = (uint8_t  (*)[5][320])   heap_caps_calloc(1, sizeof(uint8_t[8][5][320]),   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  //   BLMask         = (uint8_t  (*)[320])      heap_caps_calloc(1, sizeof(uint8_t[4][320]),      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  //   PFMask         = (uint32_t (*)[160])      heap_caps_calloc(1, sizeof(uint32_t[2][160]),     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  //   PxPosResetWhen = (int8_t   (*)[160][160]) heap_caps_calloc(1, sizeof(int8_t[8][160][160]),  MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  // }
   if (!PxMask) {
-    PxMask         = (uint8_t  (*)[8][320])   heap_caps_calloc(1, sizeof(uint8_t[2][8][320]),   MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    MxMask         = (uint8_t  (*)[5][320])   heap_caps_calloc(1, sizeof(uint8_t[8][5][320]),   MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    BLMask         = (uint8_t  (*)[320])      heap_caps_calloc(1, sizeof(uint8_t[4][320]),      MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    PFMask         = (uint32_t (*)[160])      heap_caps_calloc(1, sizeof(uint32_t[2][160]),     MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    // PxPosResetWhen = (int8_t   (*)[160][160]) heap_caps_calloc(1, sizeof(int8_t[8][160][160]),  MALLOC_CAP_SPIRAM   | MALLOC_CAP_8BIT);
-      PxPosResetWhen = (int8_t   (*)[160][160]) heap_caps_calloc(1, sizeof(int8_t[8][160][160]),  MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-
+    PxMask         = (uint8_t  (*)[8][320])   heap_caps_calloc(1, sizeof(uint8_t[2][8][320]),   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    MxMask         = (uint8_t  (*)[5][320])   heap_caps_calloc(1, sizeof(uint8_t[8][5][320]),   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    BLMask         = (uint8_t  (*)[320])      heap_caps_calloc(1, sizeof(uint8_t[4][320]),      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    PFMask         = (uint32_t (*)[160])      heap_caps_calloc(1, sizeof(uint32_t[2][160]),     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    PxPosResetWhen = (int8_t   (*)[160][160]) heap_caps_calloc(1, sizeof(int8_t[8][160][160]),  MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   }
+// if (!PxMask) {
+//     PxMask         = (uint8_t  (*)[8][320])   heap_caps_calloc(1, sizeof(uint8_t[2][8][320]),   MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+//     MxMask         = (uint8_t  (*)[5][320])   heap_caps_calloc(1, sizeof(uint8_t[8][5][320]),   MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+//     BLMask         = (uint8_t  (*)[320])      heap_caps_calloc(1, sizeof(uint8_t[4][320]),      MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+//     PFMask         = (uint32_t (*)[160])      heap_caps_calloc(1, sizeof(uint32_t[2][160]),     MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+//     PxPosResetWhen = (int8_t   (*)[160][160]) heap_caps_calloc(1, sizeof(int8_t[8][160][160]),  MALLOC_CAP_SPIRAM   | MALLOC_CAP_8BIT);
+
+//     if (!PxMask || !MxMask || !BLMask || !PFMask || !PxPosResetWhen) {
+//       Serial.printf("[TIATables] Alloc failed! Px=%p Mx=%p BL=%p PF=%p Pos=%p freeInt=%u\n",
+//                     PxMask, MxMask, BLMask, PFMask, PxPosResetWhen,
+//                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+//       Serial.flush();
+//     }
+//   }
   memset(DisabledMask, 0, 640);
   buildCollisionMaskTable();
   buildPxMaskTable();

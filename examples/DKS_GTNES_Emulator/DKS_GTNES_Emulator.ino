@@ -199,6 +199,7 @@ void setup() {
     targetSystem = SYSTEM_NES;
   }
 
+  osd_init_fast_adc();
   init_hardware_pipeline();
 
   Serial.printf("Starting game: %s\n", rom_file);
