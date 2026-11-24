@@ -1729,6 +1729,9 @@ int gametank_main(void) {
                     break;
             }
             update_inputs();
+            // if (!gt_frame_in_flight) { //this never executes
+            //   update_inputs();
+            // }
             if(intended_cycles) {
                 cpu_core->Run(intended_cycles, timekeeper.totalCyclesCount);
             }
