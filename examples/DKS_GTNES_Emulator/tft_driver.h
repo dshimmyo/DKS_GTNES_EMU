@@ -633,176 +633,179 @@ void clearFullPhysicalScreen(uint16_t color565) {
     }
 
     void pushImageMicroVisionScaled(int dst_x, int dst_y, int src_w, int src_h, const uint16_t *src, int scale=15, bool a = true, bool b = true) {
-    // Point directly to the TFT class's pre-existing internal DMA ping-pong buffers
-    // (up to 30,720 bytes per buffer)
-    uint16_t *ping_pong[2] = { (uint16_t *)dma_buf[0], (uint16_t *)dma_buf[1] };
-    if (!src || !ping_pong[0] || !ping_pong[1] || src_w <= 0 || src_h <= 0 || scale <= 0) return;
+        // Point directly to the TFT class's pre-existing internal DMA ping-pong buffers
+        // (up to 30,720 bytes per buffer)
+        uint16_t *ping_pong[2] = { (uint16_t *)dma_buf[0], (uint16_t *)dma_buf[1] };
+        if (!src || !ping_pong[0] || !ping_pong[1] || src_w <= 0 || src_h <= 0 || scale <= 0) return;
 
-    const int border = (scale >= 3) ? 1 : 0; // 1px cell margin -> 2px gap between neighbors (disabled below 3x)
-    const int active = scale - (border * 2);
-    const uint16_t gap_color = __builtin_bswap16(0xBDF7); // Matches off-pixel LCD background
+        const int border = (scale >= 3) ? 1 : 0; // 1px cell margin -> 2px gap between neighbors (disabled below 3x)
+        const int active = scale - (border * 2);
+        const uint16_t gap_color = __builtin_bswap16(0xBDF7); // Matches off-pixel LCD background
 
-    const int dst_w = src_w * scale;
-    const int dst_h = src_h * scale;
-    const size_t dst_row_bytes = dst_w * sizeof(uint16_t);
+        const int dst_w = src_w * scale;
+        const int dst_h = src_h * scale;
+        const size_t dst_row_bytes = dst_w * sizeof(uint16_t);
 
-    // Guard against a single scaled source row-band exceeding the 30,720-byte DMA buffer
-    const size_t max_chunk_bytes = 240 * LINES_PER_CHUNK * sizeof(uint16_t); // 28,800 bytes at 60 lines
-    if ((size_t)scale * dst_row_bytes > 30720) return;
+        // Guard against a single scaled source row-band exceeding the 30,720-byte DMA buffer
+        const size_t max_chunk_bytes = 240 * LINES_PER_CHUNK * sizeof(uint16_t); // 28,800 bytes at 60 lines
+        if ((size_t)scale * dst_row_bytes > 30720) return;
 
-    const int max_dst_lines = max_chunk_bytes / dst_row_bytes;
-    const int src_lines_per_chunk = max(1, max_dst_lines / scale);
+        const int max_dst_lines = max_chunk_bytes / dst_row_bytes;
+        const int src_lines_per_chunk = max(1, max_dst_lines / scale);
 
-    bool trans_in_flight = false;
-    int buf_idx = 0;
+        bool trans_in_flight = false;
+        int buf_idx = 0;
 
-    setAddrWindow(dst_x, dst_y, dst_w, dst_h);
-    DC_HIGH();
+        setAddrWindow(dst_x, dst_y, dst_w, dst_h);
+        DC_HIGH();
 
-    for (int src_line = 0; src_line < src_h; src_line += src_lines_per_chunk) {
-        int cur_src_lines = min(src_lines_per_chunk, src_h - src_line);
-        int cur_dst_lines = cur_src_lines * scale;
-        uint32_t chunk_bytes = cur_dst_lines * dst_row_bytes;
+        for (int src_line = 0; src_line < src_h; src_line += src_lines_per_chunk) {
+            int cur_src_lines = min(src_lines_per_chunk, src_h - src_line);
+            int cur_dst_lines = cur_src_lines * scale;
+            uint32_t chunk_bytes = cur_dst_lines * dst_row_bytes;
 
-        // Build chunk N in ping_pong[buf_idx] while chunk N-1 clocks out from ping_pong[buf_idx ^ 1]
-        uint16_t *chunk_ptr = ping_pong[buf_idx];
-        for (int sy = 0; sy < cur_src_lines; sy++) {
-            const uint16_t *s_row = src + (src_line + sy) * src_w;
-            uint16_t *cell_top = chunk_ptr + (sy * scale) * dst_w;
+            // Build chunk N in ping_pong[buf_idx] while chunk N-1 clocks out from ping_pong[buf_idx ^ 1]
+            uint16_t *chunk_ptr = ping_pong[buf_idx];
+            for (int sy = 0; sy < cur_src_lines; sy++) {
+                const uint16_t *s_row = src + (src_line + sy) * src_w;
+                uint16_t *cell_top = chunk_ptr + (sy * scale) * dst_w;
 
-            if (border > 0) {
-                // Row 0: full horizontal gap line across the top of the cell row
-                for (int dx = 0; dx < dst_w; dx++) {
-                    cell_top[dx] = gap_color;
-                }
-
-                // Row 1: build one active segment row ([1px gap, active px pixel, 1px gap] x src_w)
-                uint16_t *active_row = cell_top + dst_w;
-                uint16_t *dst_px = active_row;
-                for (int sx = 0; sx < src_w; sx++) {
-                    uint16_t px = s_row[sx];
-                    *dst_px++ = gap_color;
-                    for (int rx = 0; rx < active; rx++) {
-                        *dst_px++ = px;
-                    }
-                    *dst_px++ = gap_color;
-                }
-
-                // Rows 2..(scale - 2): duplicate the active segment row vertically
-                for (int ry = 2; ry < scale - border; ry++) {
-                    memcpy(cell_top + ry * dst_w, active_row, dst_row_bytes);
-                }
-
-                // Row (scale - 1): copy the top gap line to form the bottom gap of the cell row
-                memcpy(cell_top + (scale - 1) * dst_w, cell_top, dst_row_bytes);
-#if MICROVISION_DROPSHADOW
-                // 10px primary penumbra (top & right bezel edges)
-                static const uint16_t shadow_lut[10] = {
-                    120, 142, 163, 182, 199, 214, 227, 238, 246, 252
-                };
-                // 5px lighter ambient occlusion (left & bottom bezel edges)
-                static const uint16_t ambient_lut[5] = {
-                    188, 212, 232, 245, 253
-                };
-                const int left_end = (dst_w > 5) ? 5 : dst_w;
-                const int right_start = (dst_w > 10) ? (dst_w - 10) : 0;
-                const int bottom_start = (dst_h > 5) ? (dst_h - 5) : 0;
-
-                for (int ry = 0; ry < scale; ry++) {
-                    const int global_y = (src_line + sy) * scale + ry;
-                    uint16_t *row_ptr = cell_top + ry * dst_w;
-
-                    uint16_t y_scale = 256;
-                    if (global_y < 10) {
-                        y_scale = shadow_lut[global_y];
-                    }
-                    if (global_y >= bottom_start) {
-                        const int dist_bottom = dst_h - 1 - global_y;
-                        y_scale = (uint16_t)((y_scale * ambient_lut[dist_bottom]) >> 8);
+                if (border > 0) {
+                    // Row 0: full horizontal gap line across the top of the cell row
+                    for (int dx = 0; dx < dst_w; dx++) {
+                        cell_top[dx] = gap_color;
                     }
 
-                    if (y_scale < 256) {
-                        for (int dx = 0; dx < dst_w; dx++) {
-                            uint16_t s = y_scale;
-                            if (dx < left_end) {
-                                s = (uint16_t)((s * ambient_lut[dx]) >> 8);
+                    // Row 1: build one active segment row ([1px gap, active px pixel, 1px gap] x src_w)
+                    uint16_t *active_row = cell_top + dst_w;
+                    uint16_t *dst_px = active_row;
+                    for (int sx = 0; sx < src_w; sx++) {
+                        uint16_t px = s_row[sx];
+                        *dst_px++ = gap_color;
+                        for (int rx = 0; rx < active; rx++) {
+                            *dst_px++ = px;
+                        }
+                        *dst_px++ = gap_color;
+                    }
+
+                    // Rows 2..(scale - 2): duplicate the active segment row vertically
+                    for (int ry = 2; ry < scale - border; ry++) {
+                        memcpy(cell_top + ry * dst_w, active_row, dst_row_bytes);
+                    }
+
+                    // Row (scale - 1): copy the top gap line to form the bottom gap of the cell row
+                    memcpy(cell_top + (scale - 1) * dst_w, cell_top, dst_row_bytes);
+    #if MICROVISION_DROPSHADOW
+                    // 10px primary penumbra (top & right bezel edges)
+                    static const uint16_t shadow_lut[10] = {
+                        120, 142, 163, 182, 199, 214, 227, 238, 246, 252
+                    };
+                    // 5px lighter ambient occlusion (left & bottom bezel edges)
+                    static const uint16_t ambient_lut[5] = {
+                        188, 212, 232, 245, 253
+                    };
+                    const int left_end = (dst_w > 5) ? 5 : dst_w;
+                    const int right_start = (dst_w > 10) ? (dst_w - 10) : 0;
+                    const int bottom_start = (dst_h > 5) ? (dst_h - 5) : 0;
+
+                    for (int ry = 0; ry < scale; ry++) {
+                        const int global_y = (src_line + sy) * scale + ry;
+                        uint16_t *row_ptr = cell_top + ry * dst_w;
+
+                        uint16_t y_scale = 256;
+                        if (global_y < 10) {
+                            y_scale = shadow_lut[global_y];
+                        }
+                        if (global_y >= bottom_start) {
+                            const int dist_bottom = dst_h - 1 - global_y;
+                            y_scale = (uint16_t)((y_scale * ambient_lut[dist_bottom]) >> 8);
+                        }
+
+                        if (y_scale < 256) {
+                            for (int dx = 0; dx < dst_w; dx++) {
+                                uint16_t s = y_scale;
+                                if (dx < left_end) {
+                                    s = (uint16_t)((s * ambient_lut[dx]) >> 8);
+                                }
+                                if (dx >= right_start) {
+                                    const int dist_right = dst_w - 1 - dx;
+                                    s = (uint16_t)((s * shadow_lut[dist_right]) >> 8);
+                                }
+                                uint16_t native_px = __builtin_bswap16(row_ptr[dx]);
+                                row_ptr[dx] = scaleRGB565ForDMA(native_px, s, dx, global_y);
                             }
-                            if (dx >= right_start) {
+                        } else {
+                            for (int dx = 0; dx < left_end; dx++) {
+                                uint16_t native_px = __builtin_bswap16(row_ptr[dx]);
+                                row_ptr[dx] = scaleRGB565ForDMA(native_px, ambient_lut[dx], dx, global_y);
+                            }
+                            for (int dx = right_start; dx < dst_w; dx++) {
                                 const int dist_right = dst_w - 1 - dx;
-                                s = (uint16_t)((s * shadow_lut[dist_right]) >> 8);
+                                uint16_t native_px = __builtin_bswap16(row_ptr[dx]);
+                                row_ptr[dx] = scaleRGB565ForDMA(native_px, shadow_lut[dist_right], dx, global_y);
                             }
-                            uint16_t native_px = __builtin_bswap16(row_ptr[dx]);
-                            row_ptr[dx] = scaleRGB565ForDMA(native_px, s, dx, global_y);
-                        }
-                    } else {
-                        for (int dx = 0; dx < left_end; dx++) {
-                            uint16_t native_px = __builtin_bswap16(row_ptr[dx]);
-                            row_ptr[dx] = scaleRGB565ForDMA(native_px, ambient_lut[dx], dx, global_y);
-                        }
-                        for (int dx = right_start; dx < dst_w; dx++) {
-                            const int dist_right = dst_w - 1 - dx;
-                            uint16_t native_px = __builtin_bswap16(row_ptr[dx]);
-                            row_ptr[dx] = scaleRGB565ForDMA(native_px, shadow_lut[dist_right], dx, global_y);
                         }
                     }
-                }
-#endif
-            } 
-            else {
-                // No cell border for 1x or 2x scales
-                uint16_t *dst_px = cell_top;
-                for (int sx = 0; sx < src_w; sx++) {
-                    uint16_t px = s_row[sx];
-                    for (int rx = 0; rx < scale; rx++) {
-                        *dst_px++ = px;
+    #endif
+                } 
+                else {
+                    // No cell border for 1x or 2x scales
+                    uint16_t *dst_px = cell_top;
+                    for (int sx = 0; sx < src_w; sx++) {
+                        uint16_t px = s_row[sx];
+                        for (int rx = 0; rx < scale; rx++) {
+                            *dst_px++ = px;
+                        }
                     }
-                }
-                for (int ry = 1; ry < scale; ry++) {
-                    memcpy(cell_top + ry * dst_w, cell_top, dst_row_bytes);
+                    for (int ry = 1; ry < scale; ry++) {
+                        memcpy(cell_top + ry * dst_w, cell_top, dst_row_bytes);
+                    }
                 }
             }
+
+            // Wait for chunk N-1 to finish before queuing chunk N
+            if (trans_in_flight) {
+                spi_transaction_t *rtrans;
+                spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+                trans_in_flight = false;
+            }
+
+            memset(&trans[buf_idx], 0, sizeof(spi_transaction_t));
+            trans[buf_idx].length = chunk_bytes * 8;
+            trans[buf_idx].tx_buffer = chunk_ptr;
+
+            if (spi_device_queue_trans(spi_handle, &trans[buf_idx], portMAX_DELAY) == ESP_OK) {
+                trans_in_flight = true;
+            }
+
+            buf_idx ^= 1;
         }
 
-        // Wait for chunk N-1 to finish before queuing chunk N
+        // Drain the final chunk so mv_frame_in_flight is only cleared after SPI finishes
         if (trans_in_flight) {
             spi_transaction_t *rtrans;
             spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-            trans_in_flight = false;
         }
-
-        memset(&trans[buf_idx], 0, sizeof(spi_transaction_t));
-        trans[buf_idx].length = chunk_bytes * 8;
-        trans[buf_idx].tx_buffer = chunk_ptr;
-
-        if (spi_device_queue_trans(spi_handle, &trans[buf_idx], portMAX_DELAY) == ESP_OK) {
-            trans_in_flight = true;
-        }
-
-        buf_idx ^= 1;
     }
 
-    // Drain the final chunk so mv_frame_in_flight is only cleared after SPI finishes
-    if (trans_in_flight) {
-        spi_transaction_t *rtrans;
-        spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
-    }
-}
-
-// // Wrapper to keep existing 15x call sites working unchanged
-// void pushImageMicroVision15x(int dst_x, int dst_y, int src_w, int src_h, const uint16_t *src, bool a = true, bool b = true) {
-//     pushImageMicroVisionScaled(dst_x, dst_y, src_w, src_h, src, 15, a, b);
-// }
     
 void pushImageAtari2xIndexed(int dst_x, int dst_y, int src_w, int src_h,
-                                 const uint8_t *src, const uint16_t *palette16) {
+                                 const uint8_t *src, const uint8_t *prev_src,
+                                 const uint16_t *palette16) {
         uint16_t *ping_pong[2] = { (uint16_t *)dma_buf[0], (uint16_t *)dma_buf[1] };
         if (!src || !palette16 || !ping_pong[0] || !ping_pong[1] || src_w <= 0 || src_h <= 0) return;
 
+        uint16_t native_pal[256];
+        if (prev_src) {
+            for (int i = 0; i < 256; i++) {
+                native_pal[i] = __builtin_bswap16(palette16[i]);
+            }
+        }
+
         const int dst_w = src_w * 2; // 320
         const size_t dst_row_bytes = dst_w * sizeof(uint16_t); // 640 bytes
-        //const size_t max_chunk_bytes = 28800; // Fits safely inside 30,720-byte dma_buf
-        const size_t max_chunk_bytes = 256 * LINES_PER_CHUNK * sizeof(uint16_t);
-        const int lines_per_chunk = max(1, (int)(max_chunk_bytes / dst_row_bytes)); // 45 lines
+        const size_t max_chunk_bytes = 240 * LINES_PER_CHUNK * sizeof(uint16_t);
+        const int lines_per_chunk = max(1, (int)(max_chunk_bytes / dst_row_bytes));
 
         bool trans_in_flight = false;
         int buf_idx = 0;
@@ -817,9 +820,22 @@ void pushImageAtari2xIndexed(int dst_x, int dst_y, int src_w, int src_h,
 
             for (int sy = 0; sy < cur_lines; sy++) {
                 const uint8_t *s_row = src + (y + sy) * src_w;
+                const uint8_t *p_row = prev_src ? (prev_src + (y + sy) * src_w) : nullptr;
                 uint32_t *dst32 = (uint32_t *)(chunk_ptr + sy * dst_w);
+
                 for (int sx = 0; sx < src_w; sx++) {
-                    uint32_t c = palette16[s_row[sx]];
+                    uint8_t cur_idx = s_row[sx];
+                    uint32_t c;
+                    if (!p_row || cur_idx == p_row[sx]) {
+                        c = palette16[cur_idx];
+                    } else {
+                        uint16_t c_curr = native_pal[cur_idx];
+                        uint16_t c_prev = native_pal[p_row[sx]];
+                        // 75/25 phosphor decay (for 50/50 use: ((c_curr & 0xF7DE) >> 1) + ((c_prev & 0xF7DE) >> 1))
+                        //uint16_t blended = c_curr - ((c_curr & 0xF7DE) >> 1) + ((c_prev & 0xF7DE) >> 1);//50/50
+                        uint16_t blended = c_curr - ((c_curr & 0xE79C) >> 2) + ((c_prev & 0xE79C) >> 2);//75/25
+                        c = __builtin_bswap16(blended);
+                    }
                     dst32[sx] = c | (c << 16);
                 }
             }

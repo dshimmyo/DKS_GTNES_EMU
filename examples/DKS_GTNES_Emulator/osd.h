@@ -70,8 +70,11 @@ extern int osd_init_sound(void);
 extern int osd_gametank_init_sound(void);
 extern void osd_init_fast_adc(void);
 extern void init_hardware_pipeline();
-extern void osd_atari_vid_flush(const uint8_t *indexed_frame, int width, int height, const uint16_t *palette16);
-
+//extern void osd_atari_vid_flush(const uint8_t *indexed_frame, int width, int height, const uint16_t *palette16);
+extern void osd_atari_vid_flush(const uint8_t *indexed_frame,
+                                    const uint8_t *prev_indexed_frame,
+                                    int width, int height,
+                                    const uint16_t *palette16);
 #ifdef __cplusplus
 }
 #endif
@@ -107,6 +110,7 @@ struct FramePayload {
     int16_t width;
     int16_t height;
     bool is_12bit;
+    const void* prev_buffer;
 };
 
 // Double-buffered frame memory allocated in heap/PSRAM

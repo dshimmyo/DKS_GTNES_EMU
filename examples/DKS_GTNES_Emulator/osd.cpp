@@ -1146,7 +1146,7 @@ void refreshMicroVisionLCD(int dst_x, int dst_y, int scale) {
     tft.pushImageMicroVisionScaled(dst_x, dst_y, 16, 16, mv_lcd_buf, scale);
 }
 
-void osd_atari_vid_flush(const uint8_t *indexed_frame, int width, int height, const uint16_t *palette16)
+void osd_atari_vid_flush(const uint8_t *indexed_frame, const uint8_t *prev_indexed_frame, int width, int height, const uint16_t *palette16)
 {
     if (atari_frame_in_flight || !indexed_frame || !palette16 || !hardwareQueue) return;
 
@@ -1154,6 +1154,9 @@ void osd_atari_vid_flush(const uint8_t *indexed_frame, int width, int height, co
     if (height > 240) {
         int crop_top = (height - 240) / 2;
         indexed_frame += crop_top * width;
+        if (prev_indexed_frame) {
+            prev_indexed_frame += crop_top * width;
+        }
         height = 240;
     } else {
         dst_y = (240 - height) / 2;
@@ -1163,6 +1166,7 @@ void osd_atari_vid_flush(const uint8_t *indexed_frame, int width, int height, co
 
     FramePayload payload = {};
     payload.buffer = (void *)indexed_frame;
+    payload.prev_buffer = (void *)prev_indexed_frame;
     payload.x = 0;
     payload.y = dst_y;
     payload.width = width;
@@ -1211,6 +1215,7 @@ void hardware_worker_task(void* pvParameters) {
                     payload.width,
                     payload.height,
                     (const uint8_t *)payload.buffer,
+                    (const uint8_t *)payload.prev_buffer,
                     atari_shared_palette
                 );
                 atari_frame_in_flight = false;

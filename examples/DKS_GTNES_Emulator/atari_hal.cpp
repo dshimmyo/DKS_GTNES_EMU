@@ -153,76 +153,26 @@ static void update_input()
     console->switches().update();
 }
 
-void pushAtariFrameToDisplay(const uint16_t *frame, int height)
-{
-    if (!frame || height <= 0) return;
-
-    const int screen_w = 320;
-    const int screen_h = 240;
-    int dst_y = 0;
-
-    if (height > screen_h) {
-        // Crop top/bottom equally if a PAL ROM outputs > 240 lines
-        int crop_top = (height - screen_h) / 2;
-        frame += crop_top * screen_w;
-        height = screen_h;
-    } else {
-        // Center 210-line NTSC vertically (dst_y = 15)
-        dst_y = (screen_h - height) / 2;
-    }
-
-    // Replace with the exact DMA push call your NES/GameTank core uses for pre-swapped RGB565
-    tft.pushImage(0, dst_y, screen_w, height, frame);
-}
-
-// static void render_video_2x()
+// void pushAtariFrameToDisplay(const uint16_t *frame, int height)
 // {
-//     if (atari_frame_in_flight || !atariFrameBuf) return;
-//     // static bool logged_first_send = false;
-//     // BaseType_t sent = xQueueSend(hardwareQueue, &payload, 0);
-//     // if (!logged_first_send) {
-//     //     Serial.printf("[ATARI] 6. First frame queued: sent=%d w=%d h=%d y=%d\n",
-//     //                 (int)sent, payload.width, payload.height, payload.y);
-//     //     logged_first_send = true;
-//     // }
-//     // if (sent != pdTRUE) {
-//     //     atari_frame_in_flight = false;
-//     // }
+//     if (!frame || height <= 0) return;
 
-//     TIA &tia = console->tia();
-//     const int width = tia.width(); // 160
-//     int height = tia.height();     // 210 (NTSC) or 256 (PAL)
-
-//     const uint32_t *palette32 = console->getPalette(0);
-//     if (palette32 != currentPalette32) {
-//         currentPalette32 = palette32;
-//         convert_palette_swapped(palette32, atari_shared_palette);
-//     }
-
-//     const uint8_t *src = tia.currentFrameBuffer();
+//     const int screen_w = 320;
+//     const int screen_h = 240;
 //     int dst_y = 0;
 
-//     if (height > 240) {
-//         int crop_top = (height - 240) / 2;
-//         src += crop_top * width;
-//         height = 240;
+//     if (height > screen_h) {
+//         // Crop top/bottom equally if a PAL ROM outputs > 240 lines
+//         int crop_top = (height - screen_h) / 2;
+//         frame += crop_top * screen_w;
+//         height = screen_h;
 //     } else {
-//         dst_y = (240 - height) / 2; // 15 for 210-line NTSC
+//         // Center 210-line NTSC vertically (dst_y = 15)
+//         dst_y = (screen_h - height) / 2;
 //     }
 
-//     memcpy(atariFrameBuf, src, width * height);
-
-//     FramePayload payload = {};
-//     payload.buffer = atariFrameBuf;
-//     payload.x = 0;
-//     payload.y = dst_y;
-//     payload.width = width;
-//     payload.height = height;
-
-//     atari_frame_in_flight = true;
-//     if (xQueueSend(hardwareQueue, &payload, 0) != pdTRUE) {
-//         atari_frame_in_flight = false;
-//     }
+//     // Replace with the exact DMA push call your NES/GameTank core uses for pre-swapped RGB565
+//     tft.pushImage(0, dst_y, screen_w, height, frame);
 // }
 
 static void render_video_2x()
@@ -234,7 +184,7 @@ static void render_video_2x()
         convert_palette_swapped(palette32, currentPalette16);
     }
 
-    ::osd_atari_vid_flush(tia.currentFrameBuffer(), tia.width(), tia.height(), currentPalette16);
+    ::osd_atari_vid_flush(tia.currentFrameBuffer(),tia.previousFrameBuffer(), tia.width(), tia.height(), currentPalette16);
 }
 
 static void process_audio_frame()
@@ -404,37 +354,45 @@ void atari2600_main()
     ::Serial.printf("[ATARI] 5. Init done, entering loop (%dx%d)\n",
                   console->tia().width(), console->tia().height());
 
-    uint32_t frame_count = 0;
-    uint32_t acc_tia = 0, acc_vid = 0, acc_aud = 0;
+    //uint32_t frame_count = 0;
+    //uint32_t acc_tia = 0, acc_vid = 0, acc_aud = 0;
 
     while (!emergencyRestart) {
-        update_input();
-
-        uint32_t t0 = micros();
         console->tia().update();
-        uint32_t t1 = micros();
-        render_video_2x();
-        uint32_t t2 = micros();
-        process_audio_frame();
-        uint32_t t3 = micros();
-
-        acc_tia += (t1 - t0);
-        acc_vid += (t2 - t1);
-        acc_aud += (t3 - t2);
-
-        if (++frame_count >= 60) {
-            uint32_t tia_us    = acc_tia / 60u;
-            uint32_t render_us = (g_tia_render_cycles / 240u) / 60u;
-            uint32_t cpu_us    = (tia_us > render_us) ? (tia_us - render_us) : 0;
-
-            ::Serial.printf("[ATARI] us/frame: TIA=%lu (CPU=%lu RENDER=%lu) VID=%lu AUD=%lu\n",
-                            tia_us, cpu_us, render_us, acc_vid / 60u, acc_aud / 60u);
-
-            frame_count = 0;
-            acc_tia = acc_vid = acc_aud = 0;
-            g_tia_render_cycles = 0;
+        if (!atari_frame_in_flight) {
+            update_input();
         }
+        render_video_2x();
+        process_audio_frame();
     }
+    // while (!emergencyRestart) {
+    //     update_input();
+
+    //     uint32_t t0 = micros();
+    //     console->tia().update();
+    //     uint32_t t1 = micros();
+    //     render_video_2x();
+    //     uint32_t t2 = micros();
+    //     process_audio_frame();
+    //     uint32_t t3 = micros();
+
+    //     acc_tia += (t1 - t0);
+    //     acc_vid += (t2 - t1);
+    //     acc_aud += (t3 - t2);
+
+    //     if (++frame_count >= 60) {
+    //         uint32_t tia_us    = acc_tia / 60u;
+    //         uint32_t render_us = (g_tia_render_cycles / 240u) / 60u;
+    //         uint32_t cpu_us    = (tia_us > render_us) ? (tia_us - render_us) : 0;
+
+    //         ::Serial.printf("[ATARI] us/frame: TIA=%lu (CPU=%lu RENDER=%lu) VID=%lu AUD=%lu\n",
+    //                         tia_us, cpu_us, render_us, acc_vid / 60u, acc_aud / 60u);
+
+    //         frame_count = 0;
+    //         acc_tia = acc_vid = acc_aud = 0;
+    //         g_tia_render_cycles = 0;
+    //     }
+    // }
 
     cleanup_atari();
 }
