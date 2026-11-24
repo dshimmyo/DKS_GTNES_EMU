@@ -838,20 +838,21 @@ void IRAM_ATTR TIA::updateFrame(int32_t clock)
   if(clock > myClockStopDisplay)
     clock = myClockStopDisplay;
 
-  // Determine how many scanlines to process
-  // It's easier to think about this in scanlines rather than color clocks
-  uint32_t startLine = (myClockAtLastUpdate - myClockWhenFrameStarted) / 228;
-  uint32_t endLine = (clock - myClockWhenFrameStarted) / 228;
+  // Avoid two /228 divisions when remaining within the current scanline
+  uint32_t startLine = 0;
+  uint32_t endLine = 0;
+  if((clock - myClockAtLastUpdate) >= myClocksToEndOfScanLine)
+  {
+    startLine = (myClockAtLastUpdate - myClockWhenFrameStarted) / 228;
+    endLine = (clock - myClockWhenFrameStarted) / 228;
+  }
 
   // Update frame one scanline at a time
   for(uint32_t line = startLine; line <= endLine; ++line)
   {
     // Only check for inter-line changes after the current scanline
-    // The ideas for much of the following code was inspired by MESS
-    // (used with permission from Wilbert Pol)
     if(line != startLine)
     {
-      // We're no longer concerned with previously issued HMOVE's
       myPreviousHMOVEPos = 0x7FFFFFFF;
       bool posChanged = false;
 
@@ -868,7 +869,6 @@ void IRAM_ATTR TIA::updateFrame(int32_t clock)
 
           myPreviousHMOVEPos = myCurrentHMOVEPos;
         }
-        // Indicate that the HMOVE has been completed
         myCurrentHMOVEPos = 0x7FFFFFFF;
         posChanged = true;
       }
@@ -880,10 +880,9 @@ void IRAM_ATTR TIA::updateFrame(int32_t clock)
       if(myHMM1mmr) { myPOSM1 -= 17;  if(myPOSM1 < 0) myPOSM1 += 160;  posChanged = true; }
       if(myHMBLmmr) { myPOSBL -= 17;  if(myPOSBL < 0) myPOSBL += 160;  posChanged = true; }
 
-      // Scanline change, so reset PF mask based on current CTRLPF reflection state 
+      // Scanline change, so reset PF mask based on current CTRLPF reflection state
       myPFMask = TIATables::PFMask[myCTRLPF & 0x01];
 
-      // TODO - handle changes to player timing
       if(posChanged)
       {
       }
@@ -898,14 +897,12 @@ void IRAM_ATTR TIA::updateFrame(int32_t clock)
     // See if we're updating more than the current scanline
     if(clock > (myClockAtLastUpdate + myClocksToEndOfScanLine))
     {
-      // Yes, we have more than one scanline to update so finish current one
       clocksToUpdate = myClocksToEndOfScanLine;
       myClocksToEndOfScanLine = 228;
       myClockAtLastUpdate += clocksToUpdate;
     }
     else
     {
-      // No, so do as much of the current scanline as possible
       clocksToUpdate = clock - myClockAtLastUpdate;
       myClocksToEndOfScanLine -= clocksToUpdate;
       myClockAtLastUpdate = clock;
@@ -933,105 +930,116 @@ void IRAM_ATTR TIA::updateFrame(int32_t clock)
     // Update as much of the scanline as we can
     if(clocksToUpdate != 0)
     {
-      // Calculate the ending frame pointer value
       uint8_t* ending = myFramePointer + clocksToUpdate;
       myFramePointerClocks += clocksToUpdate;
 
-      // See if we're in the vertical blank region
       if(myVBLANK & 0x02)
       {
         memset(myFramePointer, 0, clocksToUpdate);
       }
-      // Handle all other possible combinations
       else
       {
-        // Update masks
-        myP0Mask = &TIATables::PxMask[mySuppressP0]
-            [myNUSIZ0 & 0x07][160 - (myPOSP0 & 0xFF)];
-        myP1Mask = &TIATables::PxMask[mySuppressP1]
-            [myNUSIZ1 & 0x07][160 - (myPOSP1 & 0xFF)];
-        myBLMask = &TIATables::BLMask[(myCTRLPF & 0x30) >> 4]
-            [160 - (myPOSBL & 0xFF)];
-
-        // TODO - 08-27-2009: Simulate the weird effects of Cosmic Ark and
-        // Stay Frosty.  The movement itself is well understood, but there
-        // also seems to be some widening and blanking occurring as well.
-        // This doesn't properly emulate the effect at a low level; it only
-        // simulates the behaviour as visually seen in the aforementioned
-        // ROMs.  Other ROMs may break this simulation; more testing is
-        // required to figure out what's really going on here.
-        if(myHMM0mmr)
-        {
-          switch(myPOSM0 % 4)
-          {
-            case 3:
-              // Stretch this missle so it's 2 pixels wide and shifted one
-              // pixel to the left
-              myM0Mask = &TIATables::MxMask[myNUSIZ0 & 0x07]
-                  [((myNUSIZ0 & 0x30) >> 4)|1][160 - ((myPOSM0-1) & 0xFF)];
-              break;
-            case 2:
-              // Missle is disabled on this line
-              myM0Mask = &TIATables::DisabledMask[0];
-              break;
-            default:
-              myM0Mask = &TIATables::MxMask[myNUSIZ0 & 0x07]
-                  [(myNUSIZ0 & 0x30) >> 4][160 - (myPOSM0 & 0xFF)];
-              break;
-          }
-        }
-        else
-          myM0Mask = &TIATables::MxMask[myNUSIZ0 & 0x07]
-              [(myNUSIZ0 & 0x30) >> 4][160 - (myPOSM0 & 0xFF)];
-        if(myHMM1mmr)
-        {
-          switch(myPOSM1 % 4)
-          {
-            case 3:
-              // Stretch this missle so it's 2 pixels wide and shifted one
-              // pixel to the left
-              myM1Mask = &TIATables::MxMask[myNUSIZ1 & 0x07]
-                  [((myNUSIZ1 & 0x30) >> 4)|1][160 - ((myPOSM1-1) & 0xFF)];
-              break;
-            case 2:
-              // Missle is disabled on this line
-              myM1Mask = &TIATables::DisabledMask[0];
-              break;
-            default:
-              myM1Mask = &TIATables::MxMask[myNUSIZ1 & 0x07]
-                  [(myNUSIZ1 & 0x30) >> 4][160 - (myPOSM1 & 0xFF)];
-              break;
-          }
-        }
-        else
-          myM1Mask = &TIATables::MxMask[myNUSIZ1 & 0x07]
-              [(myNUSIZ1 & 0x30) >> 4][160 - (myPOSM1 & 0xFF)];
-
         uint8_t enabledObjects = myEnabledObjects & myDisabledObjects;
-        uint32_t hpos = clocksFromStartOfScanLine - HBLANK;
-        for(; myFramePointer < ending; ++myFramePointer, ++hpos)
+
+        if(enabledObjects == 0)
         {
-          uint8_t enabled = ((enabledObjects & PFBit) &&
-                           (myPF & myPFMask[hpos])) ? PFBit : 0;
+          // Fast path 1: background only (no playfield, players, missiles, or ball)
+          memset(myFramePointer, myColorPtr[BKColor], clocksToUpdate);
+        }
+        else if(enabledObjects == PFBit)
+        {
+          // Fast path 2: playfield only (no sprites or collisions possible)
+          const uint32_t pf = myPF;
+          const uint32_t* pfMask = myPFMask;
+          const uint8_t bgColor = myColorPtr[BKColor];
+          const uint8_t pfLeftColor  = myColorPtr[myPriorityEncoder[0][PFBit | myPlayfieldPriorityAndScore]];
+          const uint8_t pfRightColor = myColorPtr[myPriorityEncoder[1][PFBit | myPlayfieldPriorityAndScore]];
+          uint32_t hpos = clocksFromStartOfScanLine - HBLANK;
 
-          if((enabledObjects & BLBit) && myBLMask[hpos])
-            enabled |= BLBit;
+          for(; myFramePointer < ending; ++myFramePointer, ++hpos)
+          {
+            *myFramePointer = (pf & pfMask[hpos])
+                ? ((hpos < 80) ? pfLeftColor : pfRightColor)
+                : bgColor;
+          }
+        }
+        else
+        {
+          // Full sprite + playfield + collision path
+          myP0Mask = &TIATables::PxMask[mySuppressP0]
+              [myNUSIZ0 & 0x07][160 - (myPOSP0 & 0xFF)];
+          myP1Mask = &TIATables::PxMask[mySuppressP1]
+              [myNUSIZ1 & 0x07][160 - (myPOSP1 & 0xFF)];
+          myBLMask = &TIATables::BLMask[(myCTRLPF & 0x30) >> 4]
+              [160 - (myPOSBL & 0xFF)];
 
-          if((enabledObjects & P1Bit) && (myCurrentGRP1 & myP1Mask[hpos]))
-            enabled |= P1Bit;
+          if(myHMM0mmr)
+          {
+            switch(myPOSM0 % 4)
+            {
+              case 3:
+                myM0Mask = &TIATables::MxMask[myNUSIZ0 & 0x07]
+                    [((myNUSIZ0 & 0x30) >> 4)|1][160 - ((myPOSM0-1) & 0xFF)];
+                break;
+              case 2:
+                myM0Mask = &TIATables::DisabledMask[0];
+                break;
+              default:
+                myM0Mask = &TIATables::MxMask[myNUSIZ0 & 0x07]
+                    [(myNUSIZ0 & 0x30) >> 4][160 - (myPOSM0 & 0xFF)];
+                break;
+            }
+          }
+          else
+            myM0Mask = &TIATables::MxMask[myNUSIZ0 & 0x07]
+                [(myNUSIZ0 & 0x30) >> 4][160 - (myPOSM0 & 0xFF)];
 
-          if((enabledObjects & M1Bit) && myM1Mask[hpos])
-            enabled |= M1Bit;
+          if(myHMM1mmr)
+          {
+            switch(myPOSM1 % 4)
+            {
+              case 3:
+                myM1Mask = &TIATables::MxMask[myNUSIZ1 & 0x07]
+                    [((myNUSIZ1 & 0x30) >> 4)|1][160 - ((myPOSM1-1) & 0xFF)];
+                break;
+              case 2:
+                myM1Mask = &TIATables::DisabledMask[0];
+                break;
+              default:
+                myM1Mask = &TIATables::MxMask[myNUSIZ1 & 0x07]
+                    [(myNUSIZ1 & 0x30) >> 4][160 - (myPOSM1 & 0xFF)];
+                break;
+            }
+          }
+          else
+            myM1Mask = &TIATables::MxMask[myNUSIZ1 & 0x07]
+                [(myNUSIZ1 & 0x30) >> 4][160 - (myPOSM1 & 0xFF)];
 
-          if((enabledObjects & P0Bit) && (myCurrentGRP0 & myP0Mask[hpos]))
-            enabled |= P0Bit;
+          uint32_t hpos = clocksFromStartOfScanLine - HBLANK;
+          for(; myFramePointer < ending; ++myFramePointer, ++hpos)
+          {
+            uint8_t enabled = ((enabledObjects & PFBit) &&
+                             (myPF & myPFMask[hpos])) ? PFBit : 0;
 
-          if((enabledObjects & M0Bit) && myM0Mask[hpos])
-            enabled |= M0Bit;
+            if((enabledObjects & BLBit) && myBLMask[hpos])
+              enabled |= BLBit;
 
-          myCollision |= TIATables::CollisionMask[enabled];
-          *myFramePointer = myColorPtr[myPriorityEncoder[hpos < 80 ? 0 : 1]
-              [enabled | myPlayfieldPriorityAndScore]];
+            if((enabledObjects & P1Bit) && (myCurrentGRP1 & myP1Mask[hpos]))
+              enabled |= P1Bit;
+
+            if((enabledObjects & M1Bit) && myM1Mask[hpos])
+              enabled |= M1Bit;
+
+            if((enabledObjects & P0Bit) && (myCurrentGRP0 & myP0Mask[hpos]))
+              enabled |= P0Bit;
+
+            if((enabledObjects & M0Bit) && myM0Mask[hpos])
+              enabled |= M0Bit;
+
+            myCollision |= TIATables::CollisionMask[enabled];
+            *myFramePointer = myColorPtr[myPriorityEncoder[hpos < 80 ? 0 : 1]
+                [enabled | myPlayfieldPriorityAndScore]];
+          }
         }
       }
       myFramePointer = ending;
@@ -1048,18 +1056,14 @@ void IRAM_ATTR TIA::updateFrame(int32_t clock)
         myHMOVEBlankEnabled = false;
     }
 
-// TODO - this needs to be updated to actually do as the comment suggests
 #if 1
-    // See if we're at the end of a scanline
     if(myClocksToEndOfScanLine == 228)
     {
-      // TODO - 01-21-99: These should be reset right after the first copy
-      // of the player has passed.  However, for now we'll just reset at the
-      // end of the scanline since the other way would be too slow.
       mySuppressP0 = mySuppressP1 = 0;
     }
 #endif
   }
+
   g_tia_render_cycles += (xthal_get_ccount() - c_start);
 }
 
