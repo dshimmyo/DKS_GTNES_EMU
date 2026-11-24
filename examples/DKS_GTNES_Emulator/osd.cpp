@@ -317,7 +317,7 @@ void scan_games() {
         name = name.substring(1);
       }
 
-      if ((name.endsWith(".a26") || name.endsWith(".A26") || name.endsWith(".NES") || name.endsWith(".gtr") || name.endsWith(".bin")) && (!name.startsWith("._"))) {//file-name filter
+      if ((name.endsWith(".a26") || name.endsWith(".A26") || name.endsWith(".NES") || name.endsWith(".nes") || name.endsWith(".gtr") || name.endsWith(".bin")) && (!name.startsWith("._"))) {//file-name filter
           strncpy(game_list.names[game_list.count], name.c_str(), 31);
           
           if (name.endsWith(".gtr")) {
