@@ -189,9 +189,9 @@ void setup() {
   }
   else if (((String) rom_file).endsWith(".a26")) {
     Serial.println("Atari 2600 Game Selected!");
-    //atari2600::console.filename = rom_file;
-    //atari2600::console.nextfilename = rom_file;
-    //atari2600::console.nexttype = microvision::MVEM_SYSTEM_MICROVISION;
+    atari2600::atari_console.filename = rom_file;
+    atari2600::atari_console.nextfilename = rom_file;
+    atari2600::atari_console.nexttype = atari2600::ATARI_SYSTEM_2600;
     targetSystem = SYSTEM_ATARI2600;
   }
   else

@@ -101,7 +101,7 @@ static void update_input()
     Event &ev = osystem->eventHandler().event();
 
     int hw_buttons = hw_controller_state;
-    uint8_t raw8bitPaddle = ::read_internal_adc_vaus();
+    uint8_t raw8bitPaddle = ::read_internal_adc_vaus();//poll early? try to avoid picking up noise on the adc
 
     bool btn_up     = hw_buttons & NES_UP;
     bool btn_down   = hw_buttons & NES_DOWN;
@@ -261,40 +261,34 @@ static void cleanup_atari()
 
 namespace atari2600 {
 
+AtariConsole atari_console;
+
 void atari2600_main()
 {
-    File f = SD.open(rom_file, FILE_READ);
+    if (!atari_console.filename || atari_console.filename[0] == '\0') {
+        Serial.println("[ATARI] No ROM filename set");
+        emergencyRestart = true;
+        return;
+    }
+
+    File f = SD.open(atari_console.filename, FILE_READ);
     if (!f) {
-        Serial.printf("[ATARI] Failed to open ROM: %s\n", rom_file);
+        Serial.printf("[ATARI] Failed to open %s\n", atari_console.filename);
+        emergencyRestart = true;
         return;
     }
 
     size_t rom_size = f.size();
-    if (rom_size < 2048 || rom_size > 512 * 1024) {
-        Serial.printf("[ATARI] Invalid ROM size: %u\n", (unsigned)rom_size);
+    uint8_t *rom_data = (uint8_t *)heap_caps_malloc(rom_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!rom_data || f.read(rom_data, rom_size) != rom_size) {
         f.close();
+        if (rom_data) heap_caps_free(rom_data);
+        Serial.println("[ATARI] Failed to read ROM into PSRAM");
+        emergencyRestart = true;
         return;
     }
-
-    uint8_t *rom_data = (uint8_t *)ps_malloc(rom_size);
-    if (!rom_data) rom_data = (uint8_t *)malloc(rom_size);
-    if (!rom_data) {
-        f.close();
-        return;
-    }
-    f.read(rom_data, rom_size);
     f.close();
 
-    // rgb565Frame = (uint16_t *)ps_malloc(320 * ATARI_MAX_LINES * sizeof(uint16_t));
-    // if (!rgb565Frame) rgb565Frame = (uint16_t *)malloc(320 * ATARI_MAX_LINES * sizeof(uint16_t));
-    // if (!rgb565Frame) {
-    //     free(rom_data);
-    //     return;
-    // }
-    // rgb565Frame = (uint16_t *)heap_caps_malloc(
-    //     320 * ATARI_MAX_LINES * sizeof(uint16_t),
-    //     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT
-    // );
     if (!rgb565Frame) {
         rgb565Frame = (uint16_t *)heap_caps_malloc(
             320 * ATARI_MAX_LINES * sizeof(uint16_t),
@@ -303,41 +297,42 @@ void atari2600_main()
     }
 
     osystem = new OSystem();
-
-    string cartMD5 = MD5(rom_data, (uint32_t)rom_size);
-    Properties props;
-    osystem->propSet().getMD5(cartMD5, props);
-
-    string cartType = props.get(Cartridge_Type);
-    string cartId;
     settings = new Settings(osystem);
     settings->setValue("romloadcount", false);
     settings->setValue("palette", "standard");
 
-    string cartPath(rom_file);
-    std::string md5 = MD5((const uint8_t *)rom_data, (uint32_t)rom_size);
-    cartridge = Cartridge::create((const uint8_t *)rom_data, (uint32_t)rom_size, md5,
+    std::string cartMD5 = MD5(rom_data, (uint32_t)rom_size);
+    Properties props;
+    osystem->propSet().getMD5(cartMD5, props);
+
+    std::string cartPath = atari_console.filename;
+    std::string cartType = props.get(Cartridge_Type);
+    std::string cartId   = "";
+
+    cartridge = Cartridge::create(rom_data, (uint32_t)rom_size, cartMD5,
                                   cartType, cartId, *osystem, *settings, cartPath);
-    free(rom_data);
+    heap_caps_free(rom_data);
 
     if (!cartridge) {
         Serial.println("[ATARI] Cartridge::create failed");
         cleanup_atari();
+        emergencyRestart = true;
         return;
     }
 
     console = new Console(osystem, cartridge, props);
+    cartridge = nullptr; // Owned and deleted by Console::~Console()
     osystem->myConsole = console;
 
-    console->initializeVideo();
-    console->initializeAudio();
     ::tft.gametank_set_16bit_mode();
     ::tft.init_gametank_dma_buffers();
+    console->initializeVideo();
+    console->initializeAudio();
     dc_block_reset();
     init_controllers();
 
     Serial.printf("[ATARI] Running %s (%dx%d)\n",
-                  rom_file, console->tia().width(), console->tia().height());
+                  atari_console.filename, console->tia().width(), console->tia().height());
 
     while (!emergencyRestart) {
         update_input();
