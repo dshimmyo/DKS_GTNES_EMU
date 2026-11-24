@@ -26,6 +26,9 @@ extern volatile bool emergencyRestart;
 extern "C" int hw_controller_state;
 extern "C" uint8_t read_internal_adc_vaus();
 extern "C" TFTDriver tft;
+extern volatile bool atari_frame_in_flight;
+extern uint16_t atari_shared_palette[256];
+static uint8_t *atariFrameBuf = nullptr; // Allocated 160 * 240 bytes in PSRAM
 
 extern "C" {
 void*   rfopen(const char *path, const char *mode) { (void)path; (void)mode; return nullptr; }
@@ -171,29 +174,42 @@ void pushAtariFrameToDisplay(const uint16_t *frame, int height)
 
 static void render_video_2x()
 {
+    if (atari_frame_in_flight || !atariFrameBuf) return;
+
     TIA &tia = console->tia();
-    int width  = tia.width();  // 160
-    int height = tia.height(); // Typically 210 (NTSC) or 256 (PAL)
-    if (height > ATARI_MAX_LINES) height = ATARI_MAX_LINES;
+    const int width = tia.width(); // 160
+    int height = tia.height();     // 210 (NTSC) or 256 (PAL)
 
     const uint32_t *palette32 = console->getPalette(0);
     if (palette32 != currentPalette32) {
         currentPalette32 = palette32;
-        convert_palette_swapped(palette32, currentPalette16);
+        convert_palette_swapped(palette32, atari_shared_palette);
     }
 
     const uint8_t *src = tia.currentFrameBuffer();
-    uint16_t *dst = rgb565Frame;
-    const int pixels = width * height;
+    int dst_y = 0;
 
-    // Expand 160-wide indexed pixels to 320-wide byte-swapped RGB565
-    for (int i = 0; i < pixels; i++) {
-        uint16_t c = currentPalette16[src[i]];
-        *dst++ = c;
-        *dst++ = c;
+    if (height > 240) {
+        int crop_top = (height - 240) / 2;
+        src += crop_top * width;
+        height = 240;
+    } else {
+        dst_y = (240 - height) / 2; // 15 for 210-line NTSC
     }
 
-    pushAtariFrameToDisplay(rgb565Frame, height);
+    memcpy(atariFrameBuf, src, width * height);
+
+    FramePayload payload = {};
+    payload.buffer = atariFrameBuf;
+    payload.x = 0;
+    payload.y = dst_y;
+    payload.width = width;
+    payload.height = height;
+
+    atari_frame_in_flight = true;
+    if (xQueueSend(hardwareQueue, &payload, 0) != pdTRUE) {
+        atari_frame_in_flight = false;
+    }
 }
 
 static void process_audio_frame()

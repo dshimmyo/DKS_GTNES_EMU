@@ -43,6 +43,9 @@ extern "C" {
 ActiveSystem targetSystem = SYSTEM_NES;
 extern volatile bool gt_frame_in_flight;
 extern volatile bool mv_frame_in_flight;
+volatile bool atari_frame_in_flight = false;
+uint16_t atari_shared_palette[256];
+extern volatile bool emergencyRestart;
 
 int master_volume = 100;
 static File rom_stream_file;
@@ -865,6 +868,7 @@ inline uint16_t fast_adc_read_raw() {
 }
 
 extern "C" uint8_t read_internal_adc_vaus() { //over-sampled
+  if (!adc1_handle) return 128;
     // Oversample 4 times to smooth out Gaussian noise
     // 4X is the best performance, 8X is solid with hysteresis
 
@@ -1169,7 +1173,20 @@ void hardware_worker_task(void* pvParameters) {
                     true
                 );
                 gt_frame_in_flight = false;
-              } else if (targetSystem == SYSTEM_MICROVISION) {
+              } 
+              else if (targetSystem == SYSTEM_ATARI2600) {
+                  tft.pushImageAtari2xIndexed(
+                      payload.x,
+                      payload.y,
+                      payload.width,
+                      payload.height,
+                      (const uint8_t *)payload.buffer,
+                      atari_shared_palette
+                  );
+                  atari_frame_in_flight = false;
+              }              
+              
+              else if (targetSystem == SYSTEM_MICROVISION) {
                   static bool logged_first_mv_frame = false;
                   if (!logged_first_mv_frame) {
                       Serial.printf("[OSD] Drawing MV frame: %dx%d at (%d,%d)\n",
@@ -1240,6 +1257,7 @@ void hardware_worker_task(void* pvParameters) {
             resetComboStartMs = millis();
           } else if (millis() - resetComboStartMs >= 1000) {
             Serial.printf("Reset Combo?: %d\n", hw_controller_state);
+            emergencyRestart=true;
             osd_stopsound();
             tft.fillScreen(TFT_BLACK);
             vTaskDelay(pdMS_TO_TICKS(50)); // Allow I2S buffer to clear
@@ -1253,6 +1271,7 @@ void hardware_worker_task(void* pvParameters) {
 }
 
 extern "C" void init_hardware_pipeline() {
+    osd_init_fast_adc();
     if (hardwareQueue == NULL) {
         hardwareQueue = xQueueCreate(1, sizeof(FramePayload));
     }

@@ -32,7 +32,7 @@
 #include "TIATables.h"
 
 #include "TIA.h"
-
+#pragma GCC optimize("O3")
 #define HBLANK 68
 
 #define CLAMP_POS(reg) if(reg < 0) { reg += 160; }  reg %= 160;

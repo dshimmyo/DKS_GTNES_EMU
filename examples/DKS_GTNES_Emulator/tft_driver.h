@@ -793,6 +793,59 @@ void clearFullPhysicalScreen(uint16_t color565) {
 //     pushImageMicroVisionScaled(dst_x, dst_y, src_w, src_h, src, 15, a, b);
 // }
     
+void pushImageAtari2xIndexed(int dst_x, int dst_y, int src_w, int src_h,
+                                 const uint8_t *src, const uint16_t *palette16) {
+        uint16_t *ping_pong[2] = { (uint16_t *)dma_buf[0], (uint16_t *)dma_buf[1] };
+        if (!src || !palette16 || !ping_pong[0] || !ping_pong[1] || src_w <= 0 || src_h <= 0) return;
+
+        const int dst_w = src_w * 2; // 320
+        const size_t dst_row_bytes = dst_w * sizeof(uint16_t); // 640 bytes
+        const size_t max_chunk_bytes = 28800; // Fits safely inside 30,720-byte dma_buf
+        const int lines_per_chunk = max(1, (int)(max_chunk_bytes / dst_row_bytes)); // 45 lines
+
+        bool trans_in_flight = false;
+        int buf_idx = 0;
+
+        setAddrWindow(dst_x, dst_y, dst_w, src_h);
+        DC_HIGH();
+
+        for (int y = 0; y < src_h; y += lines_per_chunk) {
+            int cur_lines = min(lines_per_chunk, src_h - y);
+            uint32_t chunk_bytes = cur_lines * dst_row_bytes;
+            uint16_t *chunk_ptr = ping_pong[buf_idx];
+
+            for (int sy = 0; sy < cur_lines; sy++) {
+                const uint8_t *s_row = src + (y + sy) * src_w;
+                uint32_t *dst32 = (uint32_t *)(chunk_ptr + sy * dst_w);
+                for (int sx = 0; sx < src_w; sx++) {
+                    uint32_t c = palette16[s_row[sx]];
+                    dst32[sx] = c | (c << 16);
+                }
+            }
+
+            if (trans_in_flight) {
+                spi_transaction_t *rtrans;
+                spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+                trans_in_flight = false;
+            }
+
+            memset(&trans[buf_idx], 0, sizeof(spi_transaction_t));
+            trans[buf_idx].length = chunk_bytes * 8;
+            trans[buf_idx].tx_buffer = chunk_ptr;
+
+            if (spi_device_queue_trans(spi_handle, &trans[buf_idx], portMAX_DELAY) == ESP_OK) {
+                trans_in_flight = true;
+            }
+
+            buf_idx ^= 1;
+        }
+
+        if (trans_in_flight) {
+            spi_transaction_t *rtrans;
+            spi_device_get_trans_result(spi_handle, &rtrans, portMAX_DELAY);
+        }
+    }
+
     void drawFilledRect_12bit(int x, int y, int w, int h, uint16_t color) {
         if (w <= 0 || h <= 0) return;
 

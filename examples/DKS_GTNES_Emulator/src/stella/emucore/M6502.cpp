@@ -27,7 +27,7 @@
 #include "Settings.h"
 
 #include "M6502.h"
-
+#pragma GCC optimize("O3")
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 M6502::M6502(uint32_t systemCyclesPerProcessorCycle, const Settings& settings)
   : myExecutionStatus(0),
