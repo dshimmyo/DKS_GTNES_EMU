@@ -317,7 +317,7 @@ void scan_games() {
         name = name.substring(1);
       }
 
-      if ((name.endsWith(".nes") || name.endsWith(".NES") || name.endsWith(".gtr") || name.endsWith(".bin")) && (!name.startsWith("._"))) {//file-name filter
+      if ((name.endsWith(".a26") || name.endsWith(".A26") || name.endsWith(".NES") || name.endsWith(".gtr") || name.endsWith(".bin")) && (!name.startsWith("._"))) {//file-name filter
           strncpy(game_list.names[game_list.count], name.c_str(), 31);
           
           if (name.endsWith(".gtr")) {
@@ -328,6 +328,11 @@ void scan_games() {
           else if (isMicrovisionRom(entry))//(name.endsWith(".bin")) 
           {
             Serial.printf("[MENU] Found MicroVision ROM: %s\n", name.c_str());
+            game_list.names[game_list.count][31] = '\0';
+            game_list.count++;
+          } 
+          else if (name.endsWith(".a26") || name.endsWith(".A26")){
+            Serial.printf("[MENU] Found Atari 2600 ROM: %s\n", name.c_str());
             game_list.names[game_list.count][31] = '\0';
             game_list.count++;
           }

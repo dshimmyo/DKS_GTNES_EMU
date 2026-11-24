@@ -86,6 +86,8 @@ static void convert_palette_swapped(const uint32_t *palette32, uint16_t *palette
 
 static void init_controllers()
 {
+    osd_init_fast_adc();
+
     left_controller_type  = console->controller(Controller::Left).type();
     right_controller_type = console->controller(Controller::Right).type();
     swap_paddles = (console->properties().get(Controller_SwapPaddles) == "YES");
@@ -196,6 +198,7 @@ static void render_video_2x()
 
 static void process_audio_frame()
 {
+    if (!audioStreamBuffer) return;
     uint32_t fps_num = console->getFramerateNum();
     uint32_t fps_den = console->getFramerateDen();
     if (fps_num == 0) fps_num = 1498u; // NTSC default (59.92 Hz)
@@ -328,6 +331,8 @@ void atari2600_main()
     ::tft.init_gametank_dma_buffers();
     console->initializeVideo();
     console->initializeAudio();
+    if (osd_gametank_init_sound() != 0) Serial.println("[OSD] Sound Init FAILED"); 
+
     dc_block_reset();
     init_controllers();
 
