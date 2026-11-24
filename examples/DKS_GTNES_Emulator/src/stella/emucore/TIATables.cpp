@@ -25,13 +25,13 @@
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 void TIATables::computeAllTables()
 {
-  if (!PxMask) {
-    PxMask         = (uint8_t  (*)[8][320])   heap_caps_calloc(1, sizeof(uint8_t[2][8][320]),   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    MxMask         = (uint8_t  (*)[5][320])   heap_caps_calloc(1, sizeof(uint8_t[8][5][320]),   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    BLMask         = (uint8_t  (*)[320])      heap_caps_calloc(1, sizeof(uint8_t[4][320]),      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    PFMask         = (uint32_t (*)[160])      heap_caps_calloc(1, sizeof(uint32_t[2][160]),     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    PxPosResetWhen = (int8_t   (*)[160][160]) heap_caps_calloc(1, sizeof(int8_t[8][160][160]),  MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  }
+  // if (!PxMask) {
+  //   PxMask         = (uint8_t  (*)[8][320])   heap_caps_calloc(1, sizeof(uint8_t[2][8][320]),   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  //   MxMask         = (uint8_t  (*)[5][320])   heap_caps_calloc(1, sizeof(uint8_t[8][5][320]),   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  //   BLMask         = (uint8_t  (*)[320])      heap_caps_calloc(1, sizeof(uint8_t[4][320]),      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  //   PFMask         = (uint32_t (*)[160])      heap_caps_calloc(1, sizeof(uint32_t[2][160]),     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  //   PxPosResetWhen = (int8_t   (*)[160][160]) heap_caps_calloc(1, sizeof(int8_t[8][160][160]),  MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  // }
 // if (!PxMask) {
 //     PxMask         = (uint8_t  (*)[8][320])   heap_caps_calloc(1, sizeof(uint8_t[2][8][320]),   MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 //     MxMask         = (uint8_t  (*)[5][320])   heap_caps_calloc(1, sizeof(uint8_t[8][5][320]),   MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -46,6 +46,13 @@ void TIATables::computeAllTables()
 //       Serial.flush();
 //     }
 //   }
+if (!PxMask) {
+    PxMask         = (uint8_t  (*)[8][320])   heap_caps_calloc(1, sizeof(uint8_t[2][8][320]),   MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    MxMask         = (uint8_t  (*)[5][320])   heap_caps_calloc(1, sizeof(uint8_t[8][5][320]),   MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    BLMask         = (uint8_t  (*)[320])      heap_caps_calloc(1, sizeof(uint8_t[4][320]),      MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    PFMask         = (uint32_t (*)[160])      heap_caps_calloc(1, sizeof(uint32_t[2][160]),     MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    PxPosResetWhen = (int8_t   (*)[160][160]) heap_caps_calloc(1, sizeof(int8_t[8][160][160]),  MALLOC_CAP_SPIRAM   | MALLOC_CAP_8BIT);
+  }
   memset(DisabledMask, 0, 640);
   buildCollisionMaskTable();
   buildPxMaskTable();

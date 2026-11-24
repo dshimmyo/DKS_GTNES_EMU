@@ -22,6 +22,7 @@
 #include "M6532.h"
 #include "TIA.h"
 #include "System.h"
+#pragma GCC optimize("O3")
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 System::System(uint16_t n, uint16_t m)

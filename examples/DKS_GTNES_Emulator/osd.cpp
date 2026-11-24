@@ -1150,8 +1150,12 @@ void osd_atari_vid_flush(const uint8_t *indexed_frame, int width, int height, co
 {
     if (atari_frame_in_flight || !indexed_frame || !palette16 || !hardwareQueue) return;
 
+    // if (!atari_staging_buf) {
+    //     atari_staging_buf = (uint8_t *)heap_caps_malloc(160 * 240, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    //     if (!atari_staging_buf) return;
+    // }
     if (!atari_staging_buf) {
-        atari_staging_buf = (uint8_t *)heap_caps_malloc(160 * 240, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        atari_staging_buf = (uint8_t *)heap_caps_malloc(160 * 240, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         if (!atari_staging_buf) return;
     }
 

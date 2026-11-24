@@ -28,7 +28,7 @@ extern "C" uint8_t read_internal_adc_vaus();
 extern "C" TFTDriver tft;
 extern volatile bool atari_frame_in_flight;
 extern uint16_t atari_shared_palette[256];
-static uint8_t *atariFrameBuf = nullptr; // Allocated 160 * 240 bytes in PSRAM
+// static uint8_t *atariFrameBuf = nullptr; // Allocated 160 * 240 bytes in PSRAM
 extern QueueHandle_t hardwareQueue;
 
 extern "C" {
@@ -58,7 +58,7 @@ static uint16_t currentPalette16[256]   = {0};
 
 // One 320-pixel-wide output framebuffer (320 * 256 * 2 = 160 KB; allocated in PSRAM/heap)
 #define ATARI_MAX_LINES 256
-static uint16_t *rgb565Frame = nullptr;
+//static uint16_t *rgb565Frame = nullptr;
 
 // TIA audio runs at 31,400 Hz stereo; buffers hold 1 frame (~524-688 stereo pairs)
 #define TIA_SAMPLE_RATE 31400u
@@ -70,7 +70,7 @@ static int16_t monoOutBuf[MAX_TIA_SAMPLES];
 #define DC_BLOCK_R 65274 // 0.996 in Q16
 static int32_t dc_block_x_prev = 0;
 static int32_t dc_block_y_prev = 0;
-#define CHECK_LOCK(tag) ::Serial.printf("[LOCK %s] *0x3fccef94 = 0x%08lx\n", tag, *(volatile uint32_t *)0x3fccef94)
+//#define CHECK_LOCK(tag) ::Serial.printf("[LOCK %s] *0x3fccef94 = 0x%08lx\n", tag, *(volatile uint32_t *)0x3fccef94)
 
 static void dc_block_reset()
 {
@@ -295,10 +295,10 @@ static void cleanup_atari()
         delete settings;
         settings = nullptr;
     }
-    if (rgb565Frame) {
-        free(rgb565Frame);
-        rgb565Frame = nullptr;
-    }
+    // if (rgb565Frame) {
+    //     free(rgb565Frame);
+    //     rgb565Frame = nullptr;
+    // }
     currentPalette32 = nullptr;
 }
 
@@ -308,7 +308,7 @@ AtariConsole atari_console;
 
 void atari2600_main()
 {
-    CHECK_LOCK("1_entry");
+    //CHECK_LOCK("1_entry");
     ::Serial.printf("[ATARI] 1. Loading %s\n", atari_console.filename);
     if (!atari_console.filename || atari_console.filename[0] == '\0') {
         Serial.println("[ATARI] No ROM filename set");
@@ -333,17 +333,17 @@ void atari2600_main()
         return;
     }
     f.close();
-    CHECK_LOCK("2_sd_read");
-    if (!rgb565Frame) {
-        rgb565Frame = (uint16_t *)heap_caps_malloc(
-            320 * ATARI_MAX_LINES * sizeof(uint16_t),
-            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT
-        );
-    }
-    if (!atariFrameBuf) {
-        atariFrameBuf = (uint8_t *)heap_caps_malloc(160 * 240, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    }
-    ::Serial.printf("[ATARI] 2. atariFrameBuf=%p\n", atariFrameBuf);
+    //CHECK_LOCK("2_sd_read");
+    // if (!rgb565Frame) {
+    //     rgb565Frame = (uint16_t *)heap_caps_malloc(
+    //         320 * ATARI_MAX_LINES * sizeof(uint16_t),
+    //         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT
+    //     );
+    // }
+    // if (!atariFrameBuf) {
+    //     atariFrameBuf = (uint8_t *)heap_caps_malloc(160 * 240, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    // }
+    // ::Serial.printf("[ATARI] 2. atariFrameBuf=%p\n", atariFrameBuf);
     
     osystem = new OSystem();
     settings = new Settings(osystem);
@@ -368,26 +368,26 @@ void atari2600_main()
         emergencyRestart = true;
         return;
     }
-    CHECK_LOCK("3_cart_create");
+    //CHECK_LOCK("3_cart_create");
     ::Serial.printf("[ATARI] 3. cartridge=%p\n", cartridge);
 
     console = new Console(osystem, cartridge, props);
     cartridge = nullptr; // Owned and deleted by Console::~Console()
     osystem->myConsole = console;
-    CHECK_LOCK("4_console_new");
+    //CHECK_LOCK("4_console_new");
     ::Serial.println("[ATARI] 4. Console constructed");
 
     if (osd_gametank_init_sound() != 0) Serial.println("[OSD] Sound Init FAILED");
-    CHECK_LOCK("5_i2s_init");
+    //CHECK_LOCK("5_i2s_init");
     ::tft.gametank_set_16bit_mode();
     ::tft.init_gametank_dma_buffers();
-    CHECK_LOCK("6_tft_dma");
+    //CHECK_LOCK("6_tft_dma");
     ::Serial.printf("[ATARI] free DMA SRAM after TFT init: %u bytes\n",
                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
 
     console->initializeVideo();
     console->initializeAudio();
-    CHECK_LOCK("7_vid_aud_init");
+    //CHECK_LOCK("7_vid_aud_init");
     // ::tft.gametank_set_16bit_mode();
     // ::tft.init_gametank_dma_buffers();
     // console->initializeVideo();
@@ -397,17 +397,36 @@ void atari2600_main()
     dc_block_reset();
     heap_caps_check_integrity_all(true);
     init_controllers();
-    CHECK_LOCK("8_ctrl_init");
+    //CHECK_LOCK("8_ctrl_init");
     ::Serial.printf("[ATARI] Running %s (%dx%d)\n",
                   atari_console.filename, console->tia().width(), console->tia().height());
     ::Serial.printf("[ATARI] 5. Init done, entering loop (%dx%d)\n",
                   console->tia().width(), console->tia().height());
 
+    uint32_t frame_count = 0;
+    uint32_t acc_tia = 0, acc_vid = 0, acc_aud = 0;
+
     while (!emergencyRestart) {
         update_input();
+
+        uint32_t t0 = micros();
         console->tia().update();
+        uint32_t t1 = micros();
         render_video_2x();
+        uint32_t t2 = micros();
         process_audio_frame();
+        uint32_t t3 = micros();
+
+        acc_tia += (t1 - t0);
+        acc_vid += (t2 - t1);
+        acc_aud += (t3 - t2);
+
+        if (++frame_count >= 60) {
+            ::Serial.printf("[ATARI] us/frame: TIA=%lu VID=%lu AUD=%lu\n",
+                            acc_tia / 60, acc_vid / 60, acc_aud / 60);
+            frame_count = 0;
+            acc_tia = acc_vid = acc_aud = 0;
+        }
     }
 
     cleanup_atari();

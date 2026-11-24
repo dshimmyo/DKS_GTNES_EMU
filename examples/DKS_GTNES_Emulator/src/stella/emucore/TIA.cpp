@@ -32,7 +32,7 @@
 #include "TIATables.h"
 
 #include "TIA.h"
-// #pragma GCC optimize("O3")
+#pragma GCC optimize("O3")
 #define HBLANK 68
 
 #define CLAMP_POS(reg) if(reg < 0) { reg += 160; }  reg %= 160;
@@ -585,6 +585,8 @@ inline void TIA::endFrame()
     {
       memset(myCurrentFrameBuffer, 0, 160 * 320);
       memset(myPreviousFrameBuffer, 1, 160 * 320);
+        // myCurrentFrameBuffer = (uint8_t *)heap_caps_malloc(160*320*sizeof*uint8_t),MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        // myPreviousFrameBuffer = (uint8_t *)heap_caps_malloc(160*320*sizeof*uint8_t),MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     }
   }
   // Did the number of scanlines decrease?

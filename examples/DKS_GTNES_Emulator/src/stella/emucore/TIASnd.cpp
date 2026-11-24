@@ -20,6 +20,7 @@
 #include "System.h"
 #include "Serializer.h"
 #include "TIASnd.h"
+#pragma GCC optimize("O3")
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 TIASound::TIASound(int32_t outputFrequency)
