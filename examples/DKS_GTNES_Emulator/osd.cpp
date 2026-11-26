@@ -417,9 +417,8 @@ extern "C" int show_menu() {
   Serial.println("\n[MENU] Starting menu system...");
   digitalWrite(TFT_BLK_PIN, LOW);
 
-  show_magic();
-  tft.fillScreen(0x0000);
-
+//  show_magic();
+  //tft.fillScreen(0x0000);
   
   scan_games();
   Serial.printf("[MENU] Found %d games\n", game_list.count);

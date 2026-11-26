@@ -63,24 +63,20 @@ void emulator_task(void *pvParameters) {
   vTaskDelete(NULL);
 }
 
+void setup_TFT(){
 
-void setup() {
-  Serial.begin(115200);
-  // Force backlight/power OFF immediately
-  pinMode(TFT_BLK_PIN, OUTPUT);
-  digitalWrite(TFT_BLK_PIN, HIGH);
-  delay(100); 
-  Serial.println("\n\n====================================");
-  Serial.println("Starting DKS Emulator Setup");
-  Serial.println("====================================\n");
- 
-  setup_controller();
-  Serial.println("[1/4] Controller initialized.");
- 
-  Serial.println("[2/4] Mounting SD card...");
- 
+  tft.init();
+  delay(100);
+  //tft.fillScreen(tft.color565(0, 0, 0));
+  tft.fillScreen(0x0000);
+  delay(100);
+  Serial.printf("     ✓ TFT ready: %dx%d\n", DISPLAY_WIDTH, DISPLAY_HEIGHT);
+}
+
+void setup_SDCard(){
+
 #if !USE_SD_MMC
-  Serial.println("[2/4] Mounting SD card via SPI...");
+  Serial.println("Mounting SD card via SPI...");
 
   static SPIClass spiHS(SPI2_HOST);
 
@@ -116,7 +112,7 @@ void setup() {
     }
   }
 #else
-  Serial.println("[2/4] Mounting SD card via SDMMC (1-bit mode)...");
+  Serial.println("Mounting SD card via SDMMC (1-bit mode)...");
 
   SD_MMC.setPins(SD_SCK, SD_MOSI, SD_MISO);
 
@@ -137,17 +133,30 @@ void setup() {
     }
   }
 #endif
+}
 
-  delay(200);
+void setup() {
+  Serial.begin(115200);
+  // Force backlight/power OFF immediately
+  pinMode(TFT_BLK_PIN, OUTPUT);
+  digitalWrite(TFT_BLK_PIN, HIGH);
+  //delay(100); 
+  
+  Serial.println("\n\n====================================");
+  Serial.println("Starting DKS Emulator Setup");
+  Serial.println("====================================\n");
  
-  Serial.println("[3/4] Initializing TFT display...");
+  Serial.println("[1/4] Initializing TFT display...");
+  setup_TFT();
   delay(100);
 
-  tft.init();
+  Serial.println("[2/4] Initializing Controller.");
+  setup_controller();
   delay(100);
-  tft.fillScreen(tft.color565(0, 0, 0));
+
+  Serial.println("[3/4] Mounting SD card...");
+  setup_SDCard();
   delay(100);
-  Serial.printf("     ✓ TFT ready: %dx%d\n", DISPLAY_WIDTH, DISPLAY_HEIGHT);
 
   Serial.println("[4/4] ROM Loading Configuration");
  
