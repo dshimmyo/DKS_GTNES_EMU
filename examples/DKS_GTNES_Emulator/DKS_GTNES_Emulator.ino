@@ -66,10 +66,10 @@ void emulator_task(void *pvParameters) {
 void setup_TFT(){
 
   tft.init();
-  delay(100);
+  //delay(100);
   //tft.fillScreen(tft.color565(0, 0, 0));
   tft.fillScreen(0x0000);
-  delay(100);
+  //delay(100);
   Serial.printf("     ✓ TFT ready: %dx%d\n", DISPLAY_WIDTH, DISPLAY_HEIGHT);
 }
 
@@ -148,19 +148,27 @@ void setup() {
  
   Serial.println("[1/4] Initializing TFT display...");
   setup_TFT();
-  delay(100);
+  int textScale = 2;
+  tft.drawString(20 + 100, (HW_TFT_DISPLAY_HEIGHT>>1) - (textScale * 4), "BOOTING...",0x07E0 , 0, textScale);//0xFFFF
+//  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 1), "TFT display initialized",0x07E0 , 0, 1);//0xFFFF
+
+//  delay(100);
 
   Serial.println("[2/4] Initializing Controller.");
   setup_controller();
-  delay(100);
+  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 2), "Controller initialized",0x07E0 , 0, 1);//0xFFFF
+
+  //delay(100);
 
   Serial.println("[3/4] Mounting SD card...");
   setup_SDCard();
-  delay(100);
+  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 3), "SDCard Mounted",0x07E0 , 0, 1);//0xFFFF
+
+  //delay(100);
 
   Serial.println("[4/4] ROM Loading Configuration");
  
-  delay(100);
+  //delay(100);
   Serial.printf("     Free heap: %u bytes\n", esp_get_free_heap_size());
   Serial.printf("     Free SPIRAM: %u bytes\n", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
   Serial.printf("     Total SPIRAM: %u bytes\n", heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
@@ -169,12 +177,15 @@ void setup() {
     Serial.println("     WARNING: PSRAM not initialized.");
     Serial.println("     Set correct board/PSRAM mode in Arduino IDE (Tools menu).");
   }
- 
+  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 4), "Memory Allocated",0x07E0 , 0, 1);//0xFFFF
+
   Serial.println("\n====================================");
   Serial.println("Setup complete - Showing menu");
   Serial.println("====================================\n");
-  delay(100);
+  //delay(100);
   Serial.flush();
+  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 5), "Menu Loading...",0x07E0 , 0, 1);//0xFFFF
+
   int selected = show_menu();
   if (selected < 0) {
     Serial.println("No game selected!");
