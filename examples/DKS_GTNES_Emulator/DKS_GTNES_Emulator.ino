@@ -194,28 +194,33 @@ void setup() {
 
   rom_file = get_selected_game();
 
-  if (((String) rom_file).endsWith(".gtr")) {
+  if (((String) rom_file).endsWith(".gtr")) 
+  {
     Serial.println("GameTank Game Selected!");
     gametank::gametank_console.filename = rom_file;
     gametank::gametank_console.nextfilename = rom_file;
     gametank::gametank_console.nexttype = gametank::GTE_SYSTEM_GAMETANK;
     targetSystem = SYSTEM_GAMETANK;
-  } else if (((String) rom_file).endsWith(".bin")) {
+  } 
+  else if (((String) rom_file).endsWith(".bin")) 
+  {
     Serial.println("MicroVision Game Selected!");
     microvision::microvision_console.filename = rom_file;
     microvision::microvision_console.nextfilename = rom_file;
     microvision::microvision_console.nexttype = microvision::MVEM_SYSTEM_MICROVISION;
     targetSystem = SYSTEM_MICROVISION;
   }
-  else if (((String) rom_file).endsWith(".a26")) {
+  else if (((String) rom_file).endsWith(".a26")) 
+  {
     Serial.println("Atari 2600 Game Selected!");
     atari2600::atari_console.filename = rom_file;
     atari2600::atari_console.nextfilename = rom_file;
     atari2600::atari_console.nexttype = atari2600::ATARI_SYSTEM_2600;
     targetSystem = SYSTEM_ATARI2600;
   }
-  else
+  else if (((String) rom_file).endsWith(".nes") || ((String) rom_file).endsWith(".NES") )
   {
+    Serial.println("NES Game Selected!");
     targetSystem = SYSTEM_NES;
   }
 
