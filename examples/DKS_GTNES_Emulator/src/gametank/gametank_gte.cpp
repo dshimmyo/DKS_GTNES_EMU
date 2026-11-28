@@ -45,7 +45,7 @@
 
 using namespace std;
 extern TFTDriver tft;
-extern uint8_t g_paddle_requested;
+extern uint8_t g_paddle_requested; //start by pressing B to request paddle
 extern int hw_controller_state;
 extern "C" uint8_t read_internal_adc_vaus();
 volatile bool gt_frame_in_flight = false;
@@ -1293,22 +1293,6 @@ ScreenBuffer* allocate_screen_buffer(int width, int height) {
     return buffer;
 }
 
-// void init_gametank_framebuffer(void) {
-//     // Allocate for the SCALED 256x240 size, not 128x128
-// 		Serial.println("*** allocating frame_buffer");
-
-//     size_t fb_size = 256 * 240 * sizeof(uint16_t);
-//     if (!frame_buffer) {
-//         frame_buffer = (uint16_t *)heap_caps_malloc(fb_size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
-//         if (!frame_buffer) {
-//             Serial.println("Failed to allocate GameTank frame_buffer in DMA RAM!");
-//         } else {
-//             memset(frame_buffer, 0, fb_size);
-//         }
-//     }
-// }
-
-
 void init_gametank_framebuffer(void) {
   Serial.println("*** allocating frame_buffer");
   size_t fb_size = 128 * 120 * sizeof(uint16_t); // 30,720 bytes
@@ -1571,7 +1555,7 @@ int gametank_main(void) {
     }
     Serial.println("*** AudioCoprocessor Initialized");
     if (osd_gametank_init_sound() != 0) Serial.println("[OSD] Sound Init FAILED"); 
-    osd_init_fast_adc();
+    //osd_init_fast_adc(); //redundant paddle input
     #if !GAMETANK_AUDIO
     Serial.println("*** AudioCoprocessor Muted");
     //AudioCoprocessor::fill_audio(AudioCoprocessor::singleton_acp_state, NULL, AudioCoprocessor::singleton_acp_state->samples_per_frame); //does nothing? overridden by something?
@@ -1806,6 +1790,7 @@ int gametank_main(void) {
     return 0;
 }
 
+/*
 int main(int argC, char* argV[]) {
 	srand(time(NULL));
 	cartridge_state->rom = new uint8_t[1 << 21];
@@ -1895,5 +1880,6 @@ int main(int argC, char* argV[]) {
 	joysticks->SaveBindings();
 	return 0;
 }
+*/
 
 }//namespace

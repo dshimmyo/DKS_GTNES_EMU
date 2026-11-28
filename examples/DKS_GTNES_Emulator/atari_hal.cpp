@@ -92,7 +92,7 @@ static void convert_palette_swapped(const uint32_t *palette32, uint16_t *palette
 
 static void init_controllers()
 {
-    osd_init_fast_adc();
+    //osd_init_fast_adc();//redundant
 
     left_controller_type  = console->controller(Controller::Left).type();
     right_controller_type = console->controller(Controller::Right).type();
