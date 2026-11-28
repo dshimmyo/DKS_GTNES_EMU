@@ -102,11 +102,7 @@ bool vsyncProfileRunning = false;
 
 bool showMenu = false;
 bool menuOpening = false;
-// #define GRID_NONE 0
-// #define GRID_25   1
-// #define GRID_50   2
-// #define GRID_FULL 3
-// int grid_mode = GRID_NONE;
+
 int resetQueued = 0;
 #define MUTE_SOURCE_MANUAL 1
 #define MUTE_SOURCE_MENU 2
@@ -1586,9 +1582,13 @@ int gametank_main(void) {
     memset(system_state->vram, 0, VRAM_BUFFER_SIZE);
 
     // Allocate massive Graphics RAM strictly to PSRAM
+    #if GAMETANK_GRAM_HACK //reduced size for testing internal ram
+    system_state->gram = (uint8_t *)heap_caps_malloc((FRAME_BUFFER_SIZE * 8), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    #else
     system_state->gram = (uint8_t *)heap_caps_malloc(GRAM_BUFFER_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    #endif
     if (!system_state->gram) {
-        Serial.println("WARNING: Internal GRAM full! Falling back to PSRAM for GRAM.");
+        Serial.println("WARNING: Insufficient Internal RAM for GRAM! Falling back to PSRAM.");
         system_state->gram = (uint8_t *)heap_caps_malloc(GRAM_BUFFER_SIZE, MALLOC_CAP_SPIRAM);
         if (!system_state->gram) {
           Serial.println("FATAL: Failed to allocate GRAM in PSRAM!");
