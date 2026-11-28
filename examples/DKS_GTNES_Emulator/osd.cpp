@@ -148,16 +148,16 @@ static void draw_magic(uint8_t alpha) {
   #endif
 }
 
-static void show_magic() {
+extern "C" void show_magic() {
   static bool shown = false;
   if (shown) {
     return;
   }
   shown = true;
 
-  const int fade_in_ms = 300;
+  const int fade_in_ms = 200;//300
   const int hold_ms = 500;
-  const int fade_out_ms = 500;
+  const int fade_out_ms = 300;//500
   const int steps = 30;
   const int step_delay_in = fade_in_ms / steps;
   const int step_delay_out = fade_out_ms / steps;
@@ -415,7 +415,7 @@ extern "C" int show_menu() {
   if (!IS_GMT028) x_offset += 20;
 
   Serial.println("\n[MENU] Starting menu system...");
-  digitalWrite(TFT_BLK_PIN, LOW);
+  //digitalWrite(TFT_BLK_PIN, LOW);
 
 //  show_magic();
   //tft.fillScreen(0x0000);

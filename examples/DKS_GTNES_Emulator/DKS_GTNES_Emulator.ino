@@ -34,6 +34,7 @@ extern void setup_controller();
 extern "C" int nofrendo_main(int argc, char* argv[]);
 // extern "C" bool vid_preload_rom(const char* path);
 extern "C" int show_menu();
+extern "C" int show_magic();
 extern "C" const char* get_selected_game();
 const char* rom_file = "";
 
@@ -139,36 +140,41 @@ void setup() {
   Serial.begin(115200);
   // Force backlight/power OFF immediately
   pinMode(TFT_BLK_PIN, OUTPUT);
-  digitalWrite(TFT_BLK_PIN, HIGH);
+  digitalWrite(TFT_BLK_PIN, HIGH);//backlight off
   //delay(100); 
   
   Serial.println("\n\n====================================");
   Serial.println("Starting DKS Emulator Setup");
   Serial.println("====================================\n");
  
-  Serial.println("[1/4] Initializing TFT display...");
+  Serial.println("Initializing TFT display...");
   setup_TFT();
   int textScale = 2;
+  digitalWrite(TFT_BLK_PIN, LOW);//backlight on
+  //show_magic();
+  tft.fillScreen(0x0000);
   tft.drawString(20 + 100, (HW_TFT_DISPLAY_HEIGHT>>1) - (textScale * 4), "BOOTING...",0x07E0 , 0, textScale);//0xFFFF
 //  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 1), "TFT display initialized",0x07E0 , 0, 1);//0xFFFF
-
 //  delay(100);
-
-  Serial.println("[2/4] Initializing Controller.");
+  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 2), "Controller Initializing",0x07E0 , 0, 1);//0xFFFF
+  Serial.println("Initializing Controller.");
   setup_controller();
-  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 2), "Controller initialized",0x07E0 , 0, 1);//0xFFFF
+  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 3), "Paddle Initializing",0x07E0 , 0, 1);//0xFFFF
+  Serial.println("Initializing Paddle Input");
+  osd_init_fast_adc();
+  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 4), "SDCard Mounting",0x07E0 , 0, 1);//0xFFFF
 
   //delay(100);
 
-  Serial.println("[3/4] Mounting SD card...");
+  Serial.println("Mounting SD card...");
   setup_SDCard();
-  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 3), "SDCard Mounted",0x07E0 , 0, 1);//0xFFFF
 
   //delay(100);
 
-  Serial.println("[4/4] ROM Loading Configuration");
+  Serial.println("ROM Loading Configuration");
  
   //delay(100);
+  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 5), "Allocating Memory",0x07E0 , 0, 1);//0xFFFF
   Serial.printf("     Free heap: %u bytes\n", esp_get_free_heap_size());
   Serial.printf("     Free SPIRAM: %u bytes\n", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
   Serial.printf("     Total SPIRAM: %u bytes\n", heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
@@ -177,14 +183,14 @@ void setup() {
     Serial.println("     WARNING: PSRAM not initialized.");
     Serial.println("     Set correct board/PSRAM mode in Arduino IDE (Tools menu).");
   }
-  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 4), "Memory Allocated",0x07E0 , 0, 1);//0xFFFF
+  // tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 5), "Memory Allocated",0x07E0 , 0, 1);//0xFFFF
 
   Serial.println("\n====================================");
   Serial.println("Setup complete - Showing menu");
   Serial.println("====================================\n");
   //delay(100);
   Serial.flush();
-  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 5), "Menu Loading...",0x07E0 , 0, 1);//0xFFFF
+  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 6), "Menu Loading...",0x07E0 , 0, 1);//0xFFFF
 
   int selected = show_menu();
   if (selected < 0) {
@@ -224,7 +230,6 @@ void setup() {
     targetSystem = SYSTEM_NES;
   }
 
-  osd_init_fast_adc();
   init_hardware_pipeline();
 
   Serial.printf("Starting game: %s\n", rom_file);
@@ -250,8 +255,6 @@ void setup() {
 }
 
 void loop() { 
-  //delay(1000);
-  // Leave loop empty so Core 0 handles system background tasks
     static bool printed = false;
     if (!printed) {
         Serial.println("loop() is running on core " + String(xPortGetCoreID()));
