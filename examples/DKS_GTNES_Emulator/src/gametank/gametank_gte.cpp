@@ -1568,7 +1568,9 @@ int gametank_main(void) {
     // Bind the display hardware (frame_buffer physically exists now)
     Serial.println("*** Set display to 16-bit mode");
     update_palette_lut();
+    #if USE_12BIT
     ::tft.gametank_set_16bit_mode();
+    #endif
     ::tft.init_gametank_dma_buffers();
 
     // Allocate Video RAM
@@ -1584,10 +1586,14 @@ int gametank_main(void) {
     memset(system_state->vram, 0, VRAM_BUFFER_SIZE);
 
     // Allocate massive Graphics RAM strictly to PSRAM
-    system_state->gram = (uint8_t *)heap_caps_malloc(GRAM_BUFFER_SIZE, MALLOC_CAP_SPIRAM);
+    system_state->gram = (uint8_t *)heap_caps_malloc(GRAM_BUFFER_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!system_state->gram) {
-        Serial.println("FATAL: Failed to allocate GRAM in PSRAM!");
-        vTaskDelete(NULL);
+        Serial.println("WARNING: Internal GRAM full! Falling back to PSRAM for GRAM.");
+        system_state->gram = (uint8_t *)heap_caps_malloc(GRAM_BUFFER_SIZE, MALLOC_CAP_SPIRAM);
+        if (!system_state->gram) {
+          Serial.println("FATAL: Failed to allocate GRAM in PSRAM!");
+          vTaskDelete(NULL);
+        }
     }
     memset(system_state->gram, 0, GRAM_BUFFER_SIZE);
 
