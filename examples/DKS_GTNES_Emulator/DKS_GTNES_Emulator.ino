@@ -37,6 +37,7 @@ extern "C" int show_menu();
 extern "C" int show_magic();
 extern "C" const char* get_selected_game();
 const char* rom_file = "";
+int menu_state = 0;
 
 void emulator_task(void *pvParameters) {
   ActiveSystem system = *static_cast<ActiveSystem*>(pvParameters);
@@ -192,6 +193,10 @@ void setup() {
   Serial.flush();
   tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 6), "Menu Loading...",0x07E0 , 0, 1);//0xFFFF
 
+  menu_state = 1;
+}
+
+void ShowGameMenu(){
   int selected = show_menu();
   if (selected < 0) {
     Serial.println("No game selected!");
@@ -251,8 +256,9 @@ void setup() {
                     tasks[i].pcTaskName, tasks[i].uxCurrentPriority,
                     tasks[i].xCoreID, tasks[i].eCurrentState);
   }
-
+  menu_state=0;
 }
+
 
 void loop() { 
     static bool printed = false;
@@ -260,6 +266,10 @@ void loop() {
         Serial.println("loop() is running on core " + String(xPortGetCoreID()));
         printed = true;
         Serial.println("targetSystem: " + String(targetSystem));
+    }
+
+    if (menu_state){
+      ShowGameMenu();
     }
     vTaskDelay(pdMS_TO_TICKS(100));
     if (emergencyRestart){
