@@ -389,19 +389,19 @@ extern "C" int show_menu() {
     tft.drawString(20 + x_offset, y_pos, display_name, fg, bg, 1);
   };
  
-  auto draw_platform_name = [&](int x_offset,const char *str ){
-    tft.drawString(10 + x_offset, 10, str, 0xF0FF, 0x0000, 2);
+  auto draw_platform_name = [&](int x_offset,uint16_t color, const char *str ){
+    tft.drawString(10 + x_offset, 10, str, color, 0x0000, 2);
   };
 
   auto draw_selected_platform = [&](int selected ){
-        if (game_list.platform[selected] == 0) draw_platform_name(x_offset + 150, "        NES");
+        if (game_list.platform[selected] == 0) draw_platform_name(x_offset + 150, 0xF00F, "        NES");
         else
-        if (game_list.platform[selected] == 1) draw_platform_name(x_offset + 150, "   GameTank");
+        if (game_list.platform[selected] == 1) draw_platform_name(x_offset + 150, 0x88FF, "   GameTank");
         else
-        if (game_list.platform[selected] == 2) draw_platform_name(x_offset + 150, "Microvision");
+        if (game_list.platform[selected] == 2) draw_platform_name(x_offset + 150, 0xF0FF,  "Microvision");
         else
-        if (game_list.platform[selected] == 3) draw_platform_name(x_offset + 150, " Atari 2600");
-        else draw_platform_name(x_offset + 240, "       test"/*(char *) game_list.platform*/);
+        if (game_list.platform[selected] == 3) draw_platform_name(x_offset + 150, 0xFF0F, " Atari 2600");
+        else draw_platform_name(x_offset + 240, 0xFFFF,"       test"/*(char *) game_list.platform*/);
     };
 
   while (in_menu) {
