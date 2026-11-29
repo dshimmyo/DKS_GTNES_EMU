@@ -14,11 +14,10 @@
 
 #include <FS.h>
 #include "tft_driver.h"
-//#include "turning.h"
-#include "SplashScreen.h"
 
-#define SplashScreen_W 280
-#define SplashScreen_H 240
+// #include "SplashScreen.h"
+// #define SplashScreen_W 280
+// #define SplashScreen_H 240
 
 #include <driver/i2s.h>
 #define AUDIO_BUF_BYTES 4096
@@ -37,16 +36,14 @@ extern "C" {
 #include "src/nofrendo/nofconfig.h"
 }
  
-#define AUDIO_GAIN 100  
-#define TARGET_FRAME_MICROS 16666   
- 
 ActiveSystem targetSystem = SYSTEM_NES;
+
 extern volatile bool gt_frame_in_flight;
+
 extern volatile bool mv_frame_in_flight;
 
 volatile bool atari_frame_in_flight = false;
 uint16_t atari_shared_palette[256];
-// static uint8_t *atari_staging_buf = nullptr;
 
 extern volatile bool emergencyRestart;
 
@@ -59,130 +56,147 @@ extern "C" int get_gamepad_state();
 extern int hw_controller_state;
 static unsigned long last_print = 0;
 
-spi_device_handle_t spi_handle = NULL;
+spi_device_handle_t spi_handle = NULL;//for tft driver. not sure if it can be moved elsewhere
 
-// Double-buffered frame memory allocated in heap/PSRAM
-extern uint16_t* fb_front = nullptr;
-extern uint16_t* fb_back = nullptr;
+// extern "C" bool vid_preload_rom(const char *path);
+extern "C" int osd_rom_open(const char *path);
+extern "C" int osd_rom_read(void *dst, int len);
+extern "C" void osd_rom_close(void);
+ // Global variables to expose to nesinput.c
+extern "C" {
+    uint8_t osd_paddle_adc = 128;//2048; // Default center
+    uint8_t g_paddle_requested = 0;//for gametank only
+    uint8_t ppu_dirty_lines[240];
+    uint8_t field_parity = 0;
+}
+#define MAX_GAMES 50
+struct {
+  char names[MAX_GAMES][32];
+  int count;
+  int selected;
+} game_list = {{}, 0, 0};
+
+int menu_volume = AUDIO_VOLUME;
+bool menu_brightness = true;
 
 QueueHandle_t hardwareQueue = NULL;
 
-static inline uint16_t scale_color_565(uint16_t color565, uint8_t alpha) {
-    // Extract raw 5-6-5 channels
-    uint32_t r = (color565 >> 11) & 0x1F;
-    uint32_t g = (color565 >> 5)  & 0x3F;
-    uint32_t b =  color565        & 0x1F;
+// static inline uint16_t scale_color_565(uint16_t color565, uint8_t alpha) {
+//     // Extract raw 5-6-5 channels
+//     uint32_t r = (color565 >> 11) & 0x1F;
+//     uint32_t g = (color565 >> 5)  & 0x3F;
+//     uint32_t b =  color565        & 0x1F;
 
-    // Scale channels by alpha (0-255)
-    r = (r * alpha) >> 8;
-    g = (g * alpha) >> 8;
-    b = (b * alpha) >> 8;
+//     // Scale channels by alpha (0-255)
+//     r = (r * alpha) >> 8;
+//     g = (g * alpha) >> 8;
+//     b = (b * alpha) >> 8;
 
-    // Recombine into RGB565
-    uint16_t scaled = (uint16_t)((r << 11) | (g << 5) | b);
+//     // Recombine into RGB565
+//     uint16_t scaled = (uint16_t)((r << 11) | (g << 5) | b);
 
-    // Swap bytes to Big-Endian for ST7789 SPI input
-    return __builtin_bswap16(scaled);
-}
-static inline uint16_t scale_color_444(uint16_t color565, uint8_t alpha) {
-    uint32_t r = (((color565 >> 11) & 0x1F) * alpha) >> 8; // 5-bit Red scaled
-    uint32_t g = (((color565 >> 5)  & 0x3F) * alpha) >> 8; // 6-bit Green scaled
-    uint32_t b = (( color565        & 0x1F) * alpha) >> 8; // 5-bit Blue scaled
+//     // Swap bytes to Big-Endian for ST7789 SPI input
+//     return __builtin_bswap16(scaled);
+// }
+// static inline uint16_t scale_color_444(uint16_t color565, uint8_t alpha) {
+//     uint32_t r = (((color565 >> 11) & 0x1F) * alpha) >> 8; // 5-bit Red scaled
+//     uint32_t g = (((color565 >> 5)  & 0x3F) * alpha) >> 8; // 6-bit Green scaled
+//     uint32_t b = (( color565        & 0x1F) * alpha) >> 8; // 5-bit Blue scaled
 
-    // Shift down to 4 bits per channel and construct 0x0RGB
-    return (((r >> 1) & 0x0F) << 8) | (((g >> 2) & 0x0F) << 4) | ((b >> 1) & 0x0F);
-}
-static uint16_t swap_rb_565(uint16_t color) {
-  uint16_t r = (color >> 11) & 0x1F;
-  uint16_t g = (color >> 5) & 0x3F;
-  uint16_t b = color & 0x1F;
-  return (uint16_t)((b << 11) | (g << 5) | r);
-}
-static uint16_t swap_rb_444(uint16_t color) {
-  uint16_t r = (color >> 11) & 0x1F;
-  uint16_t g = (color >> 5) & 0x3F;
-  uint16_t b = color & 0x1F;
-  uint16_t color444 = (r << 8) | (g << 4) | b;
-  return color444;//(uint16_t)((b << 11) | (g << 5) | r);
-}
+//     // Shift down to 4 bits per channel and construct 0x0RGB
+//     return (((r >> 1) & 0x0F) << 8) | (((g >> 2) & 0x0F) << 4) | ((b >> 1) & 0x0F);
+// }
+// static uint16_t swap_rb_565(uint16_t color) {
+//   uint16_t r = (color >> 11) & 0x1F;
+//   uint16_t g = (color >> 5) & 0x3F;
+//   uint16_t b = color & 0x1F;
+//   return (uint16_t)((b << 11) | (g << 5) | r);
+// }
+// static uint16_t swap_rb_444(uint16_t color) {
+//   uint16_t r = (color >> 11) & 0x1F;
+//   uint16_t g = (color >> 5) & 0x3F;
+//   uint16_t b = color & 0x1F;
+//   uint16_t color444 = (r << 8) | (g << 4) | b;
+//   return color444;//(uint16_t)((b << 11) | (g << 5) | r);
+// }
 
-static void draw_magic(uint8_t alpha) {
-  int x_offset = (HW_TFT_DISPLAY_WIDTH - SplashScreen_W)>>1;// 20;
-  if (!IS_GMT028) x_offset += 20;
+// static void draw_magic(uint8_t alpha) {
+//   int x_offset = (HW_TFT_DISPLAY_WIDTH - SplashScreen_W)>>1;// 20;
+//   if (!IS_GMT028) x_offset += 20;
 
-#if USE_12BIT
-  // 12bpp requires 1.5 bytes per pixel (e.g., 256px -> 384 bytes)
-  static uint8_t line[(SplashScreen_W * 3) / 2];
+// #if USE_12BIT
+//   // 12bpp requires 1.5 bytes per pixel (e.g., 256px -> 384 bytes)
+//   static uint8_t line[(SplashScreen_W * 3) / 2];
 
-  for (int y = 0; y < SplashScreen_H; y++) {
-    int row = y * SplashScreen_W;
-    int dst_idx = 0;
+//   for (int y = 0; y < SplashScreen_H; y++) {
+//     int row = y * SplashScreen_W;
+//     int dst_idx = 0;
 
-    for (int x = 0; x < SplashScreen_W; x += 2) {
-      uint16_t cA = pgm_read_word(&SplashScreen[row + x]);
-      uint16_t cB = pgm_read_word(&SplashScreen[row + x + 1]);
+//     for (int x = 0; x < SplashScreen_W; x += 2) {
+//       uint16_t cA = pgm_read_word(&SplashScreen[row + x]);
+//       uint16_t cB = pgm_read_word(&SplashScreen[row + x + 1]);
 
-      // scale_color_444 returns 12-bit color formatted as 0x0RGB
-      uint16_t pA = scale_color_444(cA, alpha);
-      uint16_t pB = scale_color_444(cB, alpha);
+//       // scale_color_444 returns 12-bit color formatted as 0x0RGB
+//       uint16_t pA = scale_color_444(cA, alpha);
+//       uint16_t pB = scale_color_444(cB, alpha);
 
-      // Pack 2 pixels (pA, pB) into 3 sequential SPI bytes
-      line[dst_idx++] = (pA >> 4) & 0xFF;                          // R1 | G1
-      line[dst_idx++] = ((pA & 0x0F) << 4) | ((pB >> 8) & 0x0F);   // B1 | R2
-      line[dst_idx++] = pB & 0xFF;                                 // G2 | B2
-    }
+//       // Pack 2 pixels (pA, pB) into 3 sequential SPI bytes
+//       line[dst_idx++] = (pA >> 4) & 0xFF;                          // R1 | G1
+//       line[dst_idx++] = ((pA & 0x0F) << 4) | ((pB >> 8) & 0x0F);   // B1 | R2
+//       line[dst_idx++] = pB & 0xFF;                                 // G2 | B2
+//     }
 
-    tft.pushImage12bpp(x_offset, y, SplashScreen_W, 1, line, true);
-  }
-  #else
-  static uint16_t line[SplashScreen_W];
-  for (int y = 0; y < SplashScreen_H; y++) {
-    int row = y * SplashScreen_W;
-    for (int x = 0; x < SplashScreen_W; x++) {
-      uint16_t c = pgm_read_word(&SplashScreen[row + x]);
-      //c = swap_rb_565(c);
-      line[x] = scale_color_565(c, alpha);
-    }
-    tft.pushImageBarebones(x_offset, y, SplashScreen_W, 1, line, true);
-  }
-  #endif
-}
+//     tft.pushImage12bpp(x_offset, y, SplashScreen_W, 1, line, true);
+//   }
+//   #else
+//   static uint16_t line[SplashScreen_W];
+//   for (int y = 0; y < SplashScreen_H; y++) {
+//     int row = y * SplashScreen_W;
+//     for (int x = 0; x < SplashScreen_W; x++) {
+//       uint16_t c = pgm_read_word(&SplashScreen[row + x]);
+//       //c = swap_rb_565(c);
+//       line[x] = scale_color_565(c, alpha);
+//     }
+//     tft.pushImageBarebones(x_offset, y, SplashScreen_W, 1, line, true);
+//   }
+//   #endif
+// }
 
-extern "C" void show_magic() {
-  static bool shown = false;
-  if (shown) {
-    return;
-  }
-  shown = true;
+// extern "C" void show_magic() {
+//   static bool shown = false;
+//   if (shown) {
+//     return;
+//   }
+//   shown = true;
 
-  const int fade_in_ms = 200;//300
-  const int hold_ms = 500;
-  const int fade_out_ms = 300;//500
-  const int steps = 30;
-  const int step_delay_in = fade_in_ms / steps;
-  const int step_delay_out = fade_out_ms / steps;
+//   const int fade_in_ms = 200;//300
+//   const int hold_ms = 500;
+//   const int fade_out_ms = 300;//500
+//   const int steps = 30;
+//   const int step_delay_in = fade_in_ms / steps;
+//   const int step_delay_out = fade_out_ms / steps;
 
-  tft.fillScreen(0x0000);
-  for (int i = 0; i <= steps; i++) {
-    if (get_gamepad_state() == NES_A) return;
-    uint8_t alpha = (uint8_t)((i * 255) / steps);
-    draw_magic(alpha);
-    delay(step_delay_in);
-  }
+//   tft.fillScreen(0x0000);
+//   for (int i = 0; i <= steps; i++) {
+//     if (get_gamepad_state() == NES_A) return;
+//     uint8_t alpha = (uint8_t)((i * 255) / steps);
+//     draw_magic(alpha);
+//     delay(step_delay_in);
+//   }
 
-  delay(hold_ms);
+//   delay(hold_ms);
 
-  for (int i = steps; i >= 0; i--) {
-    if (get_gamepad_state() == NES_A) return;
-    uint8_t alpha = (uint8_t)((i * 255) / steps);
-    draw_magic(alpha);
-    delay(step_delay_out);
-  }
+//   for (int i = steps; i >= 0; i--) {
+//     if (get_gamepad_state() == NES_A) return;
+//     uint8_t alpha = (uint8_t)((i * 255) / steps);
+//     draw_magic(alpha);
+//     delay(step_delay_out);
+//   }
 
-  tft.fillScreen(0x0000);
-}
+//   tft.fillScreen(0x0000);
+// }
  
-static int16_t stereo_buffer[2048];
+//static int16_t stereo_buffer[2048];
 static int16_t mono_buffer[1024];
 static void (*emulator_audio_callback)(void *buffer, int length) = NULL;
  
@@ -190,12 +204,12 @@ static uint16_t myPalette444[256];
 static uint16_t myPalette565[256];
 static uint16_t myPalette565_swapped[256];
 
-static bitmap_t *game_bitmap = NULL;
-static bool video_ready = false;
+static bitmap_t *game_bitmap = NULL;//nes
+static bool video_ready = false;//nes
 #if USE12BIT
-static uint8_t *frame_buffer = NULL;  
+static uint8_t *frame_buffer = NULL; //nes 
 #else
-static uint16_t *frame_buffer = NULL;  
+static uint16_t *frame_buffer = NULL;  //nes
 #endif
 static bool low_mem_video_mode = false;
  
@@ -215,15 +229,6 @@ static nesinput_t joypad_p1;
 #define HW_MASK_DOWN 0x20
 #define HW_MASK_LEFT 0x40
 #define HW_MASK_RIGHT 0x80
-
-#define INP_PAD_A 0x01
-#define INP_PAD_B 0x02
-#define INP_PAD_SELECT 0x04
-#define INP_PAD_START 0x08
-#define INP_PAD_UP 0x10
-#define INP_PAD_DOWN 0x20
-#define INP_PAD_LEFT 0x40
-#define INP_PAD_RIGHT 0x80
  
 esp_timer_handle_t nes_timer_handle = NULL;
 void (*emu_timer_callback)(void) = NULL;
@@ -271,27 +276,6 @@ bool isMicrovisionRom(File &f) {
 
     return true;
 }
-
-// extern "C" bool vid_preload_rom(const char *path);
-extern "C" int osd_rom_open(const char *path);
-extern "C" int osd_rom_read(void *dst, int len);
-extern "C" void osd_rom_close(void);
- // Global variables to expose to nesinput.c
-extern "C" {
-    uint8_t osd_paddle_adc = 128;//2048; // Default center
-    uint8_t g_paddle_requested = 0;
-    uint8_t ppu_dirty_lines[240];
-    uint8_t field_parity = 0;
-}
-#define MAX_GAMES 50
-struct {
-  char names[MAX_GAMES][32];
-  int count;
-  int selected;
-} game_list = {{}, 0, 0};
-
-int menu_volume = AUDIO_VOLUME;
-bool menu_brightness = true;
  
 void scan_games() {
   // Use SD_MMC instead of SD to match your mounted card slot
@@ -354,70 +338,14 @@ void scan_games() {
   }
   root.close();
 }
- 
-void draw_menu() {
-  int x_offset = 20;
-  if (!IS_GMT028) x_offset += 20;
 
-  tft.fillScreen(0x0000);  
-  delay(100);
-   
-  tft.drawFilledRect(x_offset, 0, DISPLAY_WIDTH, 50, 0xF800);  
-  delay(50);
-   
-  Serial.println("[MENU] Drawing title...");
-  tft.drawString(20 + x_offset, 10, "NES EMULATOR", 0xFFFF, 0xF800, 2);
-   
-  Serial.println("[MENU] Drawing game list...");
-  int start_y = 70;
-  for (int i = 0; i < game_list.count && i < 4; i++) {
-    uint16_t color = (i == game_list.selected) ? 0xF800 : 0xFFFF;  
-    char display_name[32];
-    strncpy(display_name, game_list.names[i], 31);
-    display_name[31] = '\0';
-     
-    char *dot = strchr(display_name, '.');
-    if (dot) *dot = '\0';
-    
-    Serial.printf("  [%d] %s\n", i, display_name);
-    tft.drawString(20 + x_offset, start_y + (i * 30), display_name, color, 0x0000, 1);
-  }
-  
-  Serial.println("[MENU] Drawing controls...");
-  #if USE_12BIT
-  tft.drawString(10 + x_offset, 220, "UP/DOWN:Select  A:Play  SELECT:Settings", myPalette444[0xFFFF], 0x0000, 1);
-  #else
-  tft.drawString(10 + x_offset, 220, "UP/DOWN:Select  A:Play  SELECT:Settings", 0xFFFF, 0x0000, 1);
-  #endif
-  delay(100);
-}
-
-void draw_settings() {
-  int x_offset = 20;
-  if (!IS_GMT028) x_offset += 20;
-
-  tft.fillScreen(0x0000);
-  delay(50);
-   
-  tft.drawFilledRect(x_offset, 0, DISPLAY_WIDTH, 50, 0x001F); 
-  
-  tft.drawString(20 + x_offset, 10, "SETTINGS", 0xFFFF, 0x001F, 2);
-  
-  tft.drawString(20 + x_offset, 80, "Volume: ", 0xFFFF, 0x0000, 1);
-  char vol_str[10];
-  snprintf(vol_str, 10 + x_offset, "%d%%", menu_volume);
-  tft.drawString(100 + x_offset, 80, vol_str, 0x07E0, 0x0000, 1);
-  
-  tft.drawString(10 + x_offset, 220, "UP/DOWN:Volume  A:Save  B:Back", 0xFFFF, 0x0000, 1);
-}
 extern "C" int show_menu() {
   int x_offset = 20;
   if (!IS_GMT028) x_offset += 20;
 
   Serial.println("\n[MENU] Starting menu system...");
-  //digitalWrite(TFT_BLK_PIN, LOW);
 
-//  show_magic();
+  //  show_magic();
   //tft.fillScreen(0x0000);
   
   scan_games();
@@ -464,9 +392,14 @@ extern "C" int show_menu() {
         draw_menu_item(i, top_index + i, (top_index + i) == game_list.selected);
       }
       
-      tft.drawString(10 + x_offset, DISPLAY_HEIGHT - 40, "UP/DN: Select", 0x07E0, 0x0000, 1);
-      tft.drawString(10 + x_offset, DISPLAY_HEIGHT - 20, "A: Play  SEL: Settings", 0x07E0, 0x0000, 1);
-      
+  #if USE_12BIT
+        tft.drawString(10 + x_offset, DISPLAY_HEIGHT - 40, "UP/DN: Select         SEL: Settings", myPalette444[0xFFFF], 0x0000, 1);
+        tft.drawString(10 + x_offset, DISPLAY_HEIGHT - 20, "A: Play Gamepad       B: Play Paddle ", myPalette444[0xFFFF], 0x0000, 1);
+  #else
+        tft.drawString(10 + x_offset, DISPLAY_HEIGHT - 40, "UP/DN: Select         SEL: Settings", 0x07E0, 0x0000, 1);
+        tft.drawString(10 + x_offset, DISPLAY_HEIGHT - 20, "A: Play Gamepad       B: Play Paddle ", 0x07E0, 0x0000, 1);
+  #endif
+
       last_selected = game_list.selected;
       needs_full_redraw = false;
       needs_list_redraw = false;
@@ -907,14 +840,14 @@ extern "C" void osd_getinput(void) { //called by nes emulator
   int hw = hw_controller_state; //gets polled by the hardware_worker_task
   int nes_data = 0;
 
-  if (hw & HW_MASK_A) nes_data |= INP_PAD_A;
-  if (hw & HW_MASK_B) nes_data |= INP_PAD_B;
-  if (hw & HW_MASK_SELECT) nes_data |= INP_PAD_SELECT;
-  if (hw & HW_MASK_START) nes_data |= INP_PAD_START;
-  if (hw & HW_MASK_UP) nes_data |= INP_PAD_UP;
-  if (hw & HW_MASK_DOWN) nes_data |= INP_PAD_DOWN;
-  if (hw & HW_MASK_LEFT) nes_data |= INP_PAD_LEFT;
-  if (hw & HW_MASK_RIGHT) nes_data |= INP_PAD_RIGHT;
+  if (hw & HW_MASK_A) nes_data |= HW_MASK_A;
+  if (hw & HW_MASK_B) nes_data |= HW_MASK_B;
+  if (hw & HW_MASK_SELECT) nes_data |= HW_MASK_SELECT;
+  if (hw & HW_MASK_START) nes_data |= HW_MASK_START;
+  if (hw & HW_MASK_UP) nes_data |= HW_MASK_UP;
+  if (hw & HW_MASK_DOWN) nes_data |= HW_MASK_DOWN;
+  if (hw & HW_MASK_LEFT) nes_data |= HW_MASK_LEFT;
+  if (hw & HW_MASK_RIGHT) nes_data |= HW_MASK_RIGHT;
   joypad_p1.data = nes_data;
 
   uint8_t prevPaddle = osd_paddle_adc;
@@ -927,10 +860,10 @@ extern "C" void osd_getinput(void) { //called by nes emulator
   #endif
 }
 
-void ppu_reset_dirty_lines(void) {
-    // Force a full redraw on game load / scene reset
-    memset(ppu_dirty_lines, 1, sizeof(ppu_dirty_lines));
-}
+// void ppu_reset_dirty_lines(void) {
+//     // Force a full redraw on game load / scene reset
+    
+// }
 
 extern "C" int osd_init() {
   Serial.println("[OSD] Initializing...");
@@ -952,7 +885,8 @@ extern "C" int osd_init() {
   //init_hardware_pipeline(); //move to setup
 
   Serial.printf("[OSD] Post-init Heap=%u, SPIRAM=%u\n", esp_get_free_heap_size(), heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-  ppu_reset_dirty_lines();
+  
+  memset(ppu_dirty_lines, 1, sizeof(ppu_dirty_lines));//ppu_reset_dirty_lines();
   Serial.println("[OSD] Initialization complete");
   return 0;
 }
@@ -1228,14 +1162,6 @@ void hardware_worker_task(void* pvParameters) {
                       logged_first_mv_frame = true;
                   }
 #if BLOCK_BUSTER_240
-                  // tft.pushImageMicroVisionScaled(
-                  //     72,//(320-176)>>1,//(320 - (16*11))>>1,//payload.x,
-                  //     32,//(240-176)>>1,//,payload.y,
-                  //     payload.width,
-                  //     payload.height,
-                  //     (const uint16_t *)payload.buffer,
-                  //     11
-                  // );
                   refreshMicroVisionLCD(72,32,11);
 #else
                   tft.pushImageMicroVisionScaled(
@@ -1246,11 +1172,10 @@ void hardware_worker_task(void* pvParameters) {
                       (const uint16_t *)payload.buffer
                   );
                   refreshMicroVisionLCD(payload.x,payload.y,11);
-
 #endif
                   mv_frame_in_flight = false;
               }
-              else if (payload.is_12bit) {
+              else if (payload.is_12bit) {//nes 12 bit
                 tft.pushImage12bpp(
                     payload.x,
                     payload.y,
@@ -1259,7 +1184,7 @@ void hardware_worker_task(void* pvParameters) {
                     (uint8_t*)payload.buffer,
                     true
                 );
-              } else {
+              } else {//nes 16 bit
                 tft.pushImage(
                     payload.x,
                     payload.y,
