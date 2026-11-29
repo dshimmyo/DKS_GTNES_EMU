@@ -72,6 +72,7 @@ extern "C" {
 #define MAX_GAMES 50
 struct {
   char names[MAX_GAMES][32];
+  int platform[MAX_GAMES];//platform index nes, gametank, microvision, atari
   int count;
   int selected;
 } game_list = {{}, 0, 0};
@@ -309,29 +310,34 @@ void scan_games() {
 
       if ((name.endsWith(".a26") || name.endsWith(".A26") || name.endsWith(".NES") || name.endsWith(".nes") || name.endsWith(".gtr") || name.endsWith(".bin")) && (!name.startsWith("._"))) {//file-name filter
           strncpy(game_list.names[game_list.count], name.c_str(), 31);
-          
+
           if (name.endsWith(".gtr")) {
             Serial.printf("[MENU] Found GameTank ROM: %s\n", name.c_str());
             game_list.names[game_list.count][31] = '\0';
+            game_list.platform[game_list.count] = 1;
             game_list.count++;
           }
           else if (isMicrovisionRom(entry))//(name.endsWith(".bin")) 
           {
             Serial.printf("[MENU] Found MicroVision ROM: %s\n", name.c_str());
+            game_list.platform[game_list.count] = 2;
             game_list.names[game_list.count][31] = '\0';
             game_list.count++;
           } 
           else if (name.endsWith(".a26") || name.endsWith(".A26")){
             Serial.printf("[MENU] Found Atari 2600 ROM: %s\n", name.c_str());
+            game_list.platform[game_list.count] = 3;
             game_list.names[game_list.count][31] = '\0';
             game_list.count++;
           }
           else if (name.endsWith(".nes") || name.endsWith(".NES")){
             Serial.printf("[MENU] Found NES ROM: %s\n", name.c_str());
+            game_list.platform[game_list.count] = 0;
             game_list.names[game_list.count][31] = '\0';
-            game_list.count++;
+           game_list.count++;
           }
-        
+          else {}//skips unrecognized 
+
       }
     }
     entry.close();
@@ -382,7 +388,22 @@ extern "C" int show_menu() {
     tft.drawFilledRect(x_offset, y_pos - 5, DISPLAY_WIDTH, 35, bg);
     tft.drawString(20 + x_offset, y_pos, display_name, fg, bg, 1);
   };
-  
+ 
+  auto draw_platform_name = [&](int x_offset,const char *str ){
+    tft.drawString(10 + x_offset, 10, str, 0xF0FF, 0x0000, 2);
+  };
+
+  auto draw_selected_platform = [&](int selected ){
+        if (game_list.platform[selected] == 0) draw_platform_name(x_offset + 150, "        NES");
+        else
+        if (game_list.platform[selected] == 1) draw_platform_name(x_offset + 150, "   GameTank");
+        else
+        if (game_list.platform[selected] == 2) draw_platform_name(x_offset + 150, "Microvision");
+        else
+        if (game_list.platform[selected] == 3) draw_platform_name(x_offset + 150, " Atari 2600");
+        else draw_platform_name(x_offset + 240, "       test"/*(char *) game_list.platform*/);
+    };
+
   while (in_menu) {
     if (needs_full_redraw) {
       tft.fillScreen(0x0000); 
@@ -390,6 +411,7 @@ extern "C" int show_menu() {
       
       for (int i = 0; i < 4 && (top_index + i) < game_list.count; i++) {
         draw_menu_item(i, top_index + i, (top_index + i) == game_list.selected);
+        draw_selected_platform(game_list.selected);
       }
       
   #if USE_12BIT
@@ -409,6 +431,7 @@ extern "C" int show_menu() {
       
       for (int i = 0; i < 4 && (top_index + i) < game_list.count; i++) {
         draw_menu_item(i, top_index + i, (top_index + i) == game_list.selected);
+        draw_selected_platform(game_list.selected);
       }
       
       last_selected = game_list.selected;
@@ -417,6 +440,7 @@ extern "C" int show_menu() {
     else if (last_selected != game_list.selected) {
       if (last_selected >= top_index && last_selected < top_index + 4) {
         draw_menu_item(last_selected - top_index, last_selected, false);
+        draw_selected_platform(game_list.selected);
       }
       draw_menu_item(game_list.selected - top_index, game_list.selected, true);
       last_selected = game_list.selected;
