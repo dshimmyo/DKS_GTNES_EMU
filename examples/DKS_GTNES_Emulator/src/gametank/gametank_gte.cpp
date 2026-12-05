@@ -1328,31 +1328,6 @@ void IRAM_ATTR gametank_osd_blit(ScreenBuffer *surface, uint16_t current_palette
 
     uint8_t *src_pixels = surface->pixels;
 
-#if RENDER_SCALE_2X
-    // 2X SCALING PATH: Target is 256x240 (512 bytes / 128 uint32_t words per row)
-    uint32_t *dst32 = (uint32_t *)frame_buffer;
-
-    for (int y = 0; y < GT_HEIGHT; y++) {
-        // Skip off-screen vertical lines if matching the put_pixel32 early cull
-        if (y < 4 || y > 123) continue;
-
-        // Calculate base index for row y (2 rows per source line, 128 words wide)
-        int base_row_word = (y - 4) * 256; 
-
-        for (int x = 0; x < GT_WIDTH; x++) {
-            uint16_t raw_color = convert_gt_color_to_rgb565(src_pixels[y * GT_WIDTH + x], current_palette_select);
-            uint16_t swapped = (raw_color >> 8) | (raw_color << 8);
-            
-            // Duplicate pixel horizontally into a 32-bit word (2 pixels wide)
-            uint32_t color32 = (swapped << 16) | swapped;
-
-            // Write 2x2 block
-            dst32[base_row_word + x] = color32;       // Top 2 pixels
-            dst32[base_row_word + x + 128] = color32; // Bottom 2 pixels (stride 128 words)
-        }
-    }
-
-#else
     // NATIVE 1:1 PATH: Target is 128x128 (256 bytes / 64 uint32_t words per row)
     uint32_t *dst32 = (uint32_t *)frame_buffer;
 
@@ -1368,7 +1343,6 @@ void IRAM_ATTR gametank_osd_blit(ScreenBuffer *surface, uint16_t current_palette
             *dst32++ = p0 | ((uint32_t)p1 << 16);
         }
     }
-#endif
 }
 
 void gt_pushImageQueue(int x, int y, int w, int h) {
@@ -1394,20 +1368,10 @@ void gt_vid_flush() {
     
     if (now - last_display_update >= 16666) {
         if (frame_buffer) {
-          #if RENDER_SCALE_2X
-            // Center the 256x240 image on your 320x240 display
-            int x_offset = (DISPLAY_WIDTH - 256) / 2;
-            int y_offset = (DISPLAY_HEIGHT - 240) / 2;
-            
-            // Push 256 and 240 instead of GT_WIDTH/GT_HEIGHT
-            //::tft.pushImage(x_offset, y_offset, 256, 240, frame_buffer);
-            gt_pushImageQueue(32, 0, 256, 240);
-          #else
             int x_offset = (DISPLAY_WIDTH - 128) / 2;
             int y_offset = (DISPLAY_HEIGHT - 120) / 2;
             //::tft.pushImage(x_offset, y_offset, 128, 120, frame_buffer);
             gt_pushImageQueue(32, 0, 128, 120);
-          #endif
         }
         last_display_update = now;
     }

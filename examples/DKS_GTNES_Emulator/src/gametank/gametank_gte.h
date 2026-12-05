@@ -7,7 +7,6 @@
 
 
 namespace gametank {
-#define RENDER_SCALE_2X 0
 typedef enum {
     GTE_SYSTEM_UNKNOWN,
     GTE_SYSTEM_GAMETANK
