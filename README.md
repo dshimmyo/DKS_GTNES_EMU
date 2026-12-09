@@ -7,9 +7,7 @@ which is based off of nofrendo located at:
 https://github.com/espressif/esp32-nesemu/tree/master/components/nofrendo
 
 Description:
-Originally this project by derdacavga was a fairly friendly diy style project which required only a handful of off-the-shelf modules including an spi display, i2c audio, power module, and lots of buttons.
-
-I morphed the project into a sort of hardware platform for what I hope will be a low-cost retro handheld with the analog paddle as the main controller.
+Originally this project was a diy style nes emulator project but I rewrote all of the hardware abstractions and redesigned the hardware to create a paddle-controller centered retro gaming platform, mainly for my personal use and amusement. In addition to NES, it supports Atari, Microvision, and Gametank (under construction)
 
 ## Licensing & Attributions
 
