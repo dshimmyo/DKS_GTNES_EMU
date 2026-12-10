@@ -1,5 +1,15 @@
 # ESP32-S3 NES / Gametank / Atari / Microvision Emulator
 
+````
+__        _____ ____  
+\ \      / /_ _|  _ \ 
+ \ \ /\ / / | || |_) |
+  \ V  V /  | ||  __/ 
+   \_/\_/  |___|_|    
+````
+This project is a Work In Progress...
+
+
 This repo is based off a project located at:
 https://github.com/derdacavga/Esp32-S3-nes-emulator-by-DSN
 
