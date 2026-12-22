@@ -338,7 +338,9 @@ extern "C" int show_menu() {
         if (game_list.platform[selected] == 3) draw_platform_name(x_offset + 150, 0xFF0F, " Atari 2600");
         else draw_platform_name(x_offset + 240, 0xFFFF,"       test"/*(char *) game_list.platform*/);
     };
-
+  
+  int result = -1;
+  
   while (in_menu) {
     if (needs_full_redraw) {
       tft.fillScreen(0x0000); 
@@ -408,14 +410,18 @@ extern "C" int show_menu() {
         tft.fillScreen(0x0000);  
         delay(300);
         g_paddle_requested = 0;
-        return game_list.selected;
+        //return game_list.selected;
+        result = game_list.selected;
+        break;
       }      
       if (hw & HW_MASK_B) {
         tft.fillScreen(0x0000);  
         delay(300);
         Serial.println("[MENU] Paddle Control Requested");
         g_paddle_requested = 1;
-        return game_list.selected;
+        //return game_list.selected;
+        result = game_list.selected;
+        break;
       }
       if (hw & HW_MASK_SELECT) {
         bool in_settings = true;
@@ -471,7 +477,14 @@ extern "C" int show_menu() {
     }
     delay(20);
   }
-  return -1;
+  //return -1;
+  Serial.printf("[MENU] internal free before list_buf free: %u\n",
+              heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+  heap_caps_free(list_buf);
+  list_buf = NULL;
+  Serial.printf("[MENU] internal free after list_buf free: %u\n",
+                heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+  return result;
 }
 
 extern "C" const char *get_selected_game() {
