@@ -58,47 +58,35 @@ typedef struct inesheader_s
 #define  SRAM_BANK_LENGTH  0x0400
 #define  VRAM_BANK_LENGTH  0x2000
  
-static void rom_savesram(rominfo_t *rominfo)
+void rom_savesram(rominfo_t *rominfo)
 {
-   FILE *fp;
-   char fn[PATH_MAX + 1];
-
-   ASSERT(rominfo);
+   if (NULL == rominfo || NULL == rominfo->sram || !rominfo->sram_ready)
+      return;
 
    if (rominfo->flags & ROM_FLAG_BATTERY)
    {
-      strncpy(fn, rominfo->filename, PATH_MAX);
-      osd_newextension(fn, ".sav");
-
-      fp = fopen(fn, "wb");
-      if (NULL != fp)
-      {
-         fwrite(rominfo->sram, SRAM_BANK_LENGTH, rominfo->sram_banks, fp);
-         fclose(fp);
-         log_printf("Wrote battery RAM to %s.\n", fn);
-      }
+      int total = SRAM_BANK_LENGTH * rominfo->sram_banks;
+      if (osd_sram_save(rominfo->filename, rominfo->sram, total) == 0)
+         log_printf("Wrote %d bytes of battery RAM for %s.\n", total, rominfo->filename);
+      else
+         log_printf("ERROR: Failed to save battery RAM for %s.\n", rominfo->filename);
    }
 }
  
 static void rom_loadsram(rominfo_t *rominfo)
 {
-   FILE *fp;
-   char fn[PATH_MAX + 1];
-
    ASSERT(rominfo);
 
    if (rominfo->flags & ROM_FLAG_BATTERY)
    {
-      strncpy(fn, rominfo->filename, PATH_MAX);
-      osd_newextension(fn, ".sav");
-
-      fp = fopen(fn, "rb");
-      if (NULL != fp)
-      {
-         fread(rominfo->sram, SRAM_BANK_LENGTH, rominfo->sram_banks, fp);
-         fclose(fp);
-         log_printf("Read battery RAM from %s.\n", fn);
-      }
+      int total = SRAM_BANK_LENGTH * rominfo->sram_banks;
+      int n = osd_sram_load(rominfo->filename, rominfo->sram, total);
+      if (n > 0)
+         log_printf("Read %d/%d bytes of battery RAM for %s.\n", n, total, rominfo->filename);
+      else if (n == 0)
+         log_printf("No existing save file for %s; starting fresh.\n", rominfo->filename);
+      else
+         log_printf("ERROR: Failed to open save file for %s.\n", rominfo->filename);
    }
 }
  
@@ -438,11 +426,14 @@ rominfo_t *rom_load(const char *filename)
       goto _fail;
    }
 
+   osd_rom_close();//moved up
    rom_loadsram(rominfo);
  
+   rominfo->sram_ready = 1;//new
+
 //   rom_checkforpal(rominfo);
    gui_sendmsg(GUI_GREEN, "ROM loaded: %s", rom_getinfo(rominfo));
-   osd_rom_close();
+   //    osd_rom_close();//moved up
 
    return rominfo;
 

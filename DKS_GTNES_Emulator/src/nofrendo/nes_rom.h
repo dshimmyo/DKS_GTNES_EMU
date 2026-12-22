@@ -27,6 +27,7 @@ typedef struct rominfo_s
    mirror_t mirror;
 
    uint8 flags;
+   int sram_ready;
 
    char filename[PATH_MAX + 1];
 } rominfo_t;
@@ -35,6 +36,7 @@ typedef struct rominfo_s
 extern int rom_checkmagic(const char *filename);
 extern rominfo_t *rom_load(const char *filename);
 extern void rom_free(rominfo_t **rominfo);
+extern void rom_savesram(rominfo_t *rominfo);
 extern char *rom_getinfo(rominfo_t *rominfo);
 
 

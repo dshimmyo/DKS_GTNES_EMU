@@ -1121,12 +1121,20 @@ void hardware_worker_task(void* pvParameters) {
             resetComboHeld = true;
             resetComboStartMs = millis();
           } else if (millis() - resetComboStartMs >= 1000) {
-            Serial.printf("Reset Combo?: %d\n", hw_controller_state);
-            emergencyRestart=true;
-            osd_stopsound();
-            tft.fillScreen(TFT_BLACK);
-            vTaskDelay(pdMS_TO_TICKS(50)); // Allow I2S buffer to clear
-            esp_restart();                 // System soft-reset
+            if (targetSystem == SYSTEM_NES) {
+              if (!nes_save_exit_requested) {
+                Serial.println("[OSD] Save & exit requested");
+                tft.fillScreen(TFT_BLACK);
+                nes_save_exit_requested = true;
+              }
+            } else {
+              Serial.printf("Reset Combo?: %d\n", hw_controller_state);
+              emergencyRestart=true;
+              osd_stopsound();
+              tft.fillScreen(TFT_BLACK);
+              vTaskDelay(pdMS_TO_TICKS(50)); // Allow I2S buffer to clear
+              esp_restart();                 // System soft-reset
+            }
           }
         } else {
           resetComboHeld = false;
@@ -1216,6 +1224,103 @@ extern "C" int osd_rom_read(void *dst, int len) {
   return n;
 }
 
+#if USE_SD_MMC
+#define SAVE_FS SD_MMC
+#else
+#define SAVE_FS SD
+#endif
+
+volatile bool nes_save_exit_requested = false;
+
+static bool build_save_path(const char *rom_path, char *out, size_t out_size, const char *ext) {
+  if (!rom_path || !out || out_size < 16 || !ext) return false;
+
+  const char *slash = strrchr(rom_path, '/');
+  const char *base = slash ? (slash + 1) : rom_path;
+  if (base[0] == '\0') return false;
+
+  const char *dot = strrchr(base, '.');
+  size_t stem_len = dot ? (size_t)(dot - base) : strlen(base);
+  if (stem_len == 0) return false;
+
+  int n = snprintf(out, out_size, "/saves/%.*s%s", (int)stem_len, base, ext);
+  return (n > 0 && (size_t)n < out_size);
+}
+
+extern "C" int osd_sram_load(const char *rom_path, void *dst, int len) {
+  if (!rom_path || !dst || len <= 0) return -1;
+
+  char save_path[128];
+  if (!build_save_path(rom_path, save_path, sizeof(save_path), ".sav")) return -1;
+
+  if (!SAVE_FS.exists(save_path)) {
+    Serial.printf("[SAV] No existing save: %s\n", save_path);
+    return 0;
+  }
+
+  File f = SAVE_FS.open(save_path, FILE_READ);
+  if (!f) {
+    Serial.printf("[SAV] Failed to open for read: %s\n", save_path);
+    return -1;
+  }
+
+  size_t read_bytes = f.read((uint8_t *)dst, (size_t)len);
+  f.close();
+  Serial.printf("[SAV] Loaded %u/%d bytes from %s\n", (unsigned)read_bytes, len, save_path);
+  return (int)read_bytes;
+}
+
+extern "C" int osd_sram_save(const char *rom_path, const void *src, int len) {
+  if (!rom_path || !src || len <= 0) return -1;
+
+  char save_path[128];
+  char tmp_path[128];
+  if (!build_save_path(rom_path, save_path, sizeof(save_path), ".sav")) return -1;
+  if (!build_save_path(rom_path, tmp_path, sizeof(tmp_path), ".tmp")) return -1;
+
+  if (!SAVE_FS.exists("/saves") && !SAVE_FS.mkdir("/saves")) {
+    Serial.println("[SAV] Failed to create /saves directory");
+    return -1;
+  }
+
+  if (SAVE_FS.exists(tmp_path)) {
+    SAVE_FS.remove(tmp_path);
+  }
+
+  File f = SAVE_FS.open(tmp_path, FILE_WRITE);
+  if (!f) {
+    Serial.printf("[SAV] Failed to open temp file: %s\n", tmp_path);
+    return -1;
+  }
+
+  size_t written = f.write((const uint8_t *)src, (size_t)len);
+  f.flush();
+  f.close();
+
+  if (written != (size_t)len) {
+    Serial.printf("[SAV] Short write (%u/%d bytes), keeping old save\n", (unsigned)written, len);
+    SAVE_FS.remove(tmp_path);
+    return -1;
+  }
+
+  if (SAVE_FS.exists(save_path)) {
+    SAVE_FS.remove(save_path);
+  }
+  if (!SAVE_FS.rename(tmp_path, save_path)) {
+    Serial.printf("[SAV] Rename failed: %s -> %s\n", tmp_path, save_path);
+    return -1;
+  }
+
+  Serial.printf("[SAV] Saved %u bytes to %s\n", (unsigned)written, save_path);
+  return 0;
+}
+
+extern "C" void osd_finish_save_exit(void) {
+  osd_stopsound();
+  delay(100);
+  esp_restart();
+}
+
 extern "C" void osd_rom_close(void) {
   if (rom_stream_file) {
     rom_stream_file.close();
@@ -1253,6 +1358,14 @@ extern "C" void osd_getvideoinfo(vidinfo_t *info) {
 extern "C" void osd_togglefullscreen(int code) {}
 
 extern "C" char *osd_newextension(char *string, char *ext) {
+  if (!string || !ext) return string;
+
+  char *slash = strrchr(string, PATH_SEP);
+  char *dot = strrchr(string, '.');
+  if (dot && (!slash || dot > slash)) {
+    *dot = '\0';
+  }
+  strncat(string, ext, PATH_MAX - strlen(string));
   return string;
 }
 

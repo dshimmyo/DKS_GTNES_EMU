@@ -70,6 +70,12 @@ extern int osd_init_sound(void);
 extern int osd_gametank_init_sound(void);
 extern void osd_init_fast_adc(void);
 extern void init_hardware_pipeline();
+
+extern int osd_sram_load(const char *rom_path, void *dst, int len);
+extern int osd_sram_save(const char *rom_path, const void *src, int len);
+extern void osd_finish_save_exit(void);
+extern volatile bool nes_save_exit_requested;
+
 //extern void osd_atari_vid_flush(const uint8_t *indexed_frame, int width, int height, const uint16_t *palette16);
 extern void osd_atari_vid_flush(const uint8_t *indexed_frame,
                                     const uint8_t *prev_indexed_frame,

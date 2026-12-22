@@ -393,6 +393,15 @@ void nes_emulate(void)
 
    while (false == nes.poweroff)
    {
+      if (nes_save_exit_requested)
+      {
+         nes_save_exit_requested = false;
+         rom_savesram(nes.rominfo);
+         osd_finish_save_exit();
+         nes.poweroff = true;
+         break;
+      }
+      
       if (nofrendo_ticks != last_ticks)
       {
          int tick_diff = nofrendo_ticks - last_ticks;
