@@ -27,14 +27,12 @@
 #define STR(x) STR_HELPER(x)
 
 TFTDriver tft;
-//static bool emergencyRestart = false;
 volatile bool emergencyRestart = false;
 
 extern void setup_controller();
 extern "C" int nofrendo_main(int argc, char* argv[]);
 // extern "C" bool vid_preload_rom(const char* path);
 extern "C" int show_menu();
-extern "C" int show_magic();
 extern "C" const char* get_selected_game();
 const char* rom_file = "";
 int menu_state = 0;
@@ -152,7 +150,6 @@ void setup() {
   setup_TFT();
   int textScale = 2;
   digitalWrite(TFT_BLK_PIN, LOW);//backlight on
-  //show_magic();
   tft.fillScreen(0x0000);
   tft.drawString(20 + 100, (HW_TFT_DISPLAY_HEIGHT>>1) - (textScale * 4), "BOOTING...",0x07E0 , 0, textScale);//0xFFFF
 //  tft.drawString(20 + 80, (HW_TFT_DISPLAY_HEIGHT>>1) + (textScale * 4) + (12 * 1), "TFT display initialized",0x07E0 , 0, 1);//0xFFFF

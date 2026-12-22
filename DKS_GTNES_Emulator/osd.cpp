@@ -35,7 +35,18 @@ extern "C" {
 #include "src/nofrendo/event.h"
 #include "src/nofrendo/nofconfig.h"
 }
- 
+
+#define INP_JOYPAD0 0x0001
+#define HW_MASK_A 0x01
+#define HW_MASK_B 0x02
+#define HW_MASK_SELECT 0x04
+#define HW_MASK_START 0x08
+#define HW_MASK_UP 0x10
+#define HW_MASK_DOWN 0x20
+#define HW_MASK_LEFT 0x40
+#define HW_MASK_RIGHT 0x80
+#define MAX_GAMES 100
+
 ActiveSystem targetSystem = SYSTEM_NES;
 
 extern volatile bool gt_frame_in_flight;
@@ -58,7 +69,6 @@ static unsigned long last_print = 0;
 
 spi_device_handle_t spi_handle = NULL;//for tft driver. not sure if it can be moved elsewhere
 
-// extern "C" bool vid_preload_rom(const char *path);
 extern "C" int osd_rom_open(const char *path);
 extern "C" int osd_rom_read(void *dst, int len);
 extern "C" void osd_rom_close(void);
@@ -69,7 +79,6 @@ extern "C" {
     uint8_t ppu_dirty_lines[240];
     uint8_t field_parity = 0;
 }
-#define MAX_GAMES 50
 struct {
   char names[MAX_GAMES][32];
   int platform[MAX_GAMES];//platform index nes, gametank, microvision, atari
@@ -82,122 +91,6 @@ bool menu_brightness = true;
 
 QueueHandle_t hardwareQueue = NULL;
 
-// static inline uint16_t scale_color_565(uint16_t color565, uint8_t alpha) {
-//     // Extract raw 5-6-5 channels
-//     uint32_t r = (color565 >> 11) & 0x1F;
-//     uint32_t g = (color565 >> 5)  & 0x3F;
-//     uint32_t b =  color565        & 0x1F;
-
-//     // Scale channels by alpha (0-255)
-//     r = (r * alpha) >> 8;
-//     g = (g * alpha) >> 8;
-//     b = (b * alpha) >> 8;
-
-//     // Recombine into RGB565
-//     uint16_t scaled = (uint16_t)((r << 11) | (g << 5) | b);
-
-//     // Swap bytes to Big-Endian for ST7789 SPI input
-//     return __builtin_bswap16(scaled);
-// }
-// static inline uint16_t scale_color_444(uint16_t color565, uint8_t alpha) {
-//     uint32_t r = (((color565 >> 11) & 0x1F) * alpha) >> 8; // 5-bit Red scaled
-//     uint32_t g = (((color565 >> 5)  & 0x3F) * alpha) >> 8; // 6-bit Green scaled
-//     uint32_t b = (( color565        & 0x1F) * alpha) >> 8; // 5-bit Blue scaled
-
-//     // Shift down to 4 bits per channel and construct 0x0RGB
-//     return (((r >> 1) & 0x0F) << 8) | (((g >> 2) & 0x0F) << 4) | ((b >> 1) & 0x0F);
-// }
-// static uint16_t swap_rb_565(uint16_t color) {
-//   uint16_t r = (color >> 11) & 0x1F;
-//   uint16_t g = (color >> 5) & 0x3F;
-//   uint16_t b = color & 0x1F;
-//   return (uint16_t)((b << 11) | (g << 5) | r);
-// }
-// static uint16_t swap_rb_444(uint16_t color) {
-//   uint16_t r = (color >> 11) & 0x1F;
-//   uint16_t g = (color >> 5) & 0x3F;
-//   uint16_t b = color & 0x1F;
-//   uint16_t color444 = (r << 8) | (g << 4) | b;
-//   return color444;//(uint16_t)((b << 11) | (g << 5) | r);
-// }
-
-// static void draw_magic(uint8_t alpha) {
-//   int x_offset = (HW_TFT_DISPLAY_WIDTH - SplashScreen_W)>>1;// 20;
-//   if (!IS_GMT028) x_offset += 20;
-
-// #if USE_12BIT
-//   // 12bpp requires 1.5 bytes per pixel (e.g., 256px -> 384 bytes)
-//   static uint8_t line[(SplashScreen_W * 3) / 2];
-
-//   for (int y = 0; y < SplashScreen_H; y++) {
-//     int row = y * SplashScreen_W;
-//     int dst_idx = 0;
-
-//     for (int x = 0; x < SplashScreen_W; x += 2) {
-//       uint16_t cA = pgm_read_word(&SplashScreen[row + x]);
-//       uint16_t cB = pgm_read_word(&SplashScreen[row + x + 1]);
-
-//       // scale_color_444 returns 12-bit color formatted as 0x0RGB
-//       uint16_t pA = scale_color_444(cA, alpha);
-//       uint16_t pB = scale_color_444(cB, alpha);
-
-//       // Pack 2 pixels (pA, pB) into 3 sequential SPI bytes
-//       line[dst_idx++] = (pA >> 4) & 0xFF;                          // R1 | G1
-//       line[dst_idx++] = ((pA & 0x0F) << 4) | ((pB >> 8) & 0x0F);   // B1 | R2
-//       line[dst_idx++] = pB & 0xFF;                                 // G2 | B2
-//     }
-
-//     tft.pushImage12bpp(x_offset, y, SplashScreen_W, 1, line, true);
-//   }
-//   #else
-//   static uint16_t line[SplashScreen_W];
-//   for (int y = 0; y < SplashScreen_H; y++) {
-//     int row = y * SplashScreen_W;
-//     for (int x = 0; x < SplashScreen_W; x++) {
-//       uint16_t c = pgm_read_word(&SplashScreen[row + x]);
-//       //c = swap_rb_565(c);
-//       line[x] = scale_color_565(c, alpha);
-//     }
-//     tft.pushImageBarebones(x_offset, y, SplashScreen_W, 1, line, true);
-//   }
-//   #endif
-// }
-
-// extern "C" void show_magic() {
-//   static bool shown = false;
-//   if (shown) {
-//     return;
-//   }
-//   shown = true;
-
-//   const int fade_in_ms = 200;//300
-//   const int hold_ms = 500;
-//   const int fade_out_ms = 300;//500
-//   const int steps = 30;
-//   const int step_delay_in = fade_in_ms / steps;
-//   const int step_delay_out = fade_out_ms / steps;
-
-//   tft.fillScreen(0x0000);
-//   for (int i = 0; i <= steps; i++) {
-//     if (get_gamepad_state() == NES_A) return;
-//     uint8_t alpha = (uint8_t)((i * 255) / steps);
-//     draw_magic(alpha);
-//     delay(step_delay_in);
-//   }
-
-//   delay(hold_ms);
-
-//   for (int i = steps; i >= 0; i--) {
-//     if (get_gamepad_state() == NES_A) return;
-//     uint8_t alpha = (uint8_t)((i * 255) / steps);
-//     draw_magic(alpha);
-//     delay(step_delay_out);
-//   }
-
-//   tft.fillScreen(0x0000);
-// }
- 
-//static int16_t stereo_buffer[2048];
 static int16_t mono_buffer[1024];
 static void (*emulator_audio_callback)(void *buffer, int length) = NULL;
  
@@ -219,17 +112,9 @@ unsigned long frame_count = 0;
 unsigned long last_fps_update = 0;
 int current_fps = 0;
  
-#define INP_JOYPAD0 0x0001
 static nesinput_t joypad_p1;
 
-#define HW_MASK_A 0x01
-#define HW_MASK_B 0x02
-#define HW_MASK_SELECT 0x04
-#define HW_MASK_START 0x08
-#define HW_MASK_UP 0x10
-#define HW_MASK_DOWN 0x20
-#define HW_MASK_LEFT 0x40
-#define HW_MASK_RIGHT 0x80
+
  
 esp_timer_handle_t nes_timer_handle = NULL;
 void (*emu_timer_callback)(void) = NULL;
@@ -350,9 +235,6 @@ extern "C" int show_menu() {
   if (!IS_GMT028) x_offset += 20;
 
   Serial.println("\n[MENU] Starting menu system...");
-
-  //  show_magic();
-  //tft.fillScreen(0x0000);
   
   scan_games();
   Serial.printf("[MENU] Found %d games\n", game_list.count);
