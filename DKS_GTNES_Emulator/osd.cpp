@@ -245,6 +245,59 @@ extern "C" int show_menu() {
     delay(3000);
     return -1;
   }
+
+  const int list_x = x_offset;
+  const int list_y = 45;
+  const int list_w = DISPLAY_WIDTH - x_offset; // 300 on 320px panel, no overflow
+  const int list_h = 155;                      // covers rows 0..3 (y = 45..199)
+
+  uint16_t *list_buf = (uint16_t *)heap_caps_malloc(
+      (size_t)list_w * list_h * sizeof(uint16_t),
+      MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA
+  );
+  if (!list_buf) {
+    Serial.println("[MENU] Failed to allocate list buffer");
+    return -1;
+  }
+
+  auto fill_rect_buf = [&](int rx, int ry, int rw, int rh, uint16_t rgb565) {
+    uint16_t px = __builtin_bswap16(rgb565);
+    int x0 = max(0, rx);
+    int y0 = max(0, ry);
+    int x1 = min(list_w, rx + rw);
+    int y1 = min(list_h, ry + rh);
+    for (int y = y0; y < y1; y++) {
+      uint16_t *row = list_buf + (y * list_w);
+      for (int x = x0; x < x1; x++) row[x] = px;
+    }
+  };
+
+  auto draw_text_buf = [&](int tx, int ty, const char *str,
+                          uint16_t fg, uint16_t bg, int scale) {
+    uint16_t fg_px = __builtin_bswap16(fg);
+    uint16_t bg_px = __builtin_bswap16(bg);
+    // Wire to the glyph bitmap array inside tft_driver.cpp and plot
+    // foreground/background pixels into list_buf at (tx + col, ty + row).
+  };
+
+  auto draw_row_buf = [&](int screen_idx, int game_idx, bool selected) {
+    int box_y = screen_idx * 40;
+    uint16_t bg = selected ? 0xF800 : 0x0000;
+
+    char display_name[32];
+    strncpy(display_name, game_list.names[game_idx], 31);
+    display_name[31] = '\0';
+    char *dot = strchr(display_name, '.');
+    if (dot) *dot = '\0';
+
+    fill_rect_buf(0, box_y, list_w, 35, bg);
+    draw_text_buf(20, box_y + 5, display_name, 0xFFFF, bg, 1);
+  };
+
+  auto push_list_buf = [&]() {
+    tft.pushImage(list_x, list_y, list_w, list_h, list_buf, true);
+  };
+
   
   game_list.selected = 0;
   int top_index = 0; 

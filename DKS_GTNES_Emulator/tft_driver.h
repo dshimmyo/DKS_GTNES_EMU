@@ -463,29 +463,30 @@ void clearFullPhysicalScreen(uint16_t color565) {
 
         // Note: No trailing drain here. Returns immediately to nes.c to start frame N+1 emulation.
     }   
-    // void pushImage(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t *data, bool a=true, bool b=true) {
-    //     if (!data) return;
 
-    //     setAddrWindow(x, y, w, h);
+    void pushImageSync(int x, int y, int w, int h, const uint16_t *data) {
+        if (!data || w <= 0 || h <= 0) return;
 
-    //     // Stride per row: 192px = 288 bytes; 256px = 384 bytes
-    //     size_t line_bytes = w * sizeof(uint16_t);
-    //     const uint16_t chunk_lines = LINES_PER_CHUNK;
+        uint32_t bytes_per_line = (uint32_t)w * sizeof(uint16_t);
+        setAddrWindow(x, y, w, h);
 
-    //     DC_HIGH();
+        CS_LOW();
+        DC_HIGH();
 
-    //     for (uint16_t current_line = 0; current_line < h; current_line += chunk_lines) {
-    //         uint16_t lines_in_chunk = (h - current_line < chunk_lines) ? (h - current_line) : chunk_lines;
-    //         size_t current_chunk_bytes = line_bytes * lines_in_chunk;
+        for (int line = 0; line < h; line += LINES_PER_CHUNK) {
+            int current_lines = min((int)LINES_PER_CHUNK, h - line);
+            uint32_t chunk_bytes = (uint32_t)current_lines * bytes_per_line;
+            const uint8_t *src_ptr = (const uint8_t *)data + ((uint32_t)line * bytes_per_line);
 
-    //         spi_transaction_t t = {};
-    //         t.flags = 0;                        // Explicitly 0: DO NOT set SPI_TRANS_USE_TXDATA
-    //         t.length = current_chunk_bytes * 8; // Length in bits
-    //         t.tx_buffer = data + (current_line * line_bytes);
+            spi_transaction_t t = {};
+            t.flags = 0;
+            t.length = chunk_bytes * 8;
+            t.tx_buffer = src_ptr;
+            spi_device_polling_transmit(spi_handle, &t);
+        }
 
-    //         spi_device_polling_transmit(spi_handle, &t);
-    //     }
-    // }
+        CS_HIGH();
+    }
 
     void pushImageBarebones(int x, int y, int w, int h, const uint16_t *data, bool preswapped = true, bool placeholder=true) {
 
@@ -1083,17 +1084,48 @@ void drawChar(int x, int y, char c, uint16_t fg565, uint16_t bg565, int scale = 
 
     CS_HIGH();
 
-    #else
         // Legacy 16-bit fallback
+    #else
+        if (x < 0 || y < 0 || (x + char_w) > DISPLAY_WIDTH || (y + char_h) > DISPLAY_HEIGHT) return;
+
+        uint16_t fg_swapped = __builtin_bswap16(fg565);
+        uint16_t bg_swapped = __builtin_bswap16(bg565);
+        DMA_ATTR static uint16_t buf[256];
+
+        setAddrWindow(x, y, char_w, char_h);
+        CS_LOW();
+        DC_HIGH();
+
+        int buf_idx = 0;
+        spi_transaction_t t = {};
+        t.tx_buffer = buf;
+
         for (int cy = 0; cy < 7; cy++) {
-            for (int cx = 0; cx < 5; cx++) {
-                uint8_t line = pgm_read_byte(&glyph[cx]);
-                uint16_t color = (line & (1 << cy)) ? fg565 : bg565;
-                drawFilledRect(x + cx * scale, y + cy * scale, scale, scale, color);
+            for (int sy = 0; sy < scale; sy++) {
+                for (int cx = 0; cx < 5; cx++) {
+                    uint8_t line = pgm_read_byte(&glyph[cx]);
+                    uint16_t px = (line & (1 << cy)) ? fg_swapped : bg_swapped;
+                    for (int sx = 0; sx < scale; sx++) {
+                        buf[buf_idx++] = px;
+                        if (buf_idx == 256) {
+                            t.length = 256 * 16;
+                            spi_device_polling_transmit(spi_handle, &t);
+                            buf_idx = 0;
+                        }
+                    }
+                }
             }
         }
+
+        if (buf_idx > 0) {
+            t.length = buf_idx * 16;
+            spi_device_polling_transmit(spi_handle, &t);
+        }
+
+        CS_HIGH();
     #endif
     }
+    
     void drawNumber(int x, int y, int num, uint16_t fg, uint16_t bg, int scale = 1) {
         if (num < 0) num = 0;
         char buf[10];
