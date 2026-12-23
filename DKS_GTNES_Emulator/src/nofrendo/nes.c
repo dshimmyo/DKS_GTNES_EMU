@@ -347,17 +347,17 @@ static void nes_renderframe(bool draw_flag)
 }
 
 static void system_video(bool draw)
-{ 
-   osd_getinput();//moved to top to maintain smooth controller polling
+{
    osd_flush_sound();
+   osd_getinput();
 
    if (false == draw)
    {
       gui_frame(false);
       return;
-   } 
-   gui_frame(true); 
-   vid_flush(); 
+   }
+   gui_frame(true);
+   vid_flush();
 }
  
 // void nes_emulate(void)
@@ -382,12 +382,9 @@ static void system_video(bool draw)
 
 void nes_emulate(void)
 {
-   int last_ticks, frames_to_render;
+   int last_ticks = nofrendo_ticks;
 
    osd_setsound(nes.apu->process);
-
-   last_ticks = nofrendo_ticks;
-   frames_to_render = 0;
    nes.scanline_cycles = 0;
    nes.fiq_cycles = (int) NES_FIQ_PERIOD;
 
@@ -405,27 +402,16 @@ void nes_emulate(void)
       if (nofrendo_ticks != last_ticks)
       {
          int tick_diff = nofrendo_ticks - last_ticks;
-
-         frames_to_render += tick_diff;
          gui_tick(tick_diff);
          last_ticks = nofrendo_ticks;
       }
 
       if (true == nes.pause)
-      { 
+      {
          system_video(true);
-         frames_to_render = 0;
       }
-      else if (frames_to_render > 1)
+      else
       {
-         frames_to_render--;
-         nes_renderframe(false);
-         system_video(false);
-      }
-      else if ((1 == frames_to_render && true == nes.autoframeskip)
-               || false == nes.autoframeskip)
-      {
-         frames_to_render = 0;
          nes_renderframe(true);
          system_video(true);
       }
