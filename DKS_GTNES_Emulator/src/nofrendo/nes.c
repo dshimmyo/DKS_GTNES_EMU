@@ -15,6 +15,7 @@
 #include "nofrendo.h"
 #include "../../hw_config.h"
 #include "driver/spi_master.h"
+#include <esp_timer.h>
 
 #pragma GCC optimize("O3")
 #pragma GCC optimize("unroll-loops")
@@ -346,43 +347,33 @@ static void nes_renderframe(bool draw_flag)
    // #endif
 }
 
-static void system_video(bool draw)
+static int64_t system_video(bool draw)
 {
    osd_flush_sound();
+
+   int64_t post_start_us = esp_timer_get_time();
    osd_getinput();
 
    if (false == draw)
    {
       gui_frame(false);
-      return;
+      return esp_timer_get_time() - post_start_us;
    }
    gui_frame(true);
    vid_flush();
+   return esp_timer_get_time() - post_start_us;
 }
- 
-// void nes_emulate(void)
-// {
-//    osd_setsound(nes.apu->process);
-
-//    while (false == nes.poweroff)
-//    {
-//       if (true == nes.pause)
-//       { 
-//          system_video(true);
-//          vTaskDelay(pdMS_TO_TICKS(10)); // Prevent tight looping while paused
-//       }
-//       else
-//       {
-//          // Always render the frame with full audio and video enabled
-//          nes_renderframe(true);
-//          system_video(true);
-//       }
-//    }
-// }
 
 void nes_emulate(void)
 {
    int last_ticks = nofrendo_ticks;
+   int64_t lag_us = 0;
+   bool skipping = false;
+   int consecutive_skips = 0;
+
+   const int64_t frame_budget_us   = 16000; // 16.67 ms minus headroom for apu->process()
+   const int64_t skip_threshold_us = 16000; // 1 frame behind (leaves ~50 ms in DMA ring)
+   const int max_consecutive_skips = 3;
 
    osd_setsound(nes.apu->process);
    nes.scanline_cycles = 0;
@@ -398,7 +389,7 @@ void nes_emulate(void)
          nes.poweroff = true;
          break;
       }
-      
+
       if (nofrendo_ticks != last_ticks)
       {
          int tick_diff = nofrendo_ticks - last_ticks;
@@ -409,11 +400,37 @@ void nes_emulate(void)
       if (true == nes.pause)
       {
          system_video(true);
+         lag_us = 0;
+         skipping = false;
+         consecutive_skips = 0;
       }
       else
       {
-         nes_renderframe(true);
-         system_video(true);
+         bool draw = !(nes.autoframeskip && skipping && consecutive_skips < max_consecutive_skips);
+
+         int64_t t0 = esp_timer_get_time();
+         nes_renderframe(draw);
+         int64_t render_us = esp_timer_get_time() - t0;
+
+         int64_t post_us = system_video(draw);
+
+         int64_t work_us = render_us + post_us;
+         lag_us += (work_us - frame_budget_us);
+         if (lag_us <= 0)
+         {
+            lag_us = 0;
+            skipping = false;
+         }
+         else
+         {
+            if (lag_us > frame_budget_us * max_consecutive_skips)
+               lag_us = frame_budget_us * max_consecutive_skips;
+            if (lag_us >= skip_threshold_us)
+               skipping = true;
+         }
+
+         if (draw) consecutive_skips = 0;
+         else      consecutive_skips++;
       }
    }
 }
