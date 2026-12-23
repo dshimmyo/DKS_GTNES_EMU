@@ -16,6 +16,9 @@
 #include "../../hw_config.h"
 #include "driver/spi_master.h"
 
+#include <esp_heap_caps.h>
+#include <esp_timer.h>
+
 #pragma GCC optimize("O3")
 #pragma GCC optimize("unroll-loops")
 
@@ -391,6 +394,9 @@ void nes_emulate(void)
    nes.scanline_cycles = 0;
    nes.fiq_cycles = (int) NES_FIQ_PERIOD;
 
+   int64_t last_log_us = esp_timer_get_time();
+   uint32_t drawn = 0, skipped = 0;
+
    while (false == nes.poweroff)
    {
       if (nes_save_exit_requested)
@@ -421,6 +427,7 @@ void nes_emulate(void)
          frames_to_render--;
          nes_renderframe(false);
          system_video(false);
+         skipped++;
       }
       else if ((1 == frames_to_render && true == nes.autoframeskip)
                || false == nes.autoframeskip)
@@ -428,6 +435,21 @@ void nes_emulate(void)
          frames_to_render = 0;
          nes_renderframe(true);
          system_video(true);
+         drawn++;
+      }
+      int64_t now_us = esp_timer_get_time();
+      if (now_us - last_log_us >= 60000000LL)
+      {
+         log_printf("[DIAG] int_free=%u largest=%u ftr=%d draw=%lu skip=%lu ticks=%d\n",
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA),
+                  frames_to_render,
+                  (unsigned long)drawn,
+                  (unsigned long)skipped,
+                  nofrendo_ticks);
+         drawn = 0;
+         skipped = 0;
+         last_log_us = now_us;
       }
    }
 }
