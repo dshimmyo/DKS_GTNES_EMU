@@ -5,6 +5,8 @@
 #include <freertos/task.h>
 #include <freertos/stream_buffer.h>
 #include <esp_adc/adc_oneshot.h>
+#include "src/gametank/gametank_prof.h"
+#include <esp_timer.h>
 
 #if USE_SD_MMC
 #include <SD_MMC.h>
@@ -515,11 +517,41 @@ static void audio_task_core0(void *pvParameters) {
     if (targetSystem == SYSTEM_GAMETANK) {
       if (gametank::soundcard != nullptr) {
         int sampleCount = sizeof(pcmBuffer) / sizeof(int16_t);
+#if GT_PROFILE
+        static int64_t aud_log_us = 0;
+        static uint32_t aud_cnt = 0, aud_gen_sum = 0, aud_gen_max = 0;
+        static uint32_t aud_i2s_sum = 0, aud_i2s_max = 0;
+        int64_t ag0 = esp_timer_get_time();
+#endif
         gametank::soundcard->generateAudioBuffer((int16_t*)pcmBuffer, sampleCount);
+#if GT_PROFILE
+        uint32_t ag_dt = (uint32_t)(esp_timer_get_time() - ag0);
+        aud_gen_sum += ag_dt;
+        if (ag_dt > aud_gen_max) aud_gen_max = ag_dt;
+        int64_t ai0 = esp_timer_get_time();
+#endif
         #if GAMETANK_AUDIO
         i2s_write(I2S_NUM_0, pcmBuffer, sizeof(pcmBuffer), &bytes_written, portMAX_DELAY);
         #endif
-
+#if GT_PROFILE
+        uint32_t ai_dt = (uint32_t)(esp_timer_get_time() - ai0);
+        aud_i2s_sum += ai_dt;
+        if (ai_dt > aud_i2s_max) aud_i2s_max = ai_dt;
+        ++aud_cnt;
+        int64_t anow = esp_timer_get_time();
+        if (aud_log_us == 0) aud_log_us = anow;
+        else if (anow - aud_log_us >= GT_PROFILE_INTERVAL_US) {
+          Serial.printf("[GT_C0_AUD] chunks=%lu gen_avg=%luus max=%luus i2s_avg=%luus max=%luus\n",
+                        (unsigned long)aud_cnt,
+                        (unsigned long)(aud_cnt ? aud_gen_sum / aud_cnt : 0),
+                        (unsigned long)aud_gen_max,
+                        (unsigned long)(aud_cnt ? aud_i2s_sum / aud_cnt : 0),
+                        (unsigned long)aud_i2s_max);
+          aud_cnt = 0; aud_gen_sum = 0; aud_gen_max = 0;
+          aud_i2s_sum = 0; aud_i2s_max = 0;
+          aud_log_us = anow;
+        }
+#endif
         // Sleep 4ms so HardwareWorker can finish SPI transfers and IDLE0 resets task_wdt
         vTaskDelay(pdMS_TO_TICKS(4));
       } else {
@@ -1095,10 +1127,28 @@ void hardware_worker_task(void* pvParameters) {
   while (1) {
       // In NES mode, block until a frame arrives.
       // In GameTank mode, poll non-blocking so we can service audio continuously.
+#if GT_PROFILE
+      static int64_t hw_log_us = 0;
+      static uint32_t hw_cnt = 0, hw_push_sum = 0, hw_push_max = 0;
+      static uint32_t hw_pad_sum = 0, hw_pad_cnt = 0, hw_qw_sum = 0;
+      int64_t hp0 = esp_timer_get_time();
+#endif
       int hw_input = get_gamepad_state();//while emulators are running, this should be the only time this runs
+#if GT_PROFILE
+      if (targetSystem == SYSTEM_GAMETANK) {
+        hw_pad_sum += (uint32_t)(esp_timer_get_time() - hp0);
+        ++hw_pad_cnt;
+      }
+      int64_t hq0 = esp_timer_get_time();
+#endif
       // use hw_controller_state to get gamepad inputs and it will cross over to the emulation task
       // Block until a frame arrives (wakes immediately on xQueueSend, or every 16 ms to poll input)
           if (xQueueReceive(hardwareQueue, &payload, pdMS_TO_TICKS(16)) == pdTRUE) {
+#if GT_PROFILE
+        if (targetSystem == SYSTEM_GAMETANK) {
+          hw_qw_sum += (uint32_t)(esp_timer_get_time() - hq0);
+        }
+#endif
             if (payload.buffer) {
               unsigned long t1 = micros();
 
@@ -1112,6 +1162,12 @@ void hardware_worker_task(void* pvParameters) {
                     true
                 );
                 gt_frame_in_flight = false;
+#if GT_PROFILE
+            uint32_t pt = (uint32_t)(micros() - t1);
+            hw_push_sum += pt;
+            if (pt > hw_push_max) hw_push_max = pt;
+            ++hw_cnt;
+#endif
               } 
               else if (targetSystem == SYSTEM_ATARI2600) {
                 tft.pushImageAtari2xIndexed(
@@ -1205,6 +1261,24 @@ void hardware_worker_task(void* pvParameters) {
         } else {
           resetComboHeld = false;
         }
+#if GT_PROFILE
+      if (targetSystem == SYSTEM_GAMETANK) {
+        int64_t hnow = esp_timer_get_time();
+        if (hw_log_us == 0) hw_log_us = hnow;
+        else if (hnow - hw_log_us >= GT_PROFILE_INTERVAL_US) {
+          Serial.printf("[GT_C0_VID] pushes=%lu push_avg=%luus max=%luus qwait=%luus pad_avg=%luus(n=%lu)\n",
+                        (unsigned long)hw_cnt,
+                        (unsigned long)(hw_cnt ? hw_push_sum / hw_cnt : 0),
+                        (unsigned long)hw_push_max,
+                        (unsigned long)hw_qw_sum,
+                        (unsigned long)(hw_pad_cnt ? hw_pad_sum / hw_pad_cnt : 0),
+                        (unsigned long)hw_pad_cnt);
+          hw_cnt = 0; hw_push_sum = 0; hw_push_max = 0;
+          hw_pad_sum = 0; hw_pad_cnt = 0; hw_qw_sum = 0;
+          hw_log_us = hnow;
+        }
+      }
+#endif
 
   }
 }

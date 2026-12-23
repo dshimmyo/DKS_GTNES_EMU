@@ -72,5 +72,6 @@ public:
 
     void SetParam(uint8_t address, uint8_t value);
     void CatchUp(uint64_t cycles=0);
+    bool IsBusy() const { return running || init || trigger; }
 };
 }
