@@ -35,7 +35,7 @@ void IRAM_ATTR put_pixel32(uint16_t x, uint16_t y, uint16_t rgb565_color) {
 #else
     // --- NATIVE 1:1 PATH ---
     // Assuming native dimensions (e.g., 128x120 or standard GameTank native width)
-    if (y >= GT_HEIGHT || x >= GT_WIDTH) return;
+    if (y >= 120 || x >= GT_WIDTH) return;
 
     uint16_t swapped_color = (rgb565_color >> 8) | (rgb565_color << 8);
     uint16_t* fb16 = (uint16_t*)frame_buffer;
