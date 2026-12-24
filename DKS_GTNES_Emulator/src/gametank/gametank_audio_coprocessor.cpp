@@ -4,6 +4,7 @@
 #include <fstream>
 #include <Arduino.h>
 #include "gametank_audio_coprocessor.h"
+#include <esp_timer.h>
 
 namespace gametank {
 
@@ -49,6 +50,7 @@ AudioCoprocessor::AudioCoprocessor() {
     state.isMuted = false;
     state.isEmulationPaused = false;
     state.clkMult = 4;
+    state.nmi_pending = false;
 
     for (int i = 0; i < AUDIO_RAM_SIZE; i++) {
         state.ram[i] = rand() % 256;
@@ -64,21 +66,60 @@ void AudioCoprocessor::Init(uint32_t sampleRate) {
     state.clksPerHostSample = 315000000 / (88 * sampleRate);
 }
 
+struct AcpProfSnap {
+    unsigned long chunks;
+    int sample_count;
+    uint8_t rate;
+    unsigned long long cps;
+    unsigned long irqs;
+    unsigned long long acp_cyc;
+    unsigned long hit_cap;
+    unsigned long waits;
+    uint16_t last_irq;
+    uint16_t pc;
+    uint8_t op;
+};
+
+static AcpProfSnap s_acp_snap = {};
+static volatile bool s_acp_snap_ready = false;
+
+void AudioCoprocessor::printProfIfReady() {
+    if (!s_acp_snap_ready) return;
+    __sync_synchronize();
+    AcpProfSnap s = s_acp_snap;
+    s_acp_snap_ready = false;
+    printf("[GT_ACP] chunks=%lu n=%d rate=%u cps=%llu irqs=%lu acp_cyc=%llu hit_cap=%lu waits=%lu last_irq=%u pc=%04X op=%02X\n",
+           s.chunks, s.sample_count, s.rate, s.cps,
+           s.irqs, s.acp_cyc, s.hit_cap, s.waits,
+           s.last_irq, s.pc, s.op);
+}
+
 void AudioCoprocessor::generateAudioBuffer(int16_t* buffer, int sampleCount) {
     if (state.isEmulationPaused) {
         memset(buffer, 0, sampleCount * sizeof(int16_t));
         return;
     }
 
+    static int64_t  acp_win_t0 = 0;
+    static uint32_t acp_irqs = 0, acp_hit_cap = 0, acp_waits = 0, acp_chunks = 0;
+    static uint64_t acp_cyc = 0;
+    if (acp_win_t0 == 0) acp_win_t0 = esp_timer_get_time();
+    ++acp_chunks;
+
     for (int i = 0; i < sampleCount; i++) {
+        if (state.nmi_pending) {
+            state.nmi_pending = false;
+            state.cpu->NMI();
+            state.cycle_counter = 0;
+            state.cpu->Run(state.cycles_per_sample, state.cycle_counter);
+        }
+
         int16_t sample = state.dacReg;
         sample -= 128;
         sample *= state.volume;
         sample *= state.isMuted ? 0 : 1;
-        
         buffer[i] = sample;
 
-        // Tick the audio CPU core timing
         state.irqCounter -= state.clksPerHostSample;
         if (state.irqCounter < 0) {
             if (state.resetting) {
@@ -88,12 +129,39 @@ void AudioCoprocessor::generateAudioBuffer(int16_t* buffer, int sampleCount) {
             state.irqCounter += state.irqRate;
             state.cycle_counter = 0;
             if (state.running) {
+                ++acp_irqs;
                 state.cpu->IRQ();
                 state.cpu->ClearIRQ();
                 state.cpu->Run(state.cycles_per_sample, state.cycle_counter);
+                acp_cyc += state.cycle_counter;
+                if (state.cycle_counter >= state.cycles_per_sample) ++acp_hit_cap;
+                if (state.cpu->waiting) ++acp_waits;
             }
         }
     }
+
+    int64_t now = esp_timer_get_time();
+    if (now - acp_win_t0 >= 1000000) {
+        uint16_t pc = state.cpu->pc;
+        s_acp_snap.chunks       = (unsigned long)acp_chunks;
+        s_acp_snap.sample_count = sampleCount;
+        s_acp_snap.rate         = state.irqRate;
+        s_acp_snap.cps          = (unsigned long long)state.cycles_per_sample;
+        s_acp_snap.irqs         = (unsigned long)acp_irqs;
+        s_acp_snap.acp_cyc      = (unsigned long long)acp_cyc;
+        s_acp_snap.hit_cap      = (unsigned long)acp_hit_cap;
+        s_acp_snap.waits        = (unsigned long)acp_waits;
+        s_acp_snap.last_irq     = state.last_irq_cycles;
+        s_acp_snap.pc           = pc;
+        s_acp_snap.op           = state.ram[pc & 0xFFF];
+        __sync_synchronize();
+        s_acp_snap_ready = true;
+
+        acp_win_t0 = now;
+        acp_irqs = acp_hit_cap = acp_waits = acp_chunks = 0;
+        acp_cyc = 0;
+    }
+
 }
 
 void AudioCoprocessor::fill_audio(void *udata, uint8_t *stream, int len) {
@@ -148,8 +216,9 @@ void IRAM_ATTR AudioCoprocessor::register_write(uint16_t address, uint8_t value)
             state.irqCounter = 255;
             break;
         case ACP_NMI:
-            state.cpu->NMI();
-            state.cpu->Run(state.cycles_per_sample, state.cycle_counter);
+            // state.cpu->NMI();
+            // state.cpu->Run(state.cycles_per_sample, state.cycle_counter);
+            state.nmi_pending = true;
             break;
         case ACP_RATE:
             state.irqRate = (((value << 1) & 0xFE) | (value & 1));

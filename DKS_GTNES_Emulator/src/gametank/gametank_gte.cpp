@@ -1561,7 +1561,7 @@ static void gt_prof_dump_and_reset(int64_t window_us) {
                   (unsigned long)p.mem_bank_writes, (unsigned long)p.mem_ctrl_writes,
                   (unsigned long)p.mem_via_writes, (unsigned long)p.mem_open_bus,
                   (unsigned long)p.rom_bank_switches, (unsigned long)p.rom_sd_lazy_loads);
-
+    if (soundcard) soundcard->printProfIfReady();
     uint8_t saved_bank = p.last_rom_bank_seen;
     memset(&p, 0, sizeof(p));
     p.last_rom_bank_seen = saved_bank;

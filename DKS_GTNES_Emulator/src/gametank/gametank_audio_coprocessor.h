@@ -30,6 +30,7 @@ typedef struct ACPState {
     int volume;
     bool isMuted;
     bool isEmulationPaused;
+    volatile bool nmi_pending;
 } ACPState;
 
 class AudioCoprocessor {
@@ -55,7 +56,8 @@ public:
     static void fill_audio(void *udata, uint8_t *stream, int len);
 
     void Mute(); 
-
+    void printProfIfReady();
+    
 };
 
 } // namespace gametank
