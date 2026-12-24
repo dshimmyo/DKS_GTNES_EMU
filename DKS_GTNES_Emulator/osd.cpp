@@ -1120,7 +1120,7 @@ static uint32_t resetComboStartMs = 0;
 
 void hardware_worker_task(void* pvParameters) {
   FramePayload payload;
-  uint8_t pcmBuffer[512];
+  static uint8_t pcmBuffer[512];
   size_t bytes_written = 0;
   uint32_t disp_frames = 0;
 

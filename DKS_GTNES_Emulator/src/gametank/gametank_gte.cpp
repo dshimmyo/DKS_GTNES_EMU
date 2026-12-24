@@ -381,6 +381,7 @@ uint8_t MemoryReadResolve(const uint16_t address, bool stateful) {
         switch(loadedRomType) {
             case RomType::EEPROM8K:
                 // This perfectly mirrors Cubicle Knight 4 times across the 32K window!
+                //return cartridge_state->active_bank_internal[address & 0x1FFF];//
                 return cartridge_state->rom[address & 0x1FFF];
                 
             case RomType::EEPROM32K:
@@ -573,7 +574,7 @@ else if(address & 0x4000) {
 #if GT_PROFILE
     ++g_gt_prof.mem_ram_writes;
 #endif
-    system_state->ram_initialized[FULL_RAM_ADDRESS(address & 0x1FFF)] = true;
+    //system_state->ram_initialized[FULL_RAM_ADDRESS(address & 0x1FFF)] = true;
     system_state->ram[FULL_RAM_ADDRESS(address & 0x1FFF)] = value;
   }
 }
@@ -1208,6 +1209,8 @@ int LoadRomFile(const char* filename) {
         romFile.seek(0);
         romFile.read(cartridge_state->rom, cartridge_state->size);
         cartridge_state->bank_shifter = 0; // Not used, but clean to init
+        memcpy(cartridge_state->active_bank_internal, cartridge_state->rom, 8192);
+
     } else {
         // Bank 255 boot for 2MB Flash ROMs
         uint8_t boot_bank = 255;
@@ -1721,7 +1724,7 @@ int gametank_main(void) {
     }
 
     Serial.println("*** cpu_core Initializing");
-    cpu_core = new mos6502(MemoryRead, MemoryWrite, CPUStopped, MemorySync);
+    cpu_core = new mos6502(MemoryRead, MemoryWrite, CPUStopped, NULL);//MemorySync);
     Serial.println("*** cpu_core Resetting");
     cpu_core->Reset();
 

@@ -1323,7 +1323,7 @@ void mos6502::Run(
 		}
 
 		// decode
-		instr = InstrTable[opcode];
+		const Instr& instr = InstrTable[opcode];
 
 		// execute
 		Exec(instr);
@@ -1355,7 +1355,7 @@ void mos6502::Run(
 	}
 }
 
-void mos6502::Exec(Instr i)
+void mos6502::Exec(const Instr& i)
 {
 	uint16_t src = (this->*i.addr)();
 	(this->*i.code)(src);

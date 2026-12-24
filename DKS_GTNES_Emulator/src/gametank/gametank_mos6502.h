@@ -58,7 +58,7 @@ private:
 
 	Instr InstrTable[256];
 
-	void Exec(Instr i);
+	void Exec(const Instr& i);
 
 	// Helper function for determining if two addresses are in the same page
 	inline bool addressesSamePage(uint16_t a, uint16_t b);
