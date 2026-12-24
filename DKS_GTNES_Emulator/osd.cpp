@@ -510,7 +510,7 @@ static TaskHandle_t audioTaskHandle = NULL;
 
 // Background I2S DMA worker pinned to Core 0
 static void audio_task_core0(void *pvParameters) {
-  uint8_t pcmBuffer[2048];
+  static uint8_t pcmBuffer[2048];
   size_t bytes_written = 0;
 
   for (;;) {
