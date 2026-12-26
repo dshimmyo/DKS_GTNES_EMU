@@ -57,7 +57,7 @@
 #define MADCTL_ORIENTATION MADCTL_LANDSCAPE
 
 //video optimization
-#define ENABLE_FRAME_SKIP true
+#define ENABLE_FRAME_SKIP false //disabling to get more stable input polling
 #define BYPASS_SPRITE_LIMIT_CHECKING false //made things even worse
 #define OVER_SCAN_BORDER 12//8,12, experimental, not supported with rolling, 
 
